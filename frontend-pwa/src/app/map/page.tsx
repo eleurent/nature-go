@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocation } from '@/contexts/LocationContext';
 import { api, endpoints } from '@/lib/api';
+import TopBar from '@/components/ui/TopBar';
 
 const MapContainer = dynamic(
   () => import('react-leaflet').then((mod) => mod.MapContainer),
@@ -25,9 +26,6 @@ const Popup = dynamic(
   { ssr: false }
 );
 
-// This component lives *inside* MapContainer and uses the useMap() hook
-// to imperatively re-center the map when the target position changes.
-// MapContainer only reads its `center` prop on first render, so this is required.
 const ChangeView = dynamic(
   () =>
     import('react-leaflet').then((mod) => {
@@ -58,9 +56,10 @@ interface Observation {
   } | null;
 }
 
+// Natural pigments: Prussian blue for birds, Botanical verdigris for plants
 const SPECIES_TYPE_TO_COLOR: Record<string, string> = {
-  bird: '#3b82f6',
-  plant: '#ef4444',
+  bird: '#244b6e',
+  plant: '#2d5c42',
 };
 
 function formatDate(datetime: string): string {
@@ -79,7 +78,7 @@ function formatDate(datetime: string): string {
     }
   };
 
-  return `${day}${nthNumber(day)} of ${month} ${year - 200}.`;
+  return `${day}${nthNumber(day)} of ${month} ${year - 200}`;
 }
 
 export default function MapPage() {
@@ -98,15 +97,15 @@ export default function MapPage() {
         className: 'custom-marker',
         html: `<div style="
           background-color: ${color};
-          width: 24px;
-          height: 24px;
+          width: 22px;
+          height: 22px;
           border-radius: 50% 50% 50% 0;
           transform: rotate(-45deg);
-          border: 2px solid white;
-          box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+          border: 2px solid #fdf9f0;
+          box-shadow: 0 3px 8px rgba(36,25,17,0.38);
         "></div>`,
-        iconSize: [24, 24] as [number, number],
-        iconAnchor: [12, 24] as [number, number],
+        iconSize: [22, 22] as [number, number],
+        iconAnchor: [11, 22] as [number, number],
         popupAnchor: [0, -24] as [number, number],
       });
     };
@@ -143,9 +142,11 @@ export default function MapPage() {
     });
 
     return () => {
-      document.head.removeChild(link);
+      if (document.head.contains(link)) {
+        document.head.removeChild(link);
+      }
     };
-  }, [authState.isLoading, authState.userToken]);
+  }, [authState.isLoading, authState.userToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (authState.isLoading || !authState.userToken) return null;
 
@@ -153,7 +154,6 @@ export default function MapPage() {
     (obs) => obs.location?.latitude && obs.location?.longitude
   );
 
-  // Use device location if available, otherwise first observation, otherwise Paris fallback
   const userLocation: [number, number] | null = locationState.location
     ? [locationState.location.latitude, locationState.location.longitude]
     : null;
@@ -167,19 +167,30 @@ export default function MapPage() {
   return (
     <div className="page-background min-h-screen">
       <div className="relative h-screen">
-        <button
-          onClick={() => router.back()}
-          className="absolute top-4 left-4 z-[1000] bg-white/90 px-3 py-1 rounded shadow"
-        >
-          ← Back
-        </button>
-
-        {isLoading && (
-          <div className="absolute top-4 right-4 z-[1000] bg-white/90 px-3 py-2 rounded shadow flex items-center gap-2">
-            <div className="animate-spin rounded-full h-4 w-4 border-2 border-nature-dark border-t-transparent" />
-            <span className="text-sm">Loading observations...</span>
-          </div>
-        )}
+        <TopBar
+          floating
+          onBack={() => router.back()}
+          className="z-[1000]"
+          rightSlot={
+            isLoading ? (
+              <div className="btn-pill-nav text-sm">
+                <span className="w-3.5 h-3.5 rounded-full border-2 border-oxblood border-t-transparent animate-spin" />
+                <span>Loading...</span>
+              </div>
+            ) : (
+              <div className="btn-pill-nav text-xs gap-3">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-prussian" />
+                  Birds
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-verdigris" />
+                  Plants
+                </span>
+              </div>
+            )
+          }
+        />
 
         {leafletLoaded && leafletModule && (
           <MapContainer
@@ -188,13 +199,9 @@ export default function MapPage() {
             scrollWheelZoom={true}
             className="h-full w-full"
           >
-            {userLocation && (
-              <ChangeView
-                center={userLocation}
-                zoom={10}
-              />
-            )}
+            {userLocation && <ChangeView center={userLocation} zoom={10} />}
             <TileLayer
+              className="archival-map-tiles"
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             />
@@ -202,12 +209,13 @@ export default function MapPage() {
               <Marker
                 key={obs.id}
                 position={[obs.location!.latitude, obs.location!.longitude]}
-                icon={createColoredIcon(SPECIES_TYPE_TO_COLOR[obs.type] || '#666666')}
+                icon={createColoredIcon(SPECIES_TYPE_TO_COLOR[obs.type] || '#4d3b2c')}
               >
                 <Popup>
-                  <div className="flex flex-col items-center" style={{ minWidth: '120px' }}>
+                  <div className="flex flex-col items-center p-1" style={{ minWidth: '132px' }}>
                     {obs.image && (
-                      <div className="w-20 h-20 mb-2 rounded overflow-hidden">
+                      <div className="w-24 h-24 mb-2 rounded-md overflow-hidden border border-ink/15">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={obs.image.replace('http://localhost/', process.env.NEXT_PUBLIC_API_URL || '/')}
                           alt={obs.species_display_name}
@@ -217,11 +225,13 @@ export default function MapPage() {
                     )}
                     <Link
                       href={`/species/detail?id=${obs.species}`}
-                      className="font-bold text-nature-dark hover:underline text-center"
+                      className="font-garamond font-semibold text-base text-oxblood hover:underline text-center leading-tight"
                     >
                       {obs.species_display_name}
                     </Link>
-                    <span className="text-xs text-gray-600 mt-1">{formatDate(obs.datetime)}</span>
+                    <span className="text-xs font-garamond italic text-ink-muted mt-1">
+                      {formatDate(obs.datetime)}
+                    </span>
                   </div>
                 </Popup>
               </Marker>

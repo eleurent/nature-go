@@ -3,7 +3,11 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { motion } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
+import TopBar from '@/components/ui/TopBar';
+import RuleDivider from '@/components/ui/RuleDivider';
+import { folioContainer, folioItem } from '@/lib/motion';
 
 export default function SignInPage() {
   const router = useRouter();
@@ -34,71 +38,83 @@ export default function SignInPage() {
   }
 
   return (
-    <div className="page-background flex flex-col items-center justify-center px-6">
-      <div className="w-full max-w-sm">
-        <h1 className="text-4xl font-old-standard tracking-wider text-center mb-8">
-          Sign In
-        </h1>
+    <div className="page-background min-h-screen flex flex-col">
+      <TopBar onBack={() => router.push('/')} backLabel="Home" />
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <div>
-            <label htmlFor="username" className="block font-old-standard mb-1">
-              Username
-            </label>
-            <input
-              id="username"
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className="input-field"
-              autoCapitalize="none"
-              autoCorrect="off"
-              required
-            />
-          </div>
-
-          <div>
-            <label htmlFor="password" className="block font-old-standard mb-1">
-              Password
-            </label>
-            <input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="input-field"
-              required
-            />
-          </div>
-
-          {authState.signInErrorMessage && (
-            <p className="text-red-600 font-old-standard text-sm">
-              {authState.signInErrorMessage}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            className="btn-primary text-xl py-3 mt-4"
-            disabled={isLoading}
-          >
-            {isLoading ? 'Signing in...' : 'Sign In'}
-          </button>
-        </form>
-
-        <p className="text-center mt-6 font-old-standard">
-          Don&apos;t have an account?{' '}
-          <Link href="/signup" className="text-nature-dark underline">
-            Sign up
-          </Link>
-        </p>
-
-        <Link
-          href="/"
-          className="block text-center mt-4 font-old-standard text-nature-brown/60 hover:text-nature-brown"
+      <div className="flex-1 flex flex-col items-center justify-center px-5 pb-12 pt-4">
+        <motion.div
+          variants={folioContainer}
+          initial="hidden"
+          animate="visible"
+          className="w-full max-w-sm folio-double-frame px-7 py-9"
         >
-          ← Back
-        </Link>
+          <motion.div variants={folioItem} className="text-center mb-7">
+            <h1 className="text-3xl font-old-standard tracking-wide text-ink">
+              Sign in
+            </h1>
+            <RuleDivider className="mt-3" width="sm" />
+          </motion.div>
+
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            <motion.div variants={folioItem}>
+              <label htmlFor="username" className="block font-garamond text-base text-ink-soft mb-1">
+                Username
+              </label>
+              <input
+                id="username"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="input-field"
+                autoCapitalize="none"
+                autoCorrect="off"
+                autoComplete="username"
+                required
+              />
+            </motion.div>
+
+            <motion.div variants={folioItem}>
+              <label htmlFor="password" className="block font-garamond text-base text-ink-soft mb-1">
+                Password
+              </label>
+              <input
+                id="password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="input-field"
+                autoComplete="current-password"
+                required
+              />
+            </motion.div>
+
+            {authState.signInErrorMessage && (
+              <motion.p
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="text-madder bg-madder-soft/80 border border-madder/25 rounded-[3px] px-3 py-2 font-garamond text-sm"
+              >
+                {authState.signInErrorMessage}
+              </motion.p>
+            )}
+
+            <motion.button
+              variants={folioItem}
+              type="submit"
+              className="btn-primary text-lg py-3 mt-2 w-full"
+              disabled={isLoading}
+            >
+              {isLoading ? 'Signing in...' : 'Sign in'}
+            </motion.button>
+          </form>
+
+          <motion.p variants={folioItem} className="text-center mt-6 font-garamond text-base text-ink-soft">
+            New here?{' '}
+            <Link href="/signup" className="text-oxblood font-medium underline underline-offset-4 hover:text-oxblood-dark">
+              Create an account
+            </Link>
+          </motion.p>
+        </motion.div>
       </div>
     </div>
   );

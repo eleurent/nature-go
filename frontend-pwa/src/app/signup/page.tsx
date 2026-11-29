@@ -3,7 +3,11 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { motion } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
+import TopBar from '@/components/ui/TopBar';
+import RuleDivider from '@/components/ui/RuleDivider';
+import { folioContainer, folioItem } from '@/lib/motion';
 
 export default function SignUpPage() {
   const router = useRouter();
@@ -37,12 +41,12 @@ export default function SignUpPage() {
     setError('');
 
     if (formData.password !== formData.confirmPassword) {
-      setError('Passwords do not match');
+      setError('Passwords do not match.');
       return;
     }
 
     if (formData.password.length < 6) {
-      setError('Password must be at least 6 characters');
+      setError('Password must be at least 6 characters.');
       return;
     }
 
@@ -61,119 +65,132 @@ export default function SignUpPage() {
   }
 
   return (
-    <div className="page-background flex flex-col items-center justify-center px-6 py-12">
-      <div className="w-full max-w-sm">
-        <h1 className="text-4xl font-old-standard tracking-wider text-center mb-8">
-          Create Account
-        </h1>
+    <div className="page-background min-h-screen flex flex-col">
+      <TopBar onBack={() => router.push('/')} backLabel="Home" />
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <div className="flex gap-4">
-            <div className="flex-1">
-              <label htmlFor="first_name" className="block font-old-standard mb-1">
-                First Name
-              </label>
-              <input
-                id="first_name"
-                name="first_name"
-                type="text"
-                value={formData.first_name}
-                onChange={handleChange}
-                className="input-field"
-                required
-              />
-            </div>
-            <div className="flex-1">
-              <label htmlFor="last_name" className="block font-old-standard mb-1">
-                Last Name
-              </label>
-              <input
-                id="last_name"
-                name="last_name"
-                type="text"
-                value={formData.last_name}
-                onChange={handleChange}
-                className="input-field"
-                required
-              />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="username" className="block font-old-standard mb-1">
-              Username
-            </label>
-            <input
-              id="username"
-              name="username"
-              type="text"
-              value={formData.username}
-              onChange={handleChange}
-              className="input-field"
-              autoCapitalize="none"
-              autoCorrect="off"
-              required
-            />
-          </div>
-
-          <div>
-            <label htmlFor="password" className="block font-old-standard mb-1">
-              Password
-            </label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              value={formData.password}
-              onChange={handleChange}
-              className="input-field"
-              required
-            />
-          </div>
-
-          <div>
-            <label htmlFor="confirmPassword" className="block font-old-standard mb-1">
-              Confirm Password
-            </label>
-            <input
-              id="confirmPassword"
-              name="confirmPassword"
-              type="password"
-              value={formData.confirmPassword}
-              onChange={handleChange}
-              className="input-field"
-              required
-            />
-          </div>
-
-          {(error || authState.signInErrorMessage) && (
-            <p className="text-red-600 font-old-standard text-sm">
-              {error || authState.signInErrorMessage}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            className="btn-primary text-xl py-3 mt-4"
-            disabled={isLoading}
-          >
-            {isLoading ? 'Creating account...' : 'Create Account'}
-          </button>
-        </form>
-
-        <p className="text-center mt-6 font-old-standard">
-          Already have an account?{' '}
-          <Link href="/signin" className="text-nature-dark underline">
-            Sign in
-          </Link>
-        </p>
-
-        <Link
-          href="/"
-          className="block text-center mt-4 font-old-standard text-nature-brown/60 hover:text-nature-brown"
+      <div className="flex-1 flex flex-col items-center justify-center px-5 py-6 pb-12">
+        <motion.div
+          variants={folioContainer}
+          initial="hidden"
+          animate="visible"
+          className="w-full max-w-sm folio-double-frame px-7 py-8"
         >
-          ← Back
-        </Link>
+          <motion.div variants={folioItem} className="text-center mb-6">
+            <h1 className="text-3xl font-old-standard tracking-wide text-ink">
+              Create account
+            </h1>
+            <RuleDivider className="mt-3" width="sm" />
+          </motion.div>
+
+          <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
+            <motion.div variants={folioItem} className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="first_name" className="block font-garamond text-base text-ink-soft mb-1">
+                  First name
+                </label>
+                <input
+                  id="first_name"
+                  name="first_name"
+                  type="text"
+                  value={formData.first_name}
+                  onChange={handleChange}
+                  className="input-field"
+                  required
+                />
+              </div>
+              <div>
+                <label htmlFor="last_name" className="block font-garamond text-base text-ink-soft mb-1">
+                  Last name
+                </label>
+                <input
+                  id="last_name"
+                  name="last_name"
+                  type="text"
+                  value={formData.last_name}
+                  onChange={handleChange}
+                  className="input-field"
+                  required
+                />
+              </div>
+            </motion.div>
+
+            <motion.div variants={folioItem}>
+              <label htmlFor="username" className="block font-garamond text-base text-ink-soft mb-1">
+                Username
+              </label>
+              <input
+                id="username"
+                name="username"
+                type="text"
+                value={formData.username}
+                onChange={handleChange}
+                className="input-field"
+                autoCapitalize="none"
+                autoCorrect="off"
+                autoComplete="username"
+                required
+              />
+            </motion.div>
+
+            <motion.div variants={folioItem}>
+              <label htmlFor="password" className="block font-garamond text-base text-ink-soft mb-1">
+                Password
+              </label>
+              <input
+                id="password"
+                name="password"
+                type="password"
+                value={formData.password}
+                onChange={handleChange}
+                className="input-field"
+                autoComplete="new-password"
+                required
+              />
+            </motion.div>
+
+            <motion.div variants={folioItem}>
+              <label htmlFor="confirmPassword" className="block font-garamond text-base text-ink-soft mb-1">
+                Confirm password
+              </label>
+              <input
+                id="confirmPassword"
+                name="confirmPassword"
+                type="password"
+                value={formData.confirmPassword}
+                onChange={handleChange}
+                className="input-field"
+                autoComplete="new-password"
+                required
+              />
+            </motion.div>
+
+            {(error || authState.signInErrorMessage) && (
+              <motion.p
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="text-madder bg-madder-soft/80 border border-madder/25 rounded-[3px] px-3 py-2 font-garamond text-sm"
+              >
+                {error || authState.signInErrorMessage}
+              </motion.p>
+            )}
+
+            <motion.button
+              variants={folioItem}
+              type="submit"
+              className="btn-primary text-lg py-3 mt-2 w-full"
+              disabled={isLoading}
+            >
+              {isLoading ? 'Creating account...' : 'Create account'}
+            </motion.button>
+          </form>
+
+          <motion.p variants={folioItem} className="text-center mt-6 font-garamond text-base text-ink-soft">
+            Already have an account?{' '}
+            <Link href="/signin" className="text-oxblood font-medium underline underline-offset-4 hover:text-oxblood-dark">
+              Sign in
+            </Link>
+          </motion.p>
+        </motion.div>
       </div>
     </div>
   );

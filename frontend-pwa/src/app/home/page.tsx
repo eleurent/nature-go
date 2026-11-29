@@ -4,36 +4,61 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
+import { motion } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import NotificationBell from '@/components/NotificationBell';
+import RuleDivider from '@/components/ui/RuleDivider';
+import { EASE_FOLIO, SPRING_TACTILE } from '@/lib/motion';
 
 interface CategoryButtonProps {
   href: string;
   imageSrc: string;
   label: string;
   disabled?: boolean;
+  index: number;
 }
 
-function CategoryButton({ href, imageSrc, label, disabled }: CategoryButtonProps) {
-  const content = (
-    <div className={`category-button ${disabled ? 'opacity-30 cursor-not-allowed' : ''}`}>
-      <Image
-        src={imageSrc}
-        alt={label}
-        width={100}
-        height={100}
-        className="category-image"
-      />
-      <span className="category-label">{label}</span>
-    </div>
+function CategoryButton({ href, imageSrc, label, disabled, index }: CategoryButtonProps) {
+  const inner = (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.92 }}
+      animate={{ opacity: disabled ? 0.34 : 1, scale: 1 }}
+      transition={{ duration: 0.48, delay: 0.08 + index * 0.055, ease: EASE_FOLIO }}
+      whileHover={disabled ? undefined : { y: -3, scale: 1.03 }}
+      whileTap={disabled ? undefined : { scale: 0.94 }}
+      className={`group flex flex-col items-center justify-center w-28 text-center select-none ${
+        disabled ? 'cursor-not-allowed' : 'cursor-pointer'
+      }`}
+    >
+      <div className="relative w-[92px] h-[92px] flex items-center justify-center">
+        {!disabled && (
+          <div
+            className="absolute inset-0 rounded-full border border-ink/0 group-hover:border-ink/20 group-hover:bg-ink/[0.03] transition-all duration-300"
+            aria-hidden="true"
+          />
+        )}
+        <Image
+          src={imageSrc}
+          alt={label}
+          width={88}
+          height={88}
+          className="relative w-[86px] h-[86px] object-contain transition-transform duration-300 group-hover:scale-[1.05]"
+        />
+      </div>
+      <span className="font-old-standard text-[13px] tracking-[0.14em] uppercase text-ink leading-tight mt-1.5 group-hover:text-oxblood transition-colors">
+        {label}
+      </span>
+      {disabled && (
+        <span className="font-garamond italic text-[11px] text-ink-muted leading-none mt-0.5">
+          coming soon
+        </span>
+      )}
+    </motion.div>
   );
 
-  if (disabled) {
-    return content;
-  }
-
-  return <Link href={href}>{content}</Link>;
+  if (disabled) return inner;
+  return <Link href={href}>{inner}</Link>;
 }
 
 export default function HomePage() {
@@ -48,60 +73,69 @@ export default function HomePage() {
       return;
     }
     profileMethods.fetchProfile();
-  }, [authState.isLoading, authState.userToken]);
+  }, [authState.isLoading, authState.userToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (profileState.profile) {
       profileMethods.maybeSelectCharacter(router);
     }
-  }, [profileState.profile]);
+  }, [profileState.profile]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (authState.isLoading || !authState.userToken) {
     return null;
   }
 
   const categories = [
-    { href: '/species?type=bird', imageSrc: '/images/ornithology.png', label: 'ORNITHOLOGY' },
-    { href: '#', imageSrc: '/images/entomology.png', label: 'ENTOMOLOGY', disabled: true },
-    { href: '/map', imageSrc: '/images/map.png', label: 'MAP' },
-    { href: '/quiz', imageSrc: '/images/university.png', label: 'UNIVERSITY' },
-    { href: '/species?type=plant', imageSrc: '/images/botany.png', label: 'BOTANY' },
+    { href: '/species?type=bird', imageSrc: '/images/ornithology.png', label: 'Ornithology' },
+    { href: '#', imageSrc: '/images/entomology.png', label: 'Entomology', disabled: true },
+    { href: '/map', imageSrc: '/images/map.png', label: 'Map' },
+    { href: '/quiz', imageSrc: '/images/university.png', label: 'University' },
+    { href: '/species?type=plant', imageSrc: '/images/botany.png', label: 'Botany' },
   ];
 
-  const radius = 110;
+  const radius = 116;
+  const naturalistYear = new Date().getFullYear() - 200;
 
   return (
-    <>
-      {/* Background layer - edge to edge */}
-      <div className="page-background fixed inset-0" />
-      
-      {/* Content layer - respects safe areas */}
-      <div 
-        className="fixed inset-0 overflow-hidden flex flex-col"
-        style={{ 
-          paddingTop: 'env(safe-area-inset-top, 0px)',
-          paddingBottom: 'env(safe-area-inset-bottom, 0px)',
-          paddingLeft: 'env(safe-area-inset-left, 0px)',
-          paddingRight: 'env(safe-area-inset-right, 0px)',
-        }}
-      >
-        <div className="absolute top-4 right-4 z-10" style={{ top: 'max(env(safe-area-inset-top, 16px), 16px)' }}>
+    <div
+      className="fixed inset-0 overflow-hidden flex flex-col p-3 sm:p-4"
+      style={{
+        paddingTop: 'max(env(safe-area-inset-top, 12px), 12px)',
+        paddingBottom: 'max(env(safe-area-inset-bottom, 12px), 12px)',
+      }}
+    >
+      {/* Engraved 18th-century book page frame directly on rag paper */}
+      <div className="folio-page-border flex-1 max-w-md w-full mx-auto flex flex-col justify-between relative px-4 pt-5 pb-4">
+        {/* Corner registration ticks */}
+        <span className="pointer-events-none absolute -top-[1px] -left-[1px] w-3 h-3 border-t border-l border-ink/45" aria-hidden="true" />
+        <span className="pointer-events-none absolute -top-[1px] -right-[1px] w-3 h-3 border-t border-r border-ink/45" aria-hidden="true" />
+        <span className="pointer-events-none absolute -bottom-[1px] -left-[1px] w-3 h-3 border-b border-l border-ink/45" aria-hidden="true" />
+        <span className="pointer-events-none absolute -bottom-[1px] -right-[1px] w-3 h-3 border-b border-r border-ink/45" aria-hidden="true" />
+
+        {/* Top right notification bell tucked inside frame */}
+        <div className="absolute top-3 right-3 z-10">
           <NotificationBell />
         </div>
 
-        <div className="flex-1 flex flex-col items-center pt-8 px-4">
-          <h1 className="text-3xl font-old-standard tracking-widest mb-2">
+        {/* Masthead */}
+        <motion.header
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.42, ease: EASE_FOLIO }}
+          className="text-center pt-3 px-8"
+        >
+          <p className="font-garamond italic text-xs tracking-[0.18em] text-ink-muted mb-1">
+            Oxford · {naturalistYear}
+          </p>
+          <h1 className="text-[31px] font-old-standard tracking-[0.22em] text-ink leading-none">
             CONTENTS.
           </h1>
-          <Image
-            src="/images/separator.png"
-            alt=""
-            width={200}
-            height={5}
-            className="mb-6"
-          />
+          <RuleDivider className="mt-3" width="sm" />
+        </motion.header>
 
-          <div className="relative w-72 h-72 mt-4">
+        {/* Centerpiece: 5 natural history disciplines */}
+        <main className="flex-1 flex items-center justify-center -mt-3">
+          <div className="relative w-[326px] h-[326px]">
             {categories.map((cat, index) => {
               const angle = (2 * Math.PI * index) / categories.length - Math.PI / 2;
               const x = radius * Math.cos(angle);
@@ -116,41 +150,96 @@ export default function HomePage() {
                     transform: 'translate(-50%, -50%)',
                   }}
                 >
-                  <CategoryButton {...cat} />
+                  <CategoryButton {...cat} index={index} />
                 </div>
               );
             })}
           </div>
-        </div>
+        </main>
 
-        <div className="grid grid-cols-3 items-end px-4 pb-4">
-          <Link href="/profile" className="justify-self-start">
-            {profileState.avatar?.bubble ? (
+        {/* Bottom dock: hairline rule + symmetric 3-column bar */}
+        <motion.footer
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.44, delay: 0.16, ease: EASE_FOLIO }}
+          className="pt-3.5 border-t border-ink/15 grid grid-cols-3 items-end"
+        >
+          {/* Naturalist profile */}
+          <Link href="/profile" className="justify-self-start group flex flex-col items-center pl-1">
+            <motion.div
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.94 }}
+              transition={SPRING_TACTILE}
+              className="relative"
+            >
+              {profileState.avatar?.bubble ? (
+                <Image
+                  src={profileState.avatar.bubble}
+                  alt="Profile"
+                  width={64}
+                  height={64}
+                  className="w-[62px] h-[62px] object-contain drop-shadow-[0_2px_5px_rgba(36,25,17,0.18)]"
+                />
+              ) : (
+                <div className="w-[60px] h-[60px] rounded-full bg-vellum-deep border border-ink/25" />
+              )}
+              {profileState.profile && (
+                <span className="absolute -bottom-0.5 -right-1 px-1.5 py-[1px] rounded-[2px] bg-[#efe0bc] border border-ink/35 text-[10px] font-old-standard text-ink tabular-nums">
+                  Lv.{profileState.profile.level}
+                </span>
+              )}
+            </motion.div>
+            <span className="font-garamond text-xs text-ink-soft mt-1.5 group-hover:text-oxblood transition-colors">
+              Profile
+            </span>
+          </Link>
+
+          {/* Primary observe binoculars button — etched ink ring directly on paper */}
+          <Link href="/camera" className="justify-self-center group flex flex-col items-center">
+            <motion.div
+              whileHover={{ scale: 1.05, y: -1 }}
+              whileTap={{ scale: 0.93 }}
+              transition={SPRING_TACTILE}
+              className="relative w-[70px] h-[70px] rounded-full border border-ink/55 flex items-center justify-center bg-ink/[0.02] group-hover:border-oxblood/70 group-hover:bg-oxblood/[0.04] transition-colors"
+              style={{
+                boxShadow: 'inset 0 0 0 3px rgba(242, 226, 189, 0.55), inset 0 0 0 4px rgba(36, 25, 17, 0.16)',
+              }}
+            >
               <Image
-                src={profileState.avatar.bubble}
-                alt="Profile"
-                width={85}
-                height={85}
+                src="/images/binoculars.png"
+                alt="Observe wildlife"
+                width={48}
+                height={48}
                 className="object-contain"
               />
-            ) : (
-              <div className="w-[85px] h-[85px] rounded-full bg-nature-brown/20 border-2 border-nature-brown/30" />
-            )}
+            </motion.div>
+            <span className="font-old-standard text-[11px] tracking-[0.18em] uppercase text-ink mt-1.5 group-hover:text-oxblood transition-colors">
+              Observe
+            </span>
           </Link>
 
-          <Link href="/camera" className="category-button justify-self-center">
-            <Image
-              src="/images/binoculars.png"
-              alt="Camera"
-              width={80}
-              height={80}
-              className="rounded-full border-2 border-black"
-            />
+          {/* Symmetric settings shortcut */}
+          <Link href="/settings" className="justify-self-end group flex flex-col items-center pr-2 pb-0.5">
+            <motion.div
+              whileHover={{ rotate: 24, scale: 1.06 }}
+              whileTap={{ scale: 0.92 }}
+              transition={SPRING_TACTILE}
+              className="w-11 h-11 rounded-full border border-ink/25 flex items-center justify-center group-hover:border-oxblood/45 group-hover:bg-ink/[0.03] transition-colors mb-1.5"
+            >
+              <Image
+                src="/images/settings.png"
+                alt=""
+                width={24}
+                height={24}
+                className="object-contain opacity-90"
+              />
+            </motion.div>
+            <span className="font-garamond text-xs text-ink-soft group-hover:text-oxblood transition-colors">
+              Settings
+            </span>
           </Link>
-
-          <div />
-        </div>
+        </motion.footer>
       </div>
-    </>
+    </div>
   );
 }

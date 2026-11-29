@@ -2,11 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 import { useQuiz } from '@/contexts/QuizContext';
 import { useNotifications } from '@/contexts/NotificationContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import AchievementModal from '@/lib/AchievementModal';
+import RuleDivider from '@/components/ui/RuleDivider';
+import { EASE_FOLIO, folioContainer, folioItem } from '@/lib/motion';
 
 export default function QuizResultPage() {
   const router = useRouter();
@@ -47,11 +50,11 @@ export default function QuizResultPage() {
   const percentage = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
 
   const getMessage = () => {
-    if (percentage === 100) return "Perfect score! You are a true scholar!";
-    if (percentage >= 80) return "Excellent work! You've proven your expertise.";
-    if (percentage >= 60) return "Good effort! Keep studying and you'll improve.";
-    if (percentage >= 40) return "More practice is needed. Return to your studies!";
-    return "I'm afraid more research is required. Back to the field!";
+    if (percentage === 100) return 'A spotless paper. Well done.';
+    if (percentage >= 80) return 'Strong work — you know these species well.';
+    if (percentage >= 60) return 'A solid effort. A little more reading will sharpen the details.';
+    if (percentage >= 40) return 'Worth revisiting your field notes before the next sitting.';
+    return 'Back to the field notes for another look.';
   };
 
   const handleModalClose = () => {
@@ -69,54 +72,81 @@ export default function QuizResultPage() {
   };
 
   return (
-    <div className="page-background min-h-screen flex flex-col items-center justify-center px-6">
-      <h1 className="text-4xl font-old-standard tracking-wider text-center mb-4">
-        EXAMINATION RESULTS
-      </h1>
+    <div className="page-background min-h-screen flex flex-col items-center justify-center px-5 py-10">
+      <motion.div
+        variants={folioContainer}
+        initial="hidden"
+        animate="visible"
+        className="folio-double-frame rounded-sm max-w-sm w-full px-7 py-9 text-center"
+      >
+        <motion.p
+          variants={folioItem}
+          className="font-old-standard text-xs uppercase tracking-[0.24em] text-ink-muted mb-1"
+        >
+          University of Oxford
+        </motion.p>
+        <motion.h1
+          variants={folioItem}
+          className="text-2xl font-old-standard tracking-[0.12em] uppercase text-ink"
+        >
+          Examination results
+        </motion.h1>
 
-      <div className="my-12 text-center">
-        <div className="text-8xl font-old-standard text-nature-dark mb-4">
-          {percentage}%
-        </div>
-        <p className="text-xl font-old-standard">
-          {correctCount} out of {totalQuestions} correct
-        </p>
-        {quizState.xp && (
-          <p className="text-lg font-old-standard text-rose-700 font-bold mt-3">
-            +{quizState.xp.total} XP earned
+        <motion.div variants={folioItem}>
+          <RuleDivider className="my-5" width="sm" />
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, scale: 0.88 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.48, delay: 0.12, ease: EASE_FOLIO }}
+          className="my-6"
+        >
+          <div className="text-7xl font-old-standard text-oxblood leading-none tabular-nums mb-2">
+            {percentage}%
+          </div>
+          <p className="text-lg font-garamond text-ink tabular-nums">
+            {correctCount} out of {totalQuestions} correct
           </p>
+          {quizState.xp && (
+            <p className="text-base font-garamond font-semibold text-ochre mt-2 tabular-nums">
+              +{quizState.xp.total} XP earned
+            </p>
+          )}
+        </motion.div>
+
+        <motion.p
+          variants={folioItem}
+          className="text-base font-garamond italic text-ink-soft leading-relaxed mb-8"
+        >
+          {getMessage()}
+        </motion.p>
+
+        <motion.div variants={folioItem} className="flex flex-col gap-3">
+          <button onClick={handleFinish} className="btn-primary text-lg py-3 w-full">
+            Return home
+          </button>
+          <button
+            onClick={() => {
+              quizMethods.clearQuiz();
+              router.replace('/quiz');
+            }}
+            className="btn-secondary text-lg py-3 w-full"
+          >
+            Try again
+          </button>
+        </motion.div>
+      </motion.div>
+
+      <AnimatePresence>
+        {modalVisible && (quizState.xp || quizState.achievements) && (
+          <AchievementModal
+            xp={quizState.xp || undefined}
+            achievements={quizState.achievements || undefined}
+            onClose={handleModalClose}
+          />
         )}
-      </div>
-
-      <p className="text-xl font-old-standard text-center max-w-md mb-12 text-nature-brown/70">
-        {getMessage()}
-      </p>
-
-      <div className="flex flex-col gap-4 w-full max-w-xs">
-        <button
-          onClick={handleFinish}
-          className="btn-primary text-xl py-3"
-        >
-          Return Home
-        </button>
-        <button
-          onClick={() => {
-            quizMethods.clearQuiz();
-            router.replace('/quiz');
-          }}
-          className="border-2 border-nature-dark text-nature-dark px-6 py-3 rounded font-old-standard text-xl hover:bg-nature-dark hover:text-white transition-colors"
-        >
-          Try Again
-        </button>
-      </div>
-
-      {modalVisible && (quizState.xp || quizState.achievements) && (
-        <AchievementModal
-          xp={quizState.xp || undefined}
-          achievements={quizState.achievements || undefined}
-          onClose={handleModalClose}
-        />
-      )}
+      </AnimatePresence>
     </div>
   );
 }

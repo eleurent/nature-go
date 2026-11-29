@@ -8,10 +8,11 @@ import { QuizProvider } from '@/contexts/QuizContext';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NotificationProvider } from '@/contexts/NotificationContext';
 import NotificationToast from '@/components/NotificationToast';
+import { MotionProvider } from '@/lib/motion';
 
 export const metadata: Metadata = {
   title: 'Nature GO',
-  description: 'A wildlife identification game — become a 19th century naturalist',
+  description: 'A wildlife identification game — become a naturalist',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
@@ -21,7 +22,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#660000',
+  themeColor: '#7a1f1f',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
@@ -38,22 +39,24 @@ export default function RootLayout({
         <link rel="apple-touch-icon" href="/icons/icon-192.png" />
       </head>
       <body>
-        <SettingsProvider>
-          <AuthProvider>
-            <NotificationProvider>
-              <LocationProvider>
-                <UserProfileProvider>
-                  <ObservationProvider>
-                    <QuizProvider>
-                      <NotificationToast />
-                      {children}
-                    </QuizProvider>
-                  </ObservationProvider>
-                </UserProfileProvider>
-              </LocationProvider>
-            </NotificationProvider>
-          </AuthProvider>
-        </SettingsProvider>
+        <MotionProvider>
+          <SettingsProvider>
+            <AuthProvider>
+              <NotificationProvider>
+                <LocationProvider>
+                  <UserProfileProvider>
+                    <ObservationProvider>
+                      <QuizProvider>
+                        <NotificationToast />
+                        {children}
+                      </QuizProvider>
+                    </ObservationProvider>
+                  </UserProfileProvider>
+                </LocationProvider>
+              </NotificationProvider>
+            </AuthProvider>
+          </SettingsProvider>
+        </MotionProvider>
       </body>
     </html>
   );
