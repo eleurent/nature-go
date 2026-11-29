@@ -1,11 +1,11 @@
 {
   "name": "Nature GO",
   "short_name": "Nature GO",
-  "description": "A wildlife identification game — become a 19th century naturalist",
+  "description": "A wildlife identification game — become a naturalist",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f5f0e6",
-  "theme_color": "#660000",
+  "background_color": "#f4ecd8",
+  "theme_color": "#7a1f1f",
   "orientation": "portrait",
   "icons": [
     {
@@ -26,4 +26,3 @@
     }
   ]
 }
-

@@ -3,12 +3,16 @@
 import { useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 import { useObservation } from '@/contexts/ObservationContext';
 import { useNotifications } from '@/contexts/NotificationContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { api, endpoints } from '@/lib/api';
 import AchievementModal from '@/lib/AchievementModal';
+import TopBar from '@/components/ui/TopBar';
+import LoadingSpinner from '@/components/ui/LoadingSpinner';
+import { EASE_FOLIO, folioContainer, folioItem } from '@/lib/motion';
 
 const PROBABILITY_THRESHOLD = 0.00005;
 const NUM_CANDIDATES = 10;
@@ -52,7 +56,7 @@ export default function ObservationSelectPage() {
     } else {
       setIsLoading(false);
     }
-  }, [authState.isLoading, authState.userToken, observationState.image]);
+  }, [authState.isLoading, authState.userToken, observationState.image]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sendObservation = async () => {
     try {
@@ -71,13 +75,13 @@ export default function ObservationSelectPage() {
       }
 
       const response = await api.post(endpoints.observations.create, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
+        headers: { 'Content-Type': 'multipart/form-data' },
       });
 
       observationMethods.setObservationData(response.data);
     } catch (err) {
       console.error('Failed to identify species:', err);
-      setError('Failed to identify species. Please try again.');
+      setError('Could not identify this photo. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -109,8 +113,6 @@ export default function ObservationSelectPage() {
     }
   };
 
-
-
   const onXPModalClose = () => {
     navigatingAwayRef.current = true;
     setXpModalVisible(false);
@@ -125,10 +127,6 @@ export default function ObservationSelectPage() {
     observationMethods.clearObservation();
 
     if (speciesId) {
-      // Use SPA navigation (router.replace) — NOT window.location.replace.
-      // A full page reload loses the auth token (it's restored async in AuthContext)
-      // causing the species detail page to redirect to login before auth is ready.
-      // navigatingAwayRef prevents this page's useEffect from redirecting to /camera.
       router.replace(`/species/detail?id=${speciesId}&type=${speciesType || 'bird'}&fromObservation=true`);
     } else {
       router.replace('/home');
@@ -146,106 +144,125 @@ export default function ObservationSelectPage() {
   const emptyResults = hasResults && candidates.length === 0;
 
   return (
-    <div className="page-background min-h-screen">
-      <button
-        onClick={() => {
+    <div className="page-background min-h-screen pb-12">
+      <TopBar
+        onBack={() => {
           observationMethods.clearObservation();
           router.replace('/camera');
         }}
-        className="fixed top-4 left-4 z-10 bg-white/80 px-3 py-1 rounded shadow"
-      >
-        ← Back
-      </button>
+        title="Identification"
+      />
 
-      <div className="pt-4">
+      <div className="max-w-md mx-auto px-5 pt-2">
         {observationState.image && (
-          <div className="w-full h-48 relative">
-            <Image
-              src={`data:image/jpeg;base64,${observationState.image}`}
-              alt="Captured photo"
-              fill
-              className="object-cover"
-            />
+          <div className="folio-plate rounded-xl p-2 mb-5">
+            <div className="w-full h-44 relative rounded-lg overflow-hidden">
+              <Image
+                src={`data:image/jpeg;base64,${observationState.image}`}
+                alt="Captured photo"
+                fill
+                className="object-cover"
+              />
+            </div>
           </div>
         )}
 
-        <div className="px-4 pt-4">
-          {isLoading ? (
-            <div className="flex flex-col items-center py-8">
-              <div className="animate-spin rounded-full h-16 w-16 border-4 border-green-500 border-t-transparent" />
-              <p className="mt-4 font-old-standard text-lg">Identifying the specimen...</p>
-            </div>
-          ) : error ? (
-            <div className="text-center py-8">
-              <p className="font-old-standard text-lg text-red-600">{error}</p>
-              <button
-                onClick={sendObservation}
-                className="btn-primary mt-6"
-              >
-                Try Again
-              </button>
-            </div>
-          ) : emptyResults ? (
-            <div className="text-center py-8">
-              <p className="font-old-standard text-lg">
-                I don&apos;t recognize this specimen. Maybe get a closer look?
-              </p>
-              <button
-                onClick={() => {
-                  observationMethods.clearObservation();
-                  router.replace('/camera');
-                }}
-                className="btn-primary mt-6"
-              >
-                Try Again
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-3 max-w-md mx-auto pb-8">
-              <h2 className="text-xl font-old-standard text-center mb-4">
-                Select the species
-              </h2>
-              {candidates.map((candidate: IdentificationResult, index: number) => (
-                <div
-                  key={index}
-                  className="flex items-center justify-between bg-white/50 p-3 rounded-lg"
-                >
-                  <div className="flex-1">
-                    <span className="font-special-elite text-lg block">
-                      {candidate.species.commonNames?.length > 0
-                        ? candidate.species.commonNames[0]
-                        : candidate.species.scientificNameWithoutAuthor}
-                    </span>
-                    <span className="text-sm text-nature-brown/60 italic">
-                      {candidate.species.scientificNameWithoutAuthor}
-                    </span>
-                  </div>
-                  <div className="text-right">
-                    <span className="font-old-standard text-lg block">
-                      {Math.round(candidate.confidence * 100)}%
-                    </span>
+        {isLoading ? (
+          <div className="folio-card rounded-xl py-12 px-6 flex flex-col items-center">
+            <LoadingSpinner size="lg" label="Identifying specimen..." />
+          </div>
+        ) : error ? (
+          <div className="folio-card rounded-xl p-7 text-center">
+            <p className="font-garamond text-lg text-madder mb-5">{error}</p>
+            <button onClick={sendObservation} className="btn-primary text-base py-2.5 px-7">
+              Try again
+            </button>
+          </div>
+        ) : emptyResults ? (
+          <div className="folio-card rounded-xl p-7 text-center">
+            <p className="font-old-standard text-xl text-ink mb-2">
+              No close match found
+            </p>
+            <p className="font-garamond italic text-base text-ink-soft mb-6">
+              Try taking another photo a little closer or in clearer light.
+            </p>
+            <button
+              onClick={() => {
+                observationMethods.clearObservation();
+                router.replace('/camera');
+              }}
+              className="btn-primary text-base py-2.5 px-7"
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <div>
+            <h1 className="text-xl font-old-standard text-center text-ink mb-4">
+              Select the matching species
+            </h1>
+            <motion.div
+              variants={folioContainer}
+              initial="hidden"
+              animate="visible"
+              className="space-y-3"
+            >
+              {candidates.map((candidate: IdentificationResult, index: number) => {
+                const pct = Math.round(candidate.confidence * 100);
+                return (
+                  <motion.div
+                    key={index}
+                    variants={folioItem}
+                    className="folio-card rounded-xl p-3.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex-1 min-w-0">
+                      <span className="font-garamond font-semibold text-lg text-ink block leading-snug">
+                        {candidate.species.commonNames?.length > 0
+                          ? candidate.species.commonNames[0]
+                          : candidate.species.scientificNameWithoutAuthor}
+                      </span>
+                      <span className="text-sm font-garamond italic text-ink-muted block truncate">
+                        {candidate.species.scientificNameWithoutAuthor}
+                      </span>
+                      <div className="mt-2 flex items-center gap-2">
+                        <div className="h-1.5 flex-1 max-w-[110px] rounded-full bg-vellum-deep overflow-hidden">
+                          <motion.div
+                            initial={{ width: 0 }}
+                            animate={{ width: `${Math.max(4, pct)}%` }}
+                            transition={{ duration: 0.55, delay: index * 0.05, ease: EASE_FOLIO }}
+                            className="h-full rounded-full bg-verdigris"
+                          />
+                        </div>
+                        <span className="text-xs font-garamond text-ink-soft tabular-nums">
+                          {pct}%
+                        </span>
+                      </div>
+                    </div>
+
                     <button
                       onClick={() => confirmSpecies(index)}
                       disabled={isConfirming}
-                      className="mt-1 px-4 py-1 rounded bg-green-500 text-white text-sm hover:bg-green-600 disabled:opacity-50"
+                      className="px-4 py-2 rounded-md bg-verdigris hover:bg-verdigris-dark text-vellum-tint font-garamond text-base font-medium transition-colors disabled:opacity-45 flex-shrink-0"
                     >
-                      {isConfirming ? '...' : 'Validate'}
+                      {isConfirming ? '...' : 'Select'}
                     </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+                  </motion.div>
+                );
+              })}
+            </motion.div>
+          </div>
+        )}
       </div>
 
-      {xpModalVisible && observationState.data?.xp && (
-        <AchievementModal
-          xp={observationState.data.xp}
-          achievements={observationState.data.achievements}
-          onClose={onXPModalClose}
-        />
-      )}
+      <AnimatePresence>
+        {xpModalVisible && observationState.data?.xp && (
+          <AchievementModal
+            xp={observationState.data.xp}
+            achievements={observationState.data.achievements}
+            onClose={onXPModalClose}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

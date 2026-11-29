@@ -4,12 +4,17 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
+import { motion } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { api, endpoints } from '@/lib/api';
 import PosterIcon from '@/components/PosterIcon';
 import NotificationBell from '@/components/NotificationBell';
+import TopBar from '@/components/ui/TopBar';
+import RuleDivider from '@/components/ui/RuleDivider';
+import { SettingsIcon } from '@/components/ui/ArchivalIcons';
 import { getTitle } from '@/lib/titles';
+import { EASE_FOLIO, folioContainer, folioItem } from '@/lib/motion';
 
 interface Poster {
   id: string;
@@ -57,156 +62,186 @@ export default function ProfilePage() {
       ? 100
       : 0;
 
-  return (
-    <div className="page-background min-h-screen pb-8">
-      <button
-        onClick={() => router.back()}
-        className="fixed top-4 left-4 z-10 bg-white/80 px-3 py-1 rounded shadow"
+  const birdPosters = posters.filter((p) => p.type === 'bird');
+  const plantPosters = posters.filter((p) => p.type === 'plant');
+
+  const renderPoster = (poster: Poster) => (
+    <motion.div key={poster.id} variants={folioItem}>
+      <Link
+        href={`/poster/detail?id=${poster.id}`}
+        className="flex flex-col items-center"
+        title={`${poster.name} (${poster.seen_count}/${poster.total_count})`}
       >
-        ← Back
-      </button>
+        <PosterIcon
+          posterId={poster.id}
+          posterName={poster.name}
+          level={poster.level}
+          seenCount={poster.seen_count}
+          totalCount={poster.total_count}
+          size={54}
+        />
+      </Link>
+    </motion.div>
+  );
 
-      <div className="fixed top-4 right-4 z-10">
-        <NotificationBell />
-      </div>
+  return (
+    <div className="page-background min-h-screen pb-14">
+      <TopBar
+        onBack={() => router.back()}
+        title="Profile"
+        rightSlot={<NotificationBell subtle />}
+      />
 
-      <div className="pt-20 px-6">
-        <div className="flex gap-6">
-          <div className="w-40 flex-shrink-0">
-            {profileState.avatar?.full && (
+      <div className="max-w-lg mx-auto px-5 pt-5">
+        {/* Naturalist dossier directly on rag paper — no boxy SaaS card */}
+        <motion.section
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.42, ease: EASE_FOLIO }}
+          className="flex gap-4 items-center"
+        >
+          <div className="w-[138px] flex-shrink-0 flex justify-center">
+            {profileState.avatar?.full ? (
               <Image
                 src={profileState.avatar.full}
-                alt="Avatar"
-                width={160}
-                height={200}
-                className="object-contain"
+                alt="Naturalist portrait"
+                width={145}
+                height={268}
+                className="h-[268px] w-auto object-contain drop-shadow-[0_6px_12px_rgba(36,25,17,0.18)]"
+                priority
               />
+            ) : (
+              <div className="w-28 h-52 border border-dashed border-ink/20" />
             )}
           </div>
 
-          <div className="flex-1">
-            <h2 className="text-2xl font-old-standard mb-2">
+          <div className="flex-1 min-w-0">
+            <h1 className="text-[26px] font-old-standard text-ink leading-tight mb-1.5">
               {profile ? getTitle(profile.level) : 'Loading...'}
-            </h2>
+            </h1>
 
-            <div className="mb-4">
-              <div className="h-3 bg-gray-200 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-nature-dark transition-all"
-                  style={{ width: `${xpProgress}%` }}
+            {/* Classical level readout */}
+            <div className="flex items-baseline gap-2 mb-3">
+              <span className="text-[44px] font-old-standard text-oxblood leading-none tabular-nums">
+                {profile?.level ?? 0}
+              </span>
+              <span className="text-[11px] font-old-standard uppercase tracking-[0.22em] text-ink-muted">
+                Level
+              </span>
+            </div>
+
+            {/* Clean classical oxblood ink XP bar */}
+            <div className="mb-5">
+              <div className="h-[7px] rounded-full bg-ink/[0.11] overflow-hidden">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${xpProgress}%` }}
+                  transition={{ duration: 0.85, delay: 0.14, ease: EASE_FOLIO }}
+                  className="h-full rounded-full bg-oxblood"
                 />
               </div>
-              <p className="text-sm font-old-standard mt-1">
-                {profile ? `${profile.xp - profile.current_level_xp} / ${profile.next_level_xp - profile.current_level_xp} XP` : '0 / 0 XP'}
+              <p className="text-xs font-garamond italic text-ink-muted mt-1.5 tabular-nums">
+                {profile
+                  ? `${profile.xp - profile.current_level_xp} of ${profile.next_level_xp - profile.current_level_xp} XP to next rank`
+                  : '0 / 0 XP'}
               </p>
             </div>
 
-            <div className="text-center mb-4">
-              <span className="text-5xl font-old-standard">{profile?.level || 0}</span>
-              <p className="text-sm font-old-standard text-nature-brown/60">LEVEL</p>
-            </div>
-
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span className="font-bold">Observations made</span>
-                <span>{profile?.observations_count || 0}</span>
+            {/* Book-style dotted-leader stats */}
+            <dl className="space-y-2 text-[15px] font-garamond">
+              <div className="flex items-baseline">
+                <dt className="text-ink-soft">Observations</dt>
+                <span className="ledger-dots" aria-hidden="true" />
+                <dd className="font-semibold text-ink tabular-nums">
+                  {profile?.observations_count ?? 0}
+                </dd>
               </div>
-              <div className="flex justify-between">
-                <span className="font-bold">Species discovered</span>
-                <span>{profile?.species_count || 0}</span>
+              <div className="flex items-baseline">
+                <dt className="text-ink-soft">Species</dt>
+                <span className="ledger-dots" aria-hidden="true" />
+                <dd className="font-semibold text-ink tabular-nums">
+                  {profile?.species_count ?? 0}
+                </dd>
               </div>
-              <div className="flex justify-between">
-                <span className="font-bold">Exams taken</span>
-                <span>{profile?.quiz_count || 0}</span>
+              <div className="flex items-baseline">
+                <dt className="text-ink-soft">Exams taken</dt>
+                <span className="ledger-dots" aria-hidden="true" />
+                <dd className="font-semibold text-ink tabular-nums">
+                  {profile?.quiz_count ?? 0}
+                </dd>
               </div>
               {profile?.quiz_mean_score != null && (
-                <div className="flex justify-between">
-                  <span className="font-bold">Mean exam score</span>
-                  <span>{profile.quiz_mean_score.toFixed(1)} / 5</span>
+                <div className="flex items-baseline">
+                  <dt className="text-ink-soft">Average score</dt>
+                  <span className="ledger-dots" aria-hidden="true" />
+                  <dd className="font-semibold text-ink tabular-nums">
+                    {profile.quiz_mean_score.toFixed(1)} / 5
+                  </dd>
                 </div>
               )}
-            </div>
+            </dl>
           </div>
-        </div>
+        </motion.section>
 
-        <div className="flex justify-center my-8">
-          <Image
-            src="/images/separator.png"
-            alt=""
-            width={200}
-            height={10}
-          />
-        </div>
+        <RuleDivider className="my-7" width="md" />
 
-        {posters.length > 0 && (() => {
-          const birdPosters = posters.filter(p => p.type === 'bird');
-          const plantPosters = posters.filter(p => p.type === 'plant');
+        {/* Field guides */}
+        {posters.length > 0 && (
+          <section className="mb-10">
+            <h2 className="text-2xl font-old-standard text-center text-ink tracking-wide mb-5">
+              Field guides
+            </h2>
 
-          const renderPoster = (poster: Poster) => (
-            <Link
-              key={poster.id}
-              href={`/poster/detail?id=${poster.id}`}
-              className="flex flex-col items-center"
-              title={`${poster.name} (${poster.seen_count}/${poster.total_count})`}
-            >
-              <PosterIcon
-                posterId={poster.id}
-                posterName={poster.name}
-                level={poster.level}
-                seenCount={poster.seen_count}
-                totalCount={poster.total_count}
-                size={48}
-              />
-            </Link>
-          );
-
-          return (
-            <div className="mb-8">
-              <h3 className="text-xl font-old-standard text-center mb-6" style={{ fontFamily: 'Georgia, serif' }}>
-                ❧ Field Guides ❧
-              </h3>
-              
-              {/* Birds Section */}
+            {birdPosters.length > 0 && (
               <div className="mb-6">
-                <h4 className="text-sm font-old-standard text-stone-500 uppercase tracking-wider mb-3 flex items-center gap-2">
-                  <span className="flex-1 h-px bg-stone-300"></span>
+                <h3 className="text-[11px] font-old-standard text-ink-muted uppercase tracking-[0.24em] mb-4 flex items-center gap-3">
+                  <span className="flex-1 h-px bg-ink/15" />
                   <span>Birds</span>
-                  <span className="flex-1 h-px bg-stone-300"></span>
-                </h4>
-                <div className="grid grid-cols-5 gap-x-1 gap-y-3 justify-items-center">
+                  <span className="flex-1 h-px bg-ink/15" />
+                </h3>
+                <motion.div
+                  variants={folioContainer}
+                  initial="hidden"
+                  animate="visible"
+                  className="grid grid-cols-4 sm:grid-cols-5 gap-x-1 gap-y-4 justify-items-center"
+                >
                   {birdPosters.map(renderPoster)}
-                </div>
+                </motion.div>
               </div>
+            )}
 
-              {/* Plants Section */}
+            {plantPosters.length > 0 && (
               <div>
-                <h4 className="text-sm font-old-standard text-stone-500 uppercase tracking-wider mb-3 flex items-center gap-2">
-                  <span className="flex-1 h-px bg-stone-300"></span>
+                <h3 className="text-[11px] font-old-standard text-ink-muted uppercase tracking-[0.24em] mb-4 flex items-center gap-3">
+                  <span className="flex-1 h-px bg-ink/15" />
                   <span>Plants</span>
-                  <span className="flex-1 h-px bg-stone-300"></span>
-                </h4>
-                <div className="grid grid-cols-5 gap-x-1 gap-y-3 justify-items-center">
+                  <span className="flex-1 h-px bg-ink/15" />
+                </h3>
+                <motion.div
+                  variants={folioContainer}
+                  initial="hidden"
+                  animate="visible"
+                  className="grid grid-cols-4 sm:grid-cols-5 gap-x-1 gap-y-4 justify-items-center"
+                >
                   {plantPosters.map(renderPoster)}
-                </div>
+                </motion.div>
               </div>
-            </div>
-          );
-        })()}
+            )}
+          </section>
+        )}
 
-        <div className="text-center space-y-4">
+        {/* Footer actions */}
+        <div className="pt-5 border-t border-ink/15 flex items-center justify-center gap-4">
           <button
             onClick={() => router.push('/settings')}
-            className="font-tinos text-xl text-nature-brown hover:underline flex items-center justify-center gap-2 mx-auto"
+            className="btn-secondary text-base py-2 px-5"
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-            </svg>
-            Settings
+            <SettingsIcon size={16} />
+            <span>Settings</span>
           </button>
           <button
             onClick={() => authMethods.signOut()}
-            className="font-tinos text-xl text-nature-brown hover:underline"
+            className="px-4 py-2 font-garamond text-base text-ink-soft hover:text-oxblood underline-offset-4 hover:underline transition-colors"
           >
             Sign out
           </button>
