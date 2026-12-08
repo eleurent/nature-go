@@ -56,8 +56,6 @@ function SpeciesDetailContent() {
   const [observations, setObservations] = useState<Observation[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [hasTriedGenerating, setHasTriedGenerating] = useState(false);
-  const [isGeneratingTransparent, setIsGeneratingTransparent] = useState(false);
-  const [hasTriedGeneratingTransparent, setHasTriedGeneratingTransparent] = useState(false);
   const [isGeneratingAudio, setIsGeneratingAudio] = useState(false);
   const [hasTriedGeneratingAudio, setHasTriedGeneratingAudio] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -119,7 +117,7 @@ function SpeciesDetailContent() {
     if (!speciesDetails || hasTriedGenerating) return;
 
     const shouldGenerateDescriptions = speciesDetails.descriptions && speciesDetails.descriptions.length === 0;
-    const shouldGenerateIllustration = !speciesDetails.illustration_url;
+    const shouldGenerateIllustration = !speciesDetails.illustration_transparent && !speciesDetails.illustration_url;
 
     if ((shouldGenerateDescriptions || shouldGenerateIllustration) && !isGenerating) {
       setHasTriedGenerating(true);
@@ -128,23 +126,13 @@ function SpeciesDetailContent() {
   }, [speciesDetails, isGenerating, hasTriedGenerating]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!speciesDetails || hasTriedGeneratingTransparent) return;
-    if (!speciesDetails.illustration_url) return;
-    if (speciesDetails.illustration_transparent) return;
-    if (isGenerating || isGeneratingTransparent) return;
-
-    setHasTriedGeneratingTransparent(true);
-    generateTransparentIllustration();
-  }, [speciesDetails, isGenerating, isGeneratingTransparent, hasTriedGeneratingTransparent]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
     if (!speciesDetails || hasTriedGeneratingAudio) return;
     if (speciesDetails.audio_description) return;
-    if (isGenerating || isGeneratingTransparent || isGeneratingAudio) return;
+    if (isGenerating || isGeneratingAudio) return;
 
     setHasTriedGeneratingAudio(true);
     generateAudioDescription();
-  }, [speciesDetails, isGenerating, isGeneratingTransparent, isGeneratingAudio, hasTriedGeneratingAudio]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [speciesDetails, isGenerating, isGeneratingAudio, hasTriedGeneratingAudio]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!settings.autoPlayAudio) return;
@@ -159,19 +147,6 @@ function SpeciesDetailContent() {
       // Browser may block autoplay; user can press play manually
     });
   }, [speciesDetails?.audio_description, settings.autoPlayAudio]);
-
-  const generateTransparentIllustration = async () => {
-    setIsGeneratingTransparent(true);
-    try {
-      await api.post(endpoints.species.generateTransparentIllustration(speciesId));
-      const response = await api.get(endpoints.species.detail(speciesId));
-      setSpeciesDetails(response.data);
-    } catch (error) {
-      console.error('Failed to generate transparent illustration:', error);
-    } finally {
-      setIsGeneratingTransparent(false);
-    }
-  };
 
   const generateAudioDescription = async () => {
     setIsGeneratingAudio(true);
@@ -201,10 +176,6 @@ function SpeciesDetailContent() {
 
       const response = await api.get(endpoints.species.detail(speciesId));
       setSpeciesDetails(response.data);
-
-      if (generateIllustration && response.data.illustration_url && !response.data.illustration_transparent) {
-        generateTransparentIllustration();
-      }
     } catch (error) {
       console.error('Failed to generate content:', error);
     } finally {

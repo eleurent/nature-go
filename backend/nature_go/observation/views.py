@@ -4,8 +4,7 @@ from django.db.models import Count, Min, Q
 from generation.audio_description_generation import generate_audio_description
 from generation.description_generation import generate_descriptions
 from generation.gemini import generate_image, generate_text
-from generation.illustration_generation import generate_illustration, generate_illustration_transparent
-from generation.replicate import remove_background
+from generation.illustration_generation import generate_illustration
 from identification import gemini, plantnet
 from observation.models import Observation, Species
 from observation.permissions import IsAdminOrReadOnly, IsOwner
@@ -459,28 +458,6 @@ class GenerateIllustrationView(generics.GenericAPIView):
     else:
       return Response(
           {'error': 'Failed to generate illustration'},
-          status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-      )
-
-
-class GenerateTransparentIllustrationView(generics.GenericAPIView):
-  queryset = Species.objects.all()
-  serializer_class = SpeciesSerializer
-  permission_classes = [permissions.IsAuthenticated]
-  throttle_classes = [ScopedRateThrottle]
-  throttle_scope = 'ai_generation'
-
-  def post(self, request, *args, **kwargs):
-    species = self.get_object()
-    success = generate_illustration_transparent(
-        remove_background_fn=remove_background, species=species
-    )
-    if success:
-      serializer = self.get_serializer(species)
-      return Response(serializer.data, status=status.HTTP_200_OK)
-    else:
-      return Response(
-          {'error': 'Failed to generate transparent illustration'},
           status=status.HTTP_500_INTERNAL_SERVER_ERROR,
       )
 

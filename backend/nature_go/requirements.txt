@@ -8,9 +8,8 @@ pandas
 requests
 Pillow
 gunicorn
-google-genai
+google-genai>=3.8.0
 wikipedia
 beautifulsoup4
 python-dotenv
 pydantic
-replicate

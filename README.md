@@ -51,7 +51,7 @@ Nature GO is a Progressive Web App that can be installed on your device for a na
 - Species details from [Wikipedia](https://en.wikipedia.org)
 - Plant identification with [Pl@ntNet API](https://my.plantnet.org/)
 - Bird identification with [Gemini 4 Hydrogen](https://deepmind.google/models/model-cards/gemini-4-hydrogen/)
-- Illustration generation with [Nano Banana 2.1](https://ai.google.dev/gemini-api/docs/image-generation)
+- Illustration generation with [Nano Banana 3](https://ai.google.dev/gemini-api/docs/image-generation)
 - Description and quiz generation with [Gemini 4 Hydrogen](https://deepmind.google/models/model-cards/gemini-4-hydrogen/)
 - Backend with [Django](https://www.djangoproject.com/), frontend with [Next.js](https://nextjs.org/)
 
