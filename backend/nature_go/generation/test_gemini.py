@@ -11,10 +11,10 @@ from io import BytesIO
 
 
 def test_generate_image():
-    """Test that generate_image returns valid PNG bytes."""
+    """Test that generate_image returns valid transparent PNG bytes."""
     from generation.gemini import generate_image
     
-    prompt = "A simple botanical illustration of a red rose on white background"
+    prompt = "A simple botanical illustration of a red rose, isolated on a transparent background"
     print(f"Testing image generation with prompt: {prompt[:50]}...")
     
     image_bytes = generate_image(prompt)
@@ -38,11 +38,16 @@ def test_generate_image():
         print(f"FAIL: Unknown image format. First 16 bytes: {image_bytes[:16].hex()}")
         return False
     
-    # Try to open with PIL
+    # Try to open with PIL and verify alpha channel
     from PIL import Image
     try:
         img = Image.open(BytesIO(image_bytes))
         print(f"OK: PIL can open image. Format: {img.format}, Size: {img.size}, Mode: {img.mode}")
+        if img.mode != "RGBA":
+            print(f"WARNING: Expected RGBA mode for transparent image, got {img.mode}")
+        else:
+            alpha_min, alpha_max = img.getchannel("A").getextrema()
+            print(f"OK: Alpha channel range: {alpha_min}..{alpha_max}")
     except Exception as e:
         print(f"FAIL: PIL cannot open image: {e}")
         return False
@@ -66,20 +71,24 @@ def test_generate_image():
 
 
 def test_nano_banana_direct():
-    """Test Nano Banana 2.1 API directly without any wrapper."""
+    """Test Nano Banana 3 API directly without any wrapper."""
     from google import genai
     from google.genai import types
 
-    print("\nTesting Nano Banana 2.1 API directly...")
+    print("\nTesting Nano Banana 3 API directly...")
 
     client = genai.Client()
 
     response = client.models.generate_content(
-        model="gemini-nano-banana-2.1",
-        contents=["A simple red circle on white background"],
+        model="gemini-nano-banana-3",
+        contents=["A simple red circle, isolated on a transparent background"],
         config=types.GenerateContentConfig(
             response_modalities=["IMAGE"],
-            image_config=types.ImageConfig(aspect_ratio="1:1"),
+            image_config=types.ImageConfig(
+                aspect_ratio="1:1",
+                background=types.Background.TRANSPARENT,
+            ),
+            http_options=types.HttpOptions(api_version="v1beta"),
         ),
     )
 
@@ -101,7 +110,7 @@ def test_nano_banana_direct():
     if image_bytes[:8] == b'\x89PNG\r\n\x1a\n':
         print("OK: Valid PNG header")
     elif image_bytes[:3] == b'\xff\xd8\xff':
-        print("OK: Valid JPEG header (generate_image wrapper will convert to PNG)")
+        print("WARNING: JPEG header detected (expected PNG for transparent output)")
     else:
         print("WARNING: Unknown format")
 

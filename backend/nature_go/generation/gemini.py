@@ -26,18 +26,27 @@ def generate_text(contents, model_name="gemini-4-hydrogen"):
   return response.text
 
 
-def generate_image(text: str, model_name: str = "gemini-nano-banana-2.1") -> bytes | None:
+def generate_image(
+    text: str,
+    model_name: str = "gemini-nano-banana-3",
+    transparent: bool = True,
+) -> bytes | None:
   try:
     global client
     if client is None:
       client = genai.Client()
+
+    image_config_kwargs = {"aspect_ratio": "1:1"}
+    if transparent:
+      image_config_kwargs["background"] = types.Background.TRANSPARENT
 
     response = client.models.generate_content(
         model=model_name,
         contents=[text],
         config=types.GenerateContentConfig(
             response_modalities=["IMAGE"],
-            image_config=types.ImageConfig(aspect_ratio="1:1"),
+            image_config=types.ImageConfig(**image_config_kwargs),
+            http_options=types.HttpOptions(api_version="v1beta"),
         ),
     )
 

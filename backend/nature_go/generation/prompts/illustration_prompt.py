@@ -6,3 +6,4 @@ The {type} is the central focus of the composition, shown in a clear, descriptiv
 """
 prompt_v4 = "A vintage 19th-century scientific {field_name} illustration of a {common_name} ({scientific_name})"
 prompt_v5 = "A vintage 19th-century scientific {field_name} illustration of a {common_name} ({scientific_name}), sketched background with no ornament"
+prompt_v6 = "A vintage 19th-century scientific {field_name} illustration of a {common_name} ({scientific_name}), isolated on a transparent background with no frame or ornament"

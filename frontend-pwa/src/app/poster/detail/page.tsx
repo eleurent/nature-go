@@ -217,7 +217,6 @@ function PosterDetailContent() {
     setIsGenerating(true);
     try {
       await api.post(endpoints.species.generateIllustration(missingSpecies.id));
-      await api.post(endpoints.species.generateTransparentIllustration(missingSpecies.id));
       await fetchPosterData(posterData.poster_id);
     } catch (error) {
       console.error('Failed to generate illustration:', error);
