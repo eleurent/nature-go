@@ -65,10 +65,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       const stored = localStorage.getItem(SETTINGS_STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored) as StoredSettings;
-        if (isSupportedLanguage(parsed.language)) {
+        // Only trust a stored language if it was explicitly chosen (ignore missing or languageExplicit: false)
+        if (parsed.languageExplicit !== false && isSupportedLanguage(parsed.language)) {
           resolvedLang = parsed.language;
-          // Treat any previously persisted language as explicit unless explicitly marked false
-          explicit = parsed.languageExplicit !== false;
+          explicit = true;
         }
         nextSettings = {
           autoPlayAudio:
@@ -99,8 +99,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       const payload: StoredSettings = {
         autoPlayAudio: settings.autoPlayAudio,
         browserNotifications: settings.browserNotifications,
-        language: settings.language,
         languageExplicit: hasExplicitLanguageRef.current,
+        ...(hasExplicitLanguageRef.current ? { language: settings.language } : {}),
       };
       localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -117,11 +117,12 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setLanguage = useCallback((lang: Language) => {
+    const wasExplicit = hasExplicitLanguageRef.current;
     hasExplicitLanguageRef.current = true;
     setApiLanguage(lang);
     setCurrentLanguage(lang);
     setSettings((prev) => {
-      if (prev.language === lang) return prev;
+      if (wasExplicit && prev.language === lang) return prev;
       return { ...prev, language: lang };
     });
 
@@ -136,7 +137,15 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   const syncProfileLanguage = useCallback((profileLang?: string | null) => {
     if (hasExplicitLanguageRef.current) return;
-    if (!isSupportedLanguage(profileLang)) return;
+    if (!profileLang || !isSupportedLanguage(profileLang)) {
+      const detected = detectBrowserLanguage();
+      setApiLanguage(detected);
+      setSettings((prev) => {
+        if (prev.language === detected) return prev;
+        return { ...prev, language: detected };
+      });
+      return;
+    }
 
     setApiLanguage(profileLang);
     setSettings((prev) => {

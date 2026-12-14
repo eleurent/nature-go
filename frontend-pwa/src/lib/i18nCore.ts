@@ -12,11 +12,16 @@ const TRANSLATIONS: Record<Language, Record<TranslationKey, string>> = {
   fr,
 };
 
+export function parseSupportedLanguage(value?: string | null): Language | null {
+  if (typeof value !== 'string') return null;
+  const primary = value.trim().toLowerCase().replace(/_/g, '-').split('-', 1)[0];
+  if (primary === 'fr') return 'fr';
+  if (primary === 'en') return 'en';
+  return null;
+}
+
 export function normalizeLanguage(value?: string | null): Language {
-  if (typeof value === 'string' && value.trim().toLowerCase().startsWith('fr')) {
-    return 'fr';
-  }
-  return 'en';
+  return parseSupportedLanguage(value) ?? 'en';
 }
 
 export function isSupportedLanguage(value: unknown): value is Language {
@@ -25,8 +30,22 @@ export function isSupportedLanguage(value: unknown): value is Language {
 
 export function detectBrowserLanguage(): Language {
   if (typeof navigator === 'undefined') return 'en';
-  const raw = navigator.language || (Array.isArray(navigator.languages) ? navigator.languages[0] : '');
-  return normalizeLanguage(raw);
+  const candidates: string[] = [];
+  if (Array.isArray(navigator.languages)) {
+    for (const lang of navigator.languages) {
+      if (typeof lang === 'string' && lang.trim()) {
+        candidates.push(lang);
+      }
+    }
+  }
+  if (typeof navigator.language === 'string' && navigator.language.trim()) {
+    candidates.push(navigator.language);
+  }
+  for (const candidate of candidates) {
+    const matched = parseSupportedLanguage(candidate);
+    if (matched) return matched;
+  }
+  return 'en';
 }
 
 let activeLanguage: Language | null = null;
@@ -36,8 +55,11 @@ function readInitialLanguageFromStorage(): Language {
   try {
     const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as { language?: unknown };
-      if (isSupportedLanguage(parsed?.language)) {
+      const parsed = JSON.parse(raw) as {
+        language?: unknown;
+        languageExplicit?: unknown;
+      };
+      if (parsed?.languageExplicit !== false && isSupportedLanguage(parsed?.language)) {
         return parsed.language;
       }
     }
