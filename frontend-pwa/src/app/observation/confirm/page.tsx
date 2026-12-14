@@ -214,7 +214,7 @@ function ObservationConfirmContent() {
   if (isLoadingQueueItem || (!queueIdParam && !observationState.draftHydrated)) {
     return (
       <div className="page-background min-h-screen flex items-center justify-center p-6">
-        <LoadingSpinner size="lg" label="Opening specimen..." />
+        <LoadingSpinner size="lg" label="Loading..." />
       </div>
     );
   }
@@ -291,7 +291,7 @@ function ObservationConfirmContent() {
       setSatchelError(
         err instanceof Error
           ? err.message
-          : 'Could not save this specimen to your Field Satchel.'
+          : 'Could not save this observation for later.'
       );
       setIsSavingToSatchel(false);
     }
@@ -310,7 +310,7 @@ function ObservationConfirmContent() {
       observationMethods.setObservationLocation(coords);
       setEditingLocation(false);
     } else {
-      setGpsError('Could not retrieve current GPS location. Tap the map to pin it manually.');
+      setGpsError('Could not get your current location. Tap the map to pin it manually.');
     }
   };
 
@@ -325,7 +325,7 @@ function ObservationConfirmContent() {
             router.back();
           }
         }}
-        title={effectiveQueueId ? 'Satchel specimen' : 'New observation'}
+        title={effectiveQueueId ? 'Pending observation' : 'New observation'}
       />
 
       <motion.div
@@ -344,7 +344,7 @@ function ObservationConfirmContent() {
               aria-hidden="true"
             />
             <p className="font-garamond text-sm text-ink-soft leading-snug">
-              You are offline. Save this specimen to your Field Satchel and identify it when signal returns.
+              You are offline. Save this observation and identify it once you are back online.
             </p>
           </div>
         )}
@@ -376,14 +376,14 @@ function ObservationConfirmContent() {
             />
             <TypeButton
               icon={<InsectIcon size={17} />}
-              label="Insect / Spider"
+              label="Insect / spider"
               selected={observationState.type === 'insect'}
               onClick={() => observationMethods.setObservationTypeOrOrgan('insect')}
             />
           </div>
 
           <p className="text-xs font-old-standard uppercase tracking-[0.2em] text-ink-muted text-center mb-2">
-            Plant specimen
+            Plant
           </p>
           <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
             {PLANT_ORGANS.map((organ) => {
@@ -421,7 +421,7 @@ function ObservationConfirmContent() {
                 {locationState.isLoading && (
                   <span className="w-3 h-3 rounded-full border border-prussian border-t-transparent animate-spin" />
                 )}
-                <span>{locationState.isLoading ? 'Locating...' : 'Use current GPS'}</span>
+                <span>{locationState.isLoading ? 'Locating...' : 'Use current location'}</span>
               </button>
               {hasLocation && !showPicker && leafletReady && (
                 <button
@@ -459,7 +459,7 @@ function ObservationConfirmContent() {
           {showPicker ? (
             <div>
               <p className="text-sm font-garamond italic text-ink-soft mb-2.5">
-                Tap the map to pin where you spotted this specimen, or use your current GPS.
+                Tap the map to pin where you spotted this, or use your current location.
               </p>
               <div className="w-full h-56 rounded-lg overflow-hidden border border-ink/15">
                 <MapContainer
@@ -564,8 +564,8 @@ function ObservationConfirmContent() {
                 className="btn-primary text-lg py-3.5 w-full"
               >
                 {isSavingToSatchel
-                  ? 'Saving to satchel...'
-                  : 'Save to Field Satchel'}
+                  ? 'Saving...'
+                  : 'Save offline'}
               </button>
               {!isAvailable && (
                 <p className="text-center text-xs font-garamond italic text-madder">
@@ -581,7 +581,7 @@ function ObservationConfirmContent() {
                 disabled={!hasLocation || isSavingToSatchel}
                 className="btn-primary text-lg py-3.5 w-full"
               >
-                Identify specimen
+                Identify species
               </button>
               {isAvailable && (
                 <button
@@ -593,7 +593,7 @@ function ObservationConfirmContent() {
                   {isSavingToSatchel
                     ? 'Saving...'
                     : effectiveQueueId
-                      ? 'Save changes to Field Satchel'
+                      ? 'Save changes'
                       : 'Save for later'}
                 </button>
               )}
@@ -610,7 +610,7 @@ export default function ObservationConfirmPage() {
     <Suspense
       fallback={
         <div className="page-background min-h-screen flex items-center justify-center p-6">
-          <LoadingSpinner size="lg" label="Opening specimen..." />
+          <LoadingSpinner size="lg" label="Loading..." />
         </div>
       }
     >

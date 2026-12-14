@@ -136,7 +136,7 @@ export default function SettingsPage() {
                     Browser notifications
                   </p>
                   <p className="text-[15px] text-ink-soft font-garamond italic mt-0.5">
-                    Show device alerts when new dispatches arrive
+                    Show device alerts for new notifications
                   </p>
                 </div>
                 <ToggleSwitch

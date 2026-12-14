@@ -36,10 +36,10 @@ const toRomanNumeral = (num: number): string => {
   }, '');
 };
 
-const PAPER_MODES: { value: QuizMode; label: string }[] = [
-  { value: 'mixed', label: 'Mixed Paper' },
-  { value: 'visual', label: 'Visual Plates' },
-  { value: 'text', label: 'Natural History' },
+const QUIZ_MODES: { value: QuizMode; label: string }[] = [
+  { value: 'mixed', label: 'Mixed' },
+  { value: 'visual', label: 'Visual' },
+  { value: 'text', label: 'Notes' },
 ];
 
 const DISCIPLINES: { value: QuizSpeciesType | null; label: string }[] = [
@@ -117,7 +117,7 @@ export default function QuizPage() {
     syllabusEntries.push({
       kind: 'visual_plate',
       key: 'visual-plates',
-      label: visualPlateCount === 1 ? 'Visual Specimen Plate' : 'Visual Specimen Plates',
+      label: 'Visual identification',
       count: visualPlateCount,
     });
   }
@@ -126,7 +126,7 @@ export default function QuizPage() {
     syllabusEntries.push({
       kind: 'visual_photo',
       key: 'visual-photos',
-      label: visualPhotoCount === 1 ? 'Field Photograph' : 'Field Photographs',
+      label: 'Photo identification',
       count: visualPhotoCount,
     });
   }
@@ -215,10 +215,10 @@ export default function QuizPage() {
             For the year {examYear}
           </p>
 
-          {/* Archival Mastery Ledger Strip */}
+          {/* Spaced-repetition summary */}
           {stats && (
             <div
-              aria-label="Mastery ledger"
+              aria-label="Study progress"
               className="mb-5 py-2 px-3 rounded-[2px] border-y border-ink/18 bg-vellum-tint/45 text-center font-garamond text-[15px] text-ink-soft tabular-nums flex items-center justify-center flex-wrap gap-x-2 gap-y-0.5"
             >
               <span>
@@ -229,7 +229,7 @@ export default function QuizPage() {
                 >
                   {stats.due_count}
                 </strong>{' '}
-                due for review
+                due
               </span>
               <span className="text-ink/30" aria-hidden="true">·</span>
               <span>
@@ -238,27 +238,20 @@ export default function QuizPage() {
                 </strong>{' '}
                 mastered
               </span>
-              <span className="text-ink/30" aria-hidden="true">·</span>
-              <span>
-                <strong className="font-medium text-ink">
-                  {stats.total_cards}
-                </strong>{' '}
-                {stats.total_cards === 1 ? 'total card' : 'total cards'}
-              </span>
             </div>
           )}
 
-          {/* 3-way Paper Mode selector */}
+          {/* 3-way mode selector */}
           <div className="mb-4">
             <p className="text-[11px] font-old-standard uppercase tracking-[0.22em] text-ink-muted text-center mb-2">
-              Paper Mode
+              Mode
             </p>
             <div
               role="group"
-              aria-label="Paper mode"
+              aria-label="Quiz mode"
               className="grid grid-cols-3 gap-1.5"
             >
-              {PAPER_MODES.map((modeOption) => {
+              {QUIZ_MODES.map((modeOption) => {
                 const isActive = selectedMode === modeOption.value;
                 return (
                   <button
@@ -326,7 +319,7 @@ export default function QuizPage() {
           {/* In-progress notice */}
           {isInProgress && !quizState.isLoading && (
             <div className="mb-4 py-2 px-3 rounded-[2px] border border-ochre/35 bg-ochre-soft/65 text-center font-garamond text-sm text-ink tabular-nums">
-              Paper in progress — <strong className="font-semibold text-oxblood">{answeredCount}</strong> of{' '}
+              In progress — <strong className="font-semibold text-oxblood">{answeredCount}</strong> of{' '}
               {totalQuestions} answered
             </div>
           )}
@@ -341,7 +334,7 @@ export default function QuizPage() {
 
           {quizState.isLoading || isStartingFresh ? (
             <div className="py-10 flex justify-center">
-              <LoadingSpinner label="Preparing examination papers..." />
+              <LoadingSpinner label="Loading quiz..." />
             </div>
           ) : quizState.error ? (
             <div role="alert" className="text-center py-6 mb-4 space-y-4">
@@ -419,7 +412,7 @@ export default function QuizPage() {
             <div className="text-center mb-7 py-5 space-y-3">
               <p className="font-garamond italic text-ink-soft leading-relaxed">
                 {hasNonDefaultFilter
-                  ? 'No examination specimens match this mode and discipline yet.'
+                  ? 'No questions match these filters yet.'
                   : 'Before exam season starts, head into the field and record a few observations first.'}
               </p>
               {hasNonDefaultFilter && (
@@ -428,7 +421,7 @@ export default function QuizPage() {
                   onClick={handleResetFilters}
                   className="text-sm font-garamond font-medium text-oxblood hover:underline underline-offset-2"
                 >
-                  Return to Mixed Paper (All)
+                  Reset filters
                 </button>
               )}
             </div>
@@ -442,7 +435,7 @@ export default function QuizPage() {
                 disabled={quizState.isLoading || isStartingFresh}
                 className="w-full btn-primary text-lg py-3"
               >
-                Sit new paper
+                Start new quiz
               </button>
               <button
                 type="button"
@@ -450,7 +443,7 @@ export default function QuizPage() {
                 disabled={quizState.isLoading || isStartingFresh}
                 className="w-full btn-secondary text-base py-2.5"
               >
-                Resume current paper ({answeredCount}/{totalQuestions})
+                Resume quiz ({answeredCount}/{totalQuestions})
               </button>
             </div>
           ) : (
@@ -461,7 +454,7 @@ export default function QuizPage() {
                 disabled={quizState.isLoading || isStartingFresh || !hasQuiz}
                 className="w-full btn-primary text-lg py-3"
               >
-                {isInProgress ? 'Resume examination' : 'Take the exam'}
+                {isInProgress ? 'Resume quiz' : 'Take the exam'}
               </button>
               {isInProgress && (
                 <button
@@ -470,7 +463,7 @@ export default function QuizPage() {
                   disabled={quizState.isLoading || isStartingFresh}
                   className="w-full text-center text-sm font-garamond italic text-ink-muted hover:text-oxblood transition-colors py-1"
                 >
-                  Or sit a fresh paper instead
+                  Or start a new quiz
                 </button>
               )}
             </div>

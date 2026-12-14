@@ -99,9 +99,9 @@ export default function HomePage() {
 
   const naturalistYear = new Date().getFullYear() - 200;
   const hasQueuedSpecimens = pendingCount > 0 || readyCount > 0;
-  const satchelStatusParts: string[] = [];
-  if (readyCount > 0) satchelStatusParts.push(`${readyCount} ready`);
-  if (pendingCount > 0) satchelStatusParts.push(`${pendingCount} pending`);
+  const queueStatusParts: string[] = [];
+  if (readyCount > 0) queueStatusParts.push(`${readyCount} ready`);
+  if (pendingCount > 0) queueStatusParts.push(`${pendingCount} pending`);
 
   return (
     <div
@@ -153,7 +153,7 @@ export default function HomePage() {
                   aria-hidden="true"
                 />
                 <span className="tracking-wide">
-                  Field Satchel · {satchelStatusParts.join(' · ')}
+                  Pending observations · {queueStatusParts.join(' · ')}
                 </span>
               </Link>
             </div>

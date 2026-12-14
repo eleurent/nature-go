@@ -13,10 +13,10 @@ BROAD_COUNTRY_POSTER_SUFFIXES = ('_uk', '_france', '_us')
 
 VISUAL_QUESTION_PROMPTS = {
     MultipleChoiceQuestion.QUESTION_TYPE_VISUAL_PLATE: (
-        'Which species is depicted on this specimen plate?'
+        'Which species is this?'
     ),
     MultipleChoiceQuestion.QUESTION_TYPE_VISUAL_PHOTO: (
-        'Which species did you photograph in this field observation?'
+        'Which species is shown in this photo?'
     ),
 }
 

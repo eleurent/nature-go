@@ -354,7 +354,7 @@ export function QuizProvider({ children }: { children: ReactNode }) {
           console.error('Failed to fetch quiz', error);
           dispatch({
             type: 'FETCH_ERROR',
-            error: 'Could not load examination papers. Please check your connection and try again.',
+            error: 'Could not load quiz. Please check your connection and try again.',
           });
           return null;
         }

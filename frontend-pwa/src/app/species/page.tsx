@@ -325,7 +325,7 @@ function SpeciesListContent() {
         ) : filteredSpecies.length === 0 ? (
           <div className="folio-card rounded-xl max-w-sm mx-auto px-6 py-10 text-center mt-6">
             <p className="font-old-standard text-lg text-ink mb-1.5">
-              No matching specimens
+              No matching species
             </p>
             <p className="font-garamond italic text-base text-ink-soft mb-4">
               Try a different name or clear your search filter.

@@ -20,19 +20,19 @@ import {
 import { EASE_FOLIO, modalBackdrop, plateReveal, SPRING_TACTILE } from '@/lib/motion';
 
 const POSITIVE_FEEDBACK = [
-  'Splendid — you know your specimens well.',
-  'Quite right. A well-reasoned answer.',
+  'Correct — you know this one well.',
+  'Nice work — that is right.',
   'Correct. Sharp observation.',
-  'Well done — full marks for that one.',
-  'Spot on. Your field notes are paying off.',
+  'Well done — spot on.',
+  'Right answer. Your field notes are paying off.',
 ];
 
 const NEGATIVE_FEEDBACK = [
   'Not quite right this time.',
-  'Close, though the mark lies elsewhere.',
-  'I am afraid that is not the right answer.',
+  'Not quite — worth another look.',
+  'That is not the right answer.',
   'Not this one — worth another look in your notes.',
-  'Incorrect, though a reasonable guess.',
+  'Incorrect — good try.',
 ];
 
 const CHOICE_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -211,13 +211,13 @@ function QuizQuestionContent() {
           {isVisualPlate && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border border-ink/18 bg-vellum-tint/65 text-[11px] font-old-standard uppercase tracking-[0.14em] text-ink-soft">
               <FeatherIcon size={11} className="text-oxblood/80" />
-              <span>Specimen Plate</span>
+              <span>Illustration</span>
             </span>
           )}
           {isVisualPhoto && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border border-ink/18 bg-vellum-tint/65 text-[11px] font-old-standard uppercase tracking-[0.14em] text-ink-soft">
               <MagnifierIcon size={11} className="text-prussian/85" />
-              <span>Field Photograph</span>
+              <span>Your photo</span>
             </span>
           )}
         </div>
@@ -260,7 +260,7 @@ function QuizQuestionContent() {
                 <Image
                   key={resolvedImageUrl}
                   src={resolvedImageUrl}
-                  alt="Specimen plate"
+                  alt="Species illustration"
                   fill
                   className="object-contain drop-shadow-[0_10px_18px_rgba(36,25,17,0.15)]"
                   onError={() => setImageLoadFailed(true)}
@@ -270,7 +270,7 @@ function QuizQuestionContent() {
             ) : (
               <div className="w-full aspect-[4/3] max-h-[220px] flex items-center justify-center border border-dashed border-ink/20 bg-vellum-tint/35">
                 <p className="font-garamond italic text-sm text-ink-muted">
-                  Specimen plate unavailable
+                  Illustration unavailable
                 </p>
               </div>
             )}
@@ -289,14 +289,14 @@ function QuizQuestionContent() {
               <button
                 type="button"
                 onClick={() => setLightboxOpen(true)}
-                aria-label="Inspect field photograph at full size"
+                aria-label="View photo at full size"
                 className="w-full aspect-[4/3] max-h-[235px] relative bg-vellum-tint p-1.5 border border-ink/22 shadow-[0_4px_14px_-4px_rgba(36,25,17,0.22)] cursor-pointer group block"
               >
                 <div className="relative w-full h-full overflow-hidden">
                   <Image
                     key={resolvedImageUrl}
                     src={resolvedImageUrl}
-                    alt="Field photograph"
+                    alt="Observation photo"
                     fill
                     className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                     onError={() => setImageLoadFailed(true)}
@@ -311,7 +311,7 @@ function QuizQuestionContent() {
             ) : (
               <div className="w-full aspect-[4/3] max-h-[220px] flex items-center justify-center bg-vellum-tint/50 border border-ink/20">
                 <p className="font-garamond italic text-sm text-ink-muted">
-                  Field photograph unavailable
+                  Photo unavailable
                 </p>
               </div>
             )}
@@ -452,7 +452,7 @@ function QuizQuestionContent() {
                           href={`/species/detail?id=${revealedSpeciesId}`}
                           className="font-garamond text-sm font-medium text-oxblood hover:underline underline-offset-2 flex-shrink-0"
                         >
-                          Open specimen sheet →
+                          View species →
                         </Link>
                       )}
                     </div>
@@ -465,7 +465,7 @@ function QuizQuestionContent() {
                           href={`/species/detail?id=${revealedSpeciesId}`}
                           className="font-garamond text-sm font-medium text-oxblood hover:underline underline-offset-2"
                         >
-                          Open specimen sheet →
+                          View species →
                         </Link>
                       </div>
                     )}
@@ -495,7 +495,7 @@ function QuizQuestionContent() {
           <motion.div
             role="dialog"
             aria-modal="true"
-            aria-label="Field photograph preview"
+            aria-label="Photo preview"
             variants={modalBackdrop}
             initial="hidden"
             animate="visible"
@@ -505,7 +505,7 @@ function QuizQuestionContent() {
           >
             <button
               type="button"
-              aria-label="Close field photograph preview"
+              aria-label="Close photo preview"
               className="absolute top-4 right-4 w-10 h-10 rounded-full bg-vellum/15 hover:bg-vellum/25 text-vellum-tint flex items-center justify-center z-10 transition-colors"
               onClick={() => setLightboxOpen(false)}
             >
@@ -521,7 +521,7 @@ function QuizQuestionContent() {
             >
               <Image
                 src={resolvedImageUrl}
-                alt="Field photograph"
+                alt="Observation photo"
                 fill
                 className="object-contain"
               />

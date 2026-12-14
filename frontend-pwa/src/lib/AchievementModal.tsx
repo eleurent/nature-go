@@ -82,9 +82,9 @@ function parseReason(reason: Record<string, string>): string {
     if (reason.Rarity === 'Legendary') return 'Legendary species';
   } else if ('Familiarity' in reason) {
     if (reason.Familiarity === 'New') return 'New species discovered';
-    if (reason.Familiarity === 'Unfamiliar') return 'Unfamiliar specimen';
-    if (reason.Familiarity === 'Familiar') return 'Familiar specimen';
-    if (reason.Familiarity === 'Expert') return 'Well-studied specimen';
+    if (reason.Familiarity === 'Unfamiliar') return 'Unfamiliar species';
+    if (reason.Familiarity === 'Familiar') return 'Familiar species';
+    if (reason.Familiarity === 'Expert') return 'Well-studied species';
   }
   return JSON.stringify(reason);
 }
@@ -192,7 +192,7 @@ function SpeciesRevealSlide({
             {phase < 3 && (
               <motion.img
                 src={resolvedIllustrationUrl!}
-                alt="Unidentified specimen"
+                alt="Unidentified species"
                 animate={
                   phase === 0
                     ? { rotate: [-1.5, 1.5, -1.5] }
@@ -265,7 +265,7 @@ function SpeciesRevealSlide({
       </div>
 
       <p className="font-old-standard text-xs uppercase tracking-[0.22em] text-ink-muted mb-1.5">
-        {phase < 3 ? 'New specimen' : 'New discovery'}
+        {phase < 3 ? 'New species' : 'New discovery'}
       </p>
 
       <h3

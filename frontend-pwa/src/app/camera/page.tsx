@@ -277,7 +277,7 @@ function CameraPageContent() {
           style={{ top: 'max(env(safe-area-inset-top, 16px), 16px)' }}
         >
           <span className="w-2 h-2 rounded-full bg-[#d49a3a]" aria-hidden="true" />
-          <span>Offline · saves to satchel</span>
+          <span>Offline · saves for later</span>
         </div>
       )}
 
@@ -301,7 +301,7 @@ function CameraPageContent() {
       {isProcessingGallery && (
         <div className="fixed inset-0 z-40 bg-ink/75 backdrop-blur-sm flex items-center justify-center p-6">
           <div className="folio-card-solid rounded-xl px-8 py-7">
-            <LoadingSpinner size="lg" label="Preparing photograph..." />
+            <LoadingSpinner size="lg" label="Preparing photo..." />
           </div>
         </div>
       )}
