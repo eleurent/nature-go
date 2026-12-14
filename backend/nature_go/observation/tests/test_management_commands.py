@@ -1,8 +1,10 @@
 from io import StringIO
+import tempfile
 from django.core.management import call_command
-from django.test import TestCase
+from django.core.management.base import CommandError
+from django.test import TestCase, override_settings
 from django.contrib.auth.models import User
-from observation.models import Species, Observation
+from observation.models import Species, Observation, UserSpeciesIllustration
 from university.models import MultipleChoiceQuestion
 from unittest.mock import patch, MagicMock, ANY, call
 from django.core.files.base import ContentFile
@@ -229,3 +231,89 @@ class GenerateContentCommandTests(TestCase):
         self.assertTrue(fully_loaded_species.illustration_transparent.name)
         self.assertTrue(fully_loaded_species.descriptions)
         self.assertTrue(MultipleChoiceQuestion.objects.filter(species=fully_loaded_species).exists())
+
+
+class GenerateUserIllustrationsCommandTests(TestCase):
+    def setUp(self):
+        self._tmp_media = tempfile.TemporaryDirectory()
+        self._media_override = override_settings(MEDIA_ROOT=self._tmp_media.name)
+        self._media_override.enable()
+
+        self.user = User.objects.create_user(username='sketcher', password='password')
+        self.bird = Species.objects.create(
+            scientificNameWithoutAuthor='Coloeus monedula',
+            commonNames=['Eurasian Jackdaw'],
+            type=Species.BIRD_TYPE,
+        )
+        self.plant = Species.objects.create(
+            scientificNameWithoutAuthor='Bellis perennis',
+            commonNames=['Common Daisy'],
+            type=Species.PLANT_TYPE,
+        )
+        img_buf = BytesIO()
+        Image.new('RGB', (32, 32), color=(10, 20, 30)).save(img_buf, format='JPEG')
+        self.bird_obs = Observation.objects.create(
+            user=self.user,
+            species=self.bird,
+            type=Species.BIRD_TYPE,
+            organ='whole',
+            image=ContentFile(img_buf.getvalue(), name='bird.jpg'),
+        )
+        self.plant_obs = Observation.objects.create(
+            user=self.user,
+            species=self.plant,
+            type=Species.PLANT_TYPE,
+            organ='flower',
+            image=ContentFile(img_buf.getvalue(), name='plant.jpg'),
+        )
+
+    def tearDown(self):
+        self._media_override.disable()
+        self._tmp_media.cleanup()
+
+    def test_requires_user_or_all_users(self):
+        with self.assertRaises(CommandError):
+            call_command('generate_user_illustrations')
+
+    def test_unknown_user_raises_command_error(self):
+        with self.assertRaises(CommandError):
+            call_command('generate_user_illustrations', '--user', 'nonexistent')
+
+    @patch('observation.management.commands.generate_user_illustrations.generate_user_illustration')
+    def test_dry_run_lists_species_without_calling_generator(self, mock_gen):
+        out = StringIO()
+        call_command('generate_user_illustrations', '--user', 'sketcher', '--dry-run', stdout=out)
+        mock_gen.assert_not_called()
+        output = out.getvalue()
+        self.assertIn('[DRY RUN]', output)
+        self.assertIn('Eurasian Jackdaw', output)
+        self.assertIn('Common Daisy', output)
+
+    @patch('observation.management.commands.generate_user_illustrations.generate_user_illustration')
+    def test_type_filter_skip_existing_and_force(self, mock_gen):
+        png_buf = BytesIO()
+        Image.new('RGBA', (16, 16), color=(0, 0, 0, 0)).save(png_buf, format='PNG')
+        existing = UserSpeciesIllustration.objects.create(
+            user=self.user,
+            species=self.bird,
+            source_observation=self.bird_obs,
+        )
+        existing.illustration.save('existing.png', ContentFile(png_buf.getvalue()), save=True)
+        mock_gen.return_value = existing
+
+        # Without --force, bird is skipped when filtering --type bird
+        call_command('generate_user_illustrations', '--user', 'sketcher', '--type', 'bird')
+        mock_gen.assert_not_called()
+
+        # With --force, bird is regenerated
+        call_command('generate_user_illustrations', '--user', 'sketcher', '--type', 'bird', '--force')
+        mock_gen.assert_called_once_with(ANY, user=self.user, species=self.bird, force=True)
+
+    @patch('observation.management.commands.generate_user_illustrations.generate_user_illustration')
+    def test_limit_caps_generated_count(self, mock_gen):
+        mock_ui = MagicMock()
+        mock_ui.illustration.name = 'generated.png'
+        mock_gen.return_value = mock_ui
+
+        call_command('generate_user_illustrations', '--user', 'sketcher', '--limit', '1')
+        self.assertEqual(mock_gen.call_count, 1)
