@@ -19,7 +19,7 @@ import RuleDivider from '@/components/ui/RuleDivider';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { MagnifierIcon, CloseIcon } from '@/components/ui/ArchivalIcons';
 import { getRarityTheme } from '@/lib/rarity';
-import { EASE_FOLIO, SPRING_TACTILE } from '@/lib/motion';
+import { EASE_FOLIO, SPRING_TACTILE, useSkipEntrance } from '@/lib/motion';
 import { getDisciplineLabel, useT } from '@/lib/i18n';
 
 interface Species {
@@ -38,6 +38,7 @@ function SpeciesListContent() {
   const { authState } = useAuth();
   const isOnline = useOnlineStatus();
   const { t, language } = useT();
+  const skipEntrance = useSkipEntrance();
   const urlRarity = searchParams.get('rarity') || 'all';
   const [speciesList, setSpeciesList] = useState<Species[] | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -301,7 +302,7 @@ function SpeciesListContent() {
 
       <div className="max-w-2xl mx-auto px-4 pt-4">
         <motion.header
-          initial={{ opacity: 0, y: 6 }}
+          initial={skipEntrance ? false : { opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.36, ease: EASE_FOLIO }}
           className="text-center mb-5"
@@ -468,7 +469,7 @@ function SpeciesListContent() {
           </div>
         ) : speciesList.length === 0 ? (
           <motion.div
-            initial={{ opacity: 0, y: 10 }}
+            initial={skipEntrance ? false : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             className="folio-double-frame max-w-sm mx-auto px-7 py-12 text-center mt-8"
           >
@@ -526,7 +527,7 @@ function SpeciesListContent() {
               return (
                 <motion.div
                   key={species.id}
-                  initial={{ opacity: 0, y: 10 }}
+                  initial={skipEntrance ? false : { opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{
                     duration: 0.34,

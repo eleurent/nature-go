@@ -14,7 +14,7 @@ import TopBar from '@/components/ui/TopBar';
 import RuleDivider from '@/components/ui/RuleDivider';
 import { SettingsIcon } from '@/components/ui/ArchivalIcons';
 import { getTitle } from '@/lib/titles';
-import { EASE_FOLIO, folioContainer, folioItem } from '@/lib/motion';
+import { EASE_FOLIO, folioContainer, folioItem, useSkipEntrance } from '@/lib/motion';
 import { getLocale, useT } from '@/lib/i18n';
 
 interface Poster {
@@ -32,6 +32,7 @@ export default function ProfilePage() {
   const { authState, authMethods } = useAuth();
   const { profileState, profileMethods } = useUserProfile();
   const { t, language } = useT();
+  const skipEntrance = useSkipEntrance();
   const [posters, setPosters] = useState<Poster[]>([]);
 
   useEffect(() => {
@@ -105,7 +106,7 @@ export default function ProfilePage() {
       <div className="max-w-lg mx-auto px-5 pt-5">
         {/* Naturalist dossier directly on rag paper — no boxy SaaS card */}
         <motion.section
-          initial={{ opacity: 0, y: 10 }}
+          initial={skipEntrance ? false : { opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.42, ease: EASE_FOLIO }}
           className="flex gap-4 items-center"
@@ -150,7 +151,7 @@ export default function ProfilePage() {
             <div className="mb-5">
               <div className="h-[7px] rounded-full bg-ink/[0.11] overflow-hidden">
                 <motion.div
-                  initial={{ width: 0 }}
+                  initial={skipEntrance ? false : { width: 0 }}
                   animate={{ width: `${xpProgress}%` }}
                   transition={{ duration: 0.85, delay: 0.14, ease: EASE_FOLIO }}
                   className="h-full rounded-full bg-oxblood"
@@ -226,7 +227,7 @@ export default function ProfilePage() {
                 </h3>
                 <motion.div
                   variants={folioContainer}
-                  initial="hidden"
+                  initial={skipEntrance ? false : 'hidden'}
                   animate="visible"
                   className="grid grid-cols-4 sm:grid-cols-5 gap-x-1 gap-y-4 justify-items-center"
                 >
@@ -244,7 +245,7 @@ export default function ProfilePage() {
                 </h3>
                 <motion.div
                   variants={folioContainer}
-                  initial="hidden"
+                  initial={skipEntrance ? false : 'hidden'}
                   animate="visible"
                   className="grid grid-cols-4 sm:grid-cols-5 gap-x-1 gap-y-4 justify-items-center"
                 >
@@ -262,7 +263,7 @@ export default function ProfilePage() {
                 </h3>
                 <motion.div
                   variants={folioContainer}
-                  initial="hidden"
+                  initial={skipEntrance ? false : 'hidden'}
                   animate="visible"
                   className="grid grid-cols-4 sm:grid-cols-5 gap-x-1 gap-y-4 justify-items-center"
                 >

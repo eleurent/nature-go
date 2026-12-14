@@ -36,6 +36,17 @@ export default function GlobalError({
             {t('common.returnHome')}
           </Link>
         </div>
+        {(error?.message || error?.digest) && (
+          <details className="mt-5 pt-4 border-t border-ink/15 text-left">
+            <summary className="cursor-pointer select-none font-garamond text-sm text-ink-muted hover:text-ink transition-colors">
+              {t('error.details')}
+            </summary>
+            <pre className="mt-2 p-2.5 rounded bg-ink/[0.04] border border-ink/10 font-mono text-[11px] leading-relaxed text-ink-soft whitespace-pre-wrap break-words max-h-40 overflow-auto">
+              {error.message || 'Unknown error'}
+              {error.digest ? `\nDigest: ${error.digest}` : ''}
+            </pre>
+          </details>
+        )}
       </div>
     </div>
   );

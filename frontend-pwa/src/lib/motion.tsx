@@ -1,10 +1,9 @@
 'use client';
 
-import React, { ReactNode, useEffect, useRef, useState } from 'react';
+import React, { ReactNode, useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import {
   MotionConfig,
-  PresenceContext,
   type Variants,
   type Transition,
 } from 'framer-motion';
@@ -82,80 +81,82 @@ export const modalCard: Variants = {
   },
 };
 
-const POPSTATE_PRESENCE: React.ContextType<typeof PresenceContext> = {
-  id: 'popstate-nav',
-  isPresent: true,
-  initial: false,
-  register: () => () => {},
-};
-
 const normalizePathname = (value: string | null | undefined): string => {
   if (!value) return '/';
   const trimmed = value.replace(/\/+$/, '');
   return trimmed || '/';
 };
 
+// Track browser back/forward (popstate) restorations without overriding Framer Motion's
+// internal PresenceContext (changing PresenceContext from null to non-null violates
+// React's Rules of Hooks inside Framer Motion's usePresence / AnimatePresence).
+let historyRestoreActive = false;
+let historyRestoreOriginPath: string | null = null;
+let historyRestoreFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearHistoryRestoreTimer() {
+  if (historyRestoreFallbackTimer !== null) {
+    clearTimeout(historyRestoreFallbackTimer);
+    historyRestoreFallbackTimer = null;
+  }
+}
+
+function resetHistoryRestore() {
+  clearHistoryRestoreTimer();
+  historyRestoreActive = false;
+  historyRestoreOriginPath = null;
+}
+
+/**
+ * Returns true if the component mounted during a browser back/forward restoration
+ * (or if `forceSkip` is true). Locked on initial mount so animations never flicker
+ * or re-trigger mid-render.
+ */
+export function useSkipEntrance(forceSkip = false): boolean {
+  const skipRef = useRef<boolean | null>(null);
+  if (skipRef.current === null) {
+    skipRef.current = forceSkip || historyRestoreActive;
+  }
+  return skipRef.current;
+}
+
 export function MotionProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const [suppressInitial, setSuppressInitial] = useState(false);
-  const [popstateSeq, setPopstateSeq] = useState(0);
   const pathnameRef = useRef(pathname);
   pathnameRef.current = pathname;
-  const popstateOriginPathRef = useRef<string | null>(null);
 
   useEffect(() => {
     const handlePopState = () => {
-      popstateOriginPathRef.current = normalizePathname(pathnameRef.current);
-      setSuppressInitial(true);
-      setPopstateSeq((seq) => seq + 1);
+      const originPath = normalizePathname(pathnameRef.current);
+      const targetPath = normalizePathname(window.location.pathname);
+
+      historyRestoreOriginPath = originPath;
+      historyRestoreActive = true;
+      clearHistoryRestoreTimer();
+
+      // Same-pathname popstate (e.g. query/hash change) settles quickly; cross-route
+      // popstate resets on the frame after pathname commits, with a fallback timeout.
+      const timeoutMs = targetPath === originPath ? 140 : 350;
+      historyRestoreFallbackTimer = setTimeout(resetHistoryRestore, timeoutMs);
     };
 
     window.addEventListener('popstate', handlePopState, true);
     return () => {
       window.removeEventListener('popstate', handlePopState, true);
+      resetHistoryRestore();
     };
   }, []);
 
   useEffect(() => {
-    if (!suppressInitial) return;
+    if (!historyRestoreActive) return;
 
     const currentPath = normalizePathname(pathname);
-    const originPath = popstateOriginPathRef.current;
-    const targetPath =
-      typeof window !== 'undefined' ? normalizePathname(window.location.pathname) : currentPath;
-
-    let rafId: number | null = null;
-    let timerId: ReturnType<typeof setTimeout> | null = null;
-
-    const reset = () => {
-      popstateOriginPathRef.current = null;
-      setSuppressInitial(false);
-    };
-
-    if (originPath !== null && currentPath !== originPath) {
-      // Restored route committed; re-enable entrance animations on the next frame.
-      rafId = window.requestAnimationFrame(reset);
-    } else if (targetPath === currentPath) {
-      // Same-pathname popstate (e.g. query/hash change): briefly suppress remount animations.
-      timerId = setTimeout(() => {
-        rafId = window.requestAnimationFrame(reset);
-      }, 120);
-    } else {
-      // Route transition still in flight; fallback ensures suppression never sticks.
-      timerId = setTimeout(reset, 350);
+    if (historyRestoreOriginPath !== null && currentPath !== historyRestoreOriginPath) {
+      clearHistoryRestoreTimer();
+      const rafId = window.requestAnimationFrame(resetHistoryRestore);
+      return () => window.cancelAnimationFrame(rafId);
     }
+  }, [pathname]);
 
-    return () => {
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-      if (timerId !== null) clearTimeout(timerId);
-    };
-  }, [suppressInitial, pathname, popstateSeq]);
-
-  return (
-    <MotionConfig reducedMotion="user">
-      <PresenceContext.Provider value={suppressInitial ? POPSTATE_PRESENCE : null}>
-        {children}
-      </PresenceContext.Provider>
-    </MotionConfig>
-  );
+  return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
 }
