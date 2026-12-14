@@ -26,6 +26,7 @@ export interface Achievements {
   species_illustration_url?: string | null;
   species_rarity?: string;
   species_rarity_reason?: string;
+  species_is_vagrant?: boolean;
   level_up?: { old_level: number; new_level: number };
   poster_updates?: {
     poster_name: string;
@@ -53,7 +54,14 @@ interface AchievementModalProps {
 
 type Slide =
   | { type: 'xp' }
-  | { type: 'new_species'; name: string; illustrationUrl: string | null; rarity: string; rarityReason?: string }
+  | {
+      type: 'new_species';
+      name: string;
+      illustrationUrl: string | null;
+      rarity: string;
+      rarityReason?: string;
+      isVagrant?: boolean;
+    }
   | { type: 'level_up'; old_level: number; new_level: number }
   | {
       type: 'poster';
@@ -115,6 +123,7 @@ function SpeciesRevealSlide({
   illustrationUrl,
   rarity,
   rarityReason,
+  isVagrant,
   skipped,
   reducedMotion,
   onSkip,
@@ -124,6 +133,7 @@ function SpeciesRevealSlide({
   illustrationUrl: string | null;
   rarity: string;
   rarityReason?: string;
+  isVagrant?: boolean;
   skipped: boolean;
   reducedMotion: boolean;
   onSkip: () => void;
@@ -279,8 +289,16 @@ function SpeciesRevealSlide({
           transition={{ duration: reducedMotion ? 0 : 0.35, ease: EASE_FOLIO }}
           className="space-y-2"
         >
-          <div>
+          <div className="flex items-center justify-center gap-2 flex-wrap">
             <RarityBadge rarity={rarity} />
+            {isVagrant && (
+              <span
+                title="Observed outside its usual geographic range"
+                className="inline-flex items-center rounded-[3px] border border-dashed border-oxblood/50 bg-oxblood-soft/85 px-2.5 py-0.5 font-old-standard text-[11px] uppercase tracking-[0.16em] text-oxblood"
+              >
+                Vagrant
+              </span>
+            )}
           </div>
           {rarityReason && (
             <p className="text-sm font-garamond italic text-ink-soft leading-snug px-2">
@@ -311,6 +329,7 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
       illustrationUrl: achievements.species_illustration_url || null,
       rarity: achievements.species_rarity || 'Common',
       rarityReason: achievements.species_rarity_reason,
+      isVagrant: Boolean(achievements.species_is_vagrant),
     });
   }
   if (xp) {
@@ -481,6 +500,7 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
                     illustrationUrl={slide.illustrationUrl}
                     rarity={slide.rarity}
                     rarityReason={slide.rarityReason}
+                    isVagrant={slide.isVagrant}
                     skipped={revealSkipped}
                     reducedMotion={prefersReducedMotion}
                     onSkip={skipReveal}

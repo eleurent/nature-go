@@ -75,6 +75,7 @@ interface Observation {
   location: { latitude: number; longitude: number } | null;
   rarity?: string;
   rarity_reason?: string;
+  is_vagrant?: boolean;
 }
 
 interface SpeciesDetails {
@@ -88,6 +89,7 @@ interface SpeciesDetails {
   user_illustration_observation_id?: number | null;
   rarity: string;
   rarity_reason?: string;
+  is_vagrant?: boolean;
   descriptions: string[];
   audio_description: string | null;
 }
@@ -529,9 +531,19 @@ function SpeciesDetailContent() {
 
   const mainIllustrationUrl = resolveMediaUrl(speciesDetails?.illustration_url);
   const audioUrl = resolveMediaUrl(speciesDetails?.audio_description);
-  const showDistinctRarities =
+  const willAutoGenerateIllustration = Boolean(
+    speciesDetails &&
+      hasLoadedData &&
+      !hasTriedGenerating &&
+      ((observations.length > 0 && !speciesDetails.has_user_illustration) ||
+        (observations.length === 0 &&
+          !speciesDetails.illustration_transparent &&
+          !speciesDetails.illustration_url))
+  );
+  const showPerObservationRarity =
     observations.length > 1 &&
-    new Set(observations.map((o) => o.rarity).filter(Boolean)).size > 1;
+    (new Set(observations.map((o) => o.rarity).filter(Boolean)).size > 1 ||
+      new Set(observations.map((o) => (o.rarity_reason || '').trim()).filter(Boolean)).size > 1);
 
   return (
     <div className="page-background min-h-screen pb-16">
@@ -602,17 +614,42 @@ function SpeciesDetailContent() {
                   </div>
                 )}
               </div>
-            ) : isGenerating || isGeneratingSketch ? (
+            ) : isGenerating || isGeneratingSketch || willAutoGenerateIllustration ? (
               <div className="w-full aspect-[4/3] flex flex-col items-center justify-center">
                 <LoadingSpinner
                   label={
-                    isGeneratingSketch
+                    isGeneratingSketch || (willAutoGenerateIllustration && observations.length > 0)
                       ? 'Sketching from your observation...'
                       : 'Sketching the specimen...'
                   }
                 />
               </div>
-            ) : null}
+            ) : (
+              <div className="w-full py-10 px-4 flex flex-col items-center justify-center text-center">
+                <FeatherIcon size={24} className="text-ink-muted/60 mb-2.5" />
+                <p
+                  role={sketchError ? 'alert' : undefined}
+                  className={`text-sm font-garamond italic mb-3 ${
+                    sketchError ? 'text-madder' : 'text-ink-muted'
+                  }`}
+                >
+                  {sketchError || 'No plate illustration sketched yet.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (observations.length > 0) {
+                      generateUserSketch(lastFailedSketchObsId, lastFailedSketchObsId !== undefined);
+                    } else {
+                      generateContent(false, true);
+                    }
+                  }}
+                  className="btn-secondary text-sm py-1.5 px-4"
+                >
+                  {sketchError ? 'Retry sketch' : 'Sketch specimen'}
+                </button>
+              </div>
+            )}
 
             {speciesDetails.has_user_illustration && !isGeneratingSketch && (
               <p className="mt-2 text-center text-xs font-garamond italic text-ink-muted flex items-center justify-center gap-1.5">
@@ -621,7 +658,7 @@ function SpeciesDetailContent() {
               </p>
             )}
 
-            {sketchError && !isGeneratingSketch && (
+            {mainIllustrationUrl && sketchError && !isGeneratingSketch && (
               <div role="alert" className="mt-2.5 flex items-center justify-center gap-3">
                 <p className="text-xs font-garamond italic text-madder">{sketchError}</p>
                 <button
@@ -654,8 +691,16 @@ function SpeciesDetailContent() {
             <p className="font-garamond italic text-[19px] text-ink-soft mt-1 mb-3.5">
               {speciesDetails.scientificNameWithoutAuthor}
             </p>
-            <div className="flex items-center justify-center gap-3 flex-wrap">
+            <div className="flex items-center justify-center gap-2.5 flex-wrap">
               <RarityBadge rarity={speciesDetails.rarity} />
+              {speciesDetails.is_vagrant && (
+                <span
+                  title="Observed outside its usual geographic range"
+                  className="inline-flex items-center rounded-[3px] border border-dashed border-oxblood/50 bg-oxblood-soft/85 px-2.5 py-0.5 font-old-standard text-[11px] uppercase tracking-[0.16em] text-oxblood"
+                >
+                  Vagrant
+                </span>
+              )}
 
               {isGeneratingAudio ? (
                 <span className="inline-flex items-center gap-2 px-3 py-0.5 rounded-[3px] border border-ink/15 text-xs font-garamond italic text-ink-muted">
@@ -873,14 +918,27 @@ function SpeciesDetailContent() {
                       )}
 
                       <figcaption className="text-sm font-garamond italic text-center mt-2.5 text-ink-muted space-y-1">
-                        <div>
+                        <div className="flex items-center justify-center gap-1.5 flex-wrap">
                           <span>Recorded {formatObservationDate(obs.datetime)}</span>
-                          {showDistinctRarities && obs.rarity && (
-                            <span className="ml-2 not-italic inline-block align-middle">
+                          {showPerObservationRarity && obs.rarity && (
+                            <span className="not-italic inline-flex items-center">
                               <RarityBadge rarity={obs.rarity} size="sm" />
                             </span>
                           )}
+                          {obs.is_vagrant && (
+                            <span
+                              title="Observed outside its usual geographic range"
+                              className="not-italic inline-flex items-center rounded-[3px] border border-dashed border-oxblood/50 bg-oxblood-soft/85 px-2 py-0.5 font-old-standard text-[10px] uppercase tracking-[0.15em] text-oxblood"
+                            >
+                              Vagrant
+                            </span>
+                          )}
                         </div>
+                        {showPerObservationRarity && obs.rarity_reason && (
+                          <p className="text-xs font-garamond italic text-ink-muted max-w-sm mx-auto leading-snug">
+                            {obs.rarity_reason}
+                          </p>
+                        )}
                         {hasCoords && (
                           <div>
                             <button
