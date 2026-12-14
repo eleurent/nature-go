@@ -106,6 +106,20 @@ export default function ObservationSelectPage() {
       }
       observationMethods.setObservationData(response.data);
       setXpModalVisible(true);
+
+      // Start generating the user's photo-anchored sketch in the background while
+      // they view the discovery & XP modal so it is ready on the species sheet.
+      if (response.data?.achievements?.new_species && response.data?.species) {
+        api
+          .post(
+            endpoints.species.generateUserIllustration(response.data.species),
+            { observation_id: response.data.id },
+            { timeout: 60000 }
+          )
+          .catch(() => {
+            // Species detail page will retry automatically if needed.
+          });
+      }
     } catch (err) {
       console.error('Failed to confirm species:', err);
       setError('Failed to save observation. Please try again.');

@@ -62,6 +62,8 @@ export const endpoints = {
       `api/species/${id}/generate_descriptions/`,
     generateIllustration: (id: number) =>
       `api/species/${id}/generate_illustration/`,
+    generateUserIllustration: (id: number) =>
+      `api/species/${id}/generate_user_illustration/`,
     generateAudioDescription: (id: number) =>
       `api/species/${id}/generate_audio_description/`,
   },

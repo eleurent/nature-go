@@ -1,12 +1,15 @@
 import ast
 import logging
-from django.db.models import Count, Min, Q
+from django.db.models import Count, Min, Prefetch, Q
 from generation.audio_description_generation import generate_audio_description
 from generation.description_generation import generate_descriptions
 from generation.gemini import generate_image, generate_text
-from generation.illustration_generation import generate_illustration
+from generation.illustration_generation import (
+    generate_illustration,
+    generate_user_illustration,
+)
 from identification import gemini, plantnet
-from observation.models import Observation, Species
+from observation.models import Observation, Species, UserSpeciesIllustration
 from observation.permissions import IsAdminOrReadOnly, IsOwner
 from observation.serializers import ObservationSerializer, SpeciesListSerializer, SpeciesSerializer, serialize_identification_response
 from rest_framework import filters, generics, pagination, permissions, status
@@ -18,6 +21,18 @@ from user_profile.signals import xp_gained
 logger = logging.getLogger(__name__)
 
 
+def _prefetch_user_illustrations(queryset, user):
+  if not user or not user.is_authenticated:
+    return queryset
+  return queryset.prefetch_related(
+      Prefetch(
+          'user_illustrations',
+          queryset=UserSpeciesIllustration.objects.filter(user=user),
+          to_attr='_prefetched_user_illustrations',
+      )
+  )
+
+
 class SpeciesList(generics.ListAPIView):
   serializer_class = SpeciesListSerializer
 
@@ -27,7 +42,7 @@ class SpeciesList(generics.ListAPIView):
     ordered_queryset = queryset.annotate(
         discovery_datetime=Min('observation__datetime')
     ).order_by('-discovery_datetime')
-    return ordered_queryset
+    return _prefetch_user_illustrations(ordered_queryset, user)
 
 
 class PlantSpeciesList(SpeciesList):
@@ -40,7 +55,7 @@ class PlantSpeciesList(SpeciesList):
     ordered_queryset = queryset.annotate(
         discovery_datetime=Min('observation__datetime')
     ).order_by('-discovery_datetime')
-    return ordered_queryset
+    return _prefetch_user_illustrations(ordered_queryset, user)
 
 
 class BirdSpeciesList(SpeciesList):
@@ -53,7 +68,7 @@ class BirdSpeciesList(SpeciesList):
     ordered_queryset = queryset.annotate(
         discovery_datetime=Min('observation__datetime')
     ).order_by('-discovery_datetime')
-    return ordered_queryset
+    return _prefetch_user_illustrations(ordered_queryset, user)
 
 
 class SpeciesAllList(generics.ListCreateAPIView):
@@ -338,7 +353,14 @@ class ObservationUpdate(generics.RetrieveUpdateAPIView):
       # Build illustration URL for the reveal animation
       illustration_url = None
       request = self.request
-      if species.illustration_transparent:
+      user_illustration = UserSpeciesIllustration.objects.filter(
+          user=user, species=species
+      ).first()
+      if user_illustration and user_illustration.illustration:
+        illustration_url = request.build_absolute_uri(
+            user_illustration.illustration.url
+        )
+      elif species.illustration_transparent:
         illustration_url = request.build_absolute_uri(
             species.illustration_transparent.url
         )
@@ -439,6 +461,20 @@ class ObservationDelete(generics.DestroyAPIView):
   serializer_class = ObservationSerializer
   permission_classes = [permissions.IsAuthenticated, IsOwner]
 
+  def perform_destroy(self, instance):
+    user = instance.user
+    species = instance.species
+    super().perform_destroy(instance)
+    if species is not None and not Observation.objects.filter(
+        user=user, species=species
+    ).exists():
+      for user_illustration in UserSpeciesIllustration.objects.filter(
+          user=user, species=species
+      ):
+        if user_illustration.illustration:
+          user_illustration.illustration.delete(save=False)
+        user_illustration.delete()
+
 
 class GenerateIllustrationView(generics.GenericAPIView):
   queryset = Species.objects.all()
@@ -460,6 +496,73 @@ class GenerateIllustrationView(generics.GenericAPIView):
           {'error': 'Failed to generate illustration'},
           status=status.HTTP_500_INTERNAL_SERVER_ERROR,
       )
+
+
+class GenerateUserIllustrationView(generics.GenericAPIView):
+  queryset = Species.objects.all()
+  serializer_class = SpeciesSerializer
+  permission_classes = [permissions.IsAuthenticated]
+  throttle_classes = [ScopedRateThrottle]
+  throttle_scope = 'ai_generation'
+
+  def post(self, request, *args, **kwargs):
+    species = self.get_object()
+    observation = None
+    observation_id = request.data.get('observation_id')
+    raw_force = request.data.get('force', False)
+    force = (
+        raw_force.lower() in ('true', '1', 'yes')
+        if isinstance(raw_force, str)
+        else bool(raw_force)
+    )
+
+    if observation_id is not None:
+      try:
+        observation_id_int = int(observation_id)
+      except (TypeError, ValueError):
+        return Response(
+            {'error': 'Invalid observation_id.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+      observation = Observation.objects.filter(
+          pk=observation_id_int, user=request.user, species=species
+      ).first()
+      if observation is None:
+        return Response(
+            {'error': 'Observation not found for this species.'},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+      if not observation.image:
+        return Response(
+            {'error': 'Observation has no image to sketch from.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    else:
+      has_observation = (
+          Observation.objects.filter(user=request.user, species=species)
+          .exclude(image='')
+          .exists()
+      )
+      if not has_observation:
+        return Response(
+            {'error': 'No observation photo found for this species.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    user_illustration = generate_user_illustration(
+        generate_image=generate_image,
+        user=request.user,
+        species=species,
+        observation=observation,
+        force=force,
+    )
+    if user_illustration:
+      serializer = self.get_serializer(species)
+      return Response(serializer.data, status=status.HTTP_200_OK)
+    return Response(
+        {'error': 'Failed to generate personal illustration'},
+        status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+    )
 
 
 class GenerateAudioDescriptionView(generics.GenericAPIView):
