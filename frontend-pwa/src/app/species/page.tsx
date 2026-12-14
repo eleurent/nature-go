@@ -26,10 +26,27 @@ function SpeciesListContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { authState } = useAuth();
+  const urlRarity = searchParams.get('rarity') || 'all';
   const [speciesList, setSpeciesList] = useState<Species[] | null>(null);
-  const [rarityFilter, setRarityFilter] = useState<string>('all');
+  const [rarityFilter, setRarityFilter] = useState<string>(urlRarity);
   const [brokenImages, setBrokenImages] = useState<Record<number, boolean>>({});
   const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setRarityFilter(urlRarity);
+  }, [urlRarity]);
+
+  const handleRarityFilterChange = (nextRarity: string) => {
+    setRarityFilter(nextRarity);
+    const params = new URLSearchParams(searchParams.toString());
+    if (nextRarity === 'all') {
+      params.delete('rarity');
+    } else {
+      params.set('rarity', nextRarity);
+    }
+    const qs = params.toString();
+    router.replace(qs ? `/species?${qs}` : '/species', { scroll: false });
+  };
 
   const type = searchParams.get('type') || 'plant';
   const collectionTitle =
@@ -69,14 +86,19 @@ function SpeciesListContent() {
     return RARITY_ORDER.filter((r) => r !== 'Very Common' && present.has(r));
   }, [speciesList]);
 
+  const effectiveRarityFilter =
+    speciesList !== null && rarityFilter !== 'all' && !availableRarities.includes(rarityFilter)
+      ? 'all'
+      : rarityFilter;
+
   const filteredSpecies = useMemo(() => {
     if (!speciesList) return [];
-    if (rarityFilter === 'all') return speciesList;
+    if (effectiveRarityFilter === 'all') return speciesList;
     return speciesList.filter((s) => {
       const normalized = s.rarity === 'Very Common' ? 'Common' : s.rarity;
-      return normalized === rarityFilter;
+      return normalized === effectiveRarityFilter;
     });
-  }, [speciesList, rarityFilter]);
+  }, [speciesList, effectiveRarityFilter]);
 
   if (!mounted || authState.isLoading || !authState.userToken) return null;
 
@@ -102,11 +124,11 @@ function SpeciesListContent() {
           <RuleDivider className="my-3" width="sm" />
           {speciesList !== null && (
             <p className="font-garamond italic text-base text-ink-soft tabular-nums">
-              {rarityFilter === 'all'
+              {effectiveRarityFilter === 'all'
                 ? speciesList.length === 1
                   ? '1 species recorded'
                   : `${speciesList.length} species recorded`
-                : `${filteredSpecies.length} ${getRarityTheme(rarityFilter).label.toLowerCase()} species recorded`}
+                : `${filteredSpecies.length} ${getRarityTheme(effectiveRarityFilter).label.toLowerCase()} species recorded`}
             </p>
           )}
         </motion.header>
@@ -116,12 +138,12 @@ function SpeciesListContent() {
           <div className="border-b border-ink/15 mb-5 overflow-x-auto overflow-y-hidden no-scrollbar">
             <div className="flex items-center justify-center gap-4 min-w-max mx-auto px-1">
               {[{ key: 'all', label: 'All' }, ...availableRarities.map((r) => ({ key: r, label: getRarityTheme(r).label }))].map((tab) => {
-                const active = rarityFilter === tab.key;
+                const active = effectiveRarityFilter === tab.key;
                 return (
                   <button
                     key={tab.key}
                     type="button"
-                    onClick={() => setRarityFilter(tab.key)}
+                    onClick={() => handleRarityFilterChange(tab.key)}
                     className={`relative pb-2.5 text-sm font-garamond transition-colors whitespace-nowrap ${
                       active ? 'text-oxblood font-semibold' : 'text-ink-muted hover:text-ink'
                     }`}
@@ -173,7 +195,7 @@ function SpeciesListContent() {
         ) : (
           /* Specimens printed directly onto rag paper without grid borders */
           <motion.div
-            key={rarityFilter}
+            key={effectiveRarityFilter}
             variants={folioContainer}
             initial="hidden"
             animate="visible"
