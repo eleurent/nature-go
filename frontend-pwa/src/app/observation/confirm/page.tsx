@@ -11,6 +11,14 @@ import { useLocation } from '@/contexts/LocationContext';
 import TopBar from '@/components/ui/TopBar';
 import { BirdIcon, FlowerIcon, LeafIcon, MapPinIcon } from '@/components/ui/ArchivalIcons';
 import { EASE_FOLIO, SPRING_TACTILE } from '@/lib/motion';
+import {
+  MAP_TILE_ATTRIBUTION,
+  MAP_TILE_CROSS_ORIGIN,
+  MAP_TILE_MAX_ZOOM,
+  MAP_TILE_REFERRER_POLICY,
+  MAP_TILE_SUBDOMAINS,
+  MAP_TILE_URL,
+} from '@/lib/map';
 
 const MapContainer = dynamic(
   () => import('react-leaflet').then((mod) => mod.MapContainer),
@@ -203,12 +211,17 @@ export default function ObservationConfirmPage() {
                   scrollWheelZoom={true}
                   dragging={true}
                   zoomControl={true}
-                  attributionControl={false}
+                  attributionControl={true}
                   className="h-full w-full"
                 >
                   <TileLayer
                     className="archival-map-tiles"
-                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                    attribution={MAP_TILE_ATTRIBUTION}
+                    url={MAP_TILE_URL}
+                    subdomains={MAP_TILE_SUBDOMAINS}
+                    maxZoom={MAP_TILE_MAX_ZOOM}
+                    crossOrigin={MAP_TILE_CROSS_ORIGIN}
+                    referrerPolicy={MAP_TILE_REFERRER_POLICY}
                   />
                   <MapClickHandler onClick={handleMapClick} />
                   {observationState.location && (
@@ -222,14 +235,38 @@ export default function ObservationConfirmPage() {
                 </MapContainer>
               </div>
             </div>
-          ) : hasLocation ? (
+          ) : hasLocation && leafletLoaded ? (
             <div>
               <div className="w-full h-40 rounded-lg overflow-hidden border border-ink/15 bg-vellum-deep">
-                <iframe
-                  src={`https://www.openstreetmap.org/export/embed.html?bbox=${observationState.location!.longitude - 0.01},${observationState.location!.latitude - 0.01},${observationState.location!.longitude + 0.01},${observationState.location!.latitude + 0.01}&layer=mapnik&marker=${observationState.location!.latitude},${observationState.location!.longitude}`}
-                  className="w-full h-full border-0 archival-map-tiles"
-                  title="Location map"
-                />
+                <MapContainer
+                  key={`${observationState.location!.latitude},${observationState.location!.longitude}`}
+                  center={[
+                    observationState.location!.latitude,
+                    observationState.location!.longitude,
+                  ]}
+                  zoom={14}
+                  scrollWheelZoom={false}
+                  dragging={false}
+                  zoomControl={false}
+                  attributionControl={true}
+                  className="h-full w-full pointer-events-none"
+                >
+                  <TileLayer
+                    className="archival-map-tiles"
+                    attribution={MAP_TILE_ATTRIBUTION}
+                    url={MAP_TILE_URL}
+                    subdomains={MAP_TILE_SUBDOMAINS}
+                    maxZoom={MAP_TILE_MAX_ZOOM}
+                    crossOrigin={MAP_TILE_CROSS_ORIGIN}
+                    referrerPolicy={MAP_TILE_REFERRER_POLICY}
+                  />
+                  <Marker
+                    position={[
+                      observationState.location!.latitude,
+                      observationState.location!.longitude,
+                    ]}
+                  />
+                </MapContainer>
               </div>
               <p className="text-center text-xs font-garamond text-ink-muted mt-2 tabular-nums">
                 {observationState.location!.latitude.toFixed(4)}° N, {observationState.location!.longitude.toFixed(4)}° E

@@ -14,6 +14,7 @@ export const metadata: Metadata = {
   title: 'Nature GO',
   description: 'A wildlife identification game — become a naturalist',
   manifest: '/manifest.json',
+  referrer: 'strict-origin-when-cross-origin',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',

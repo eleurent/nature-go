@@ -7,6 +7,14 @@ import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 import { api, endpoints, API_URL } from '@/lib/api';
+import {
+  MAP_TILE_ATTRIBUTION,
+  MAP_TILE_CROSS_ORIGIN,
+  MAP_TILE_MAX_ZOOM,
+  MAP_TILE_REFERRER_POLICY,
+  MAP_TILE_SUBDOMAINS,
+  MAP_TILE_URL,
+} from '@/lib/map';
 import { useSettings } from '@/contexts/SettingsContext';
 import TopBar from '@/components/ui/TopBar';
 import RuleDivider from '@/components/ui/RuleDivider';
@@ -441,7 +449,12 @@ function SpeciesDetailContent() {
                             >
                               <TileLayer
                                 className="archival-map-tiles"
-                                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                                attribution={MAP_TILE_ATTRIBUTION}
+                                url={MAP_TILE_URL}
+                                subdomains={MAP_TILE_SUBDOMAINS}
+                                maxZoom={MAP_TILE_MAX_ZOOM}
+                                crossOrigin={MAP_TILE_CROSS_ORIGIN}
+                                referrerPolicy={MAP_TILE_REFERRER_POLICY}
                               />
                               <Marker position={[obs.location.latitude, obs.location.longitude]} />
                             </MapContainer>
@@ -544,7 +557,12 @@ function SpeciesDetailContent() {
               >
                 <TileLayer
                   className="archival-map-tiles"
-                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  attribution={MAP_TILE_ATTRIBUTION}
+                  url={MAP_TILE_URL}
+                  subdomains={MAP_TILE_SUBDOMAINS}
+                  maxZoom={MAP_TILE_MAX_ZOOM}
+                  crossOrigin={MAP_TILE_CROSS_ORIGIN}
+                  referrerPolicy={MAP_TILE_REFERRER_POLICY}
                 />
                 <Marker position={[mapModal.lat, mapModal.lng]} />
               </MapContainer>
