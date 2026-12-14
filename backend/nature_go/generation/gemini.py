@@ -191,6 +191,7 @@ def generate_audio(
     style: str | None = None,
     model_name: str = "gemini-3.8-flash-lite-tts",
     compress: bool = True,
+    language_code: str | None = None,
 ):
     genai_client = _get_client()
 
@@ -204,15 +205,20 @@ def generate_audio(
             "parts": [part_kwargs],
         }
     ]
+    speech_config_kwargs = {
+        "voice_config": types.VoiceConfig(
+            prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                voice_name="Puck"
+            )
+        )
+    }
+    if language_code:
+        speech_config_kwargs["language_code"] = language_code
+
     generate_content_config = types.GenerateContentConfig(
         response_modalities=["AUDIO"],
-        speech_config=types.SpeechConfig(
-            voice_config=types.VoiceConfig(
-                prebuilt_voice_config=types.PrebuiltVoiceConfig(
-                    voice_name="Puck"
-                )
-            )
-        ),
+        speech_config=types.SpeechConfig(**speech_config_kwargs),
+        http_options=types.HttpOptions(api_version="v1beta"),
     )
 
     response = _call_with_retry(

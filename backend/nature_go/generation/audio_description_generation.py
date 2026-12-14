@@ -118,6 +118,7 @@ def generate_audio_description(species, language: str = "en") -> bool:
         audio_bytes, file_extension = gemini.generate_audio(
             transcript_text,
             style=style,
+            language_code=lang,
         )
 
         if audio_bytes:
@@ -127,7 +128,7 @@ def generate_audio_description(species, language: str = "en") -> bool:
                 species.audio_description.save(
                     file_name, ContentFile(audio_bytes), save=False
                 )
-                species.save()
+                species.save(update_fields=["audio_description"])
             else:
                 file_name = f"{slug}_audio_desc_{lang}{file_extension}"
                 translation.audio_description.save(
