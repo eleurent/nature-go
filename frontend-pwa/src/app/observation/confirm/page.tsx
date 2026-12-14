@@ -140,6 +140,12 @@ export default function ObservationConfirmPage() {
             onClick={() => observationMethods.setObservationTypeOrOrgan('bird')}
           />
           <TypeButton
+            icon="🦋"
+            label="Insect"
+            selected={observationState.type === 'insect'}
+            onClick={() => observationMethods.setObservationTypeOrOrgan('insect')}
+          />
+          <TypeButton
             icon="🍃"
             label="Leaf"
             selected={observationState.organ === 'leaf'}

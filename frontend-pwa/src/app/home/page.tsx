@@ -62,7 +62,7 @@ export default function HomePage() {
 
   const categories = [
     { href: '/species?type=bird', imageSrc: '/images/ornithology.png', label: 'ORNITHOLOGY' },
-    { href: '#', imageSrc: '/images/entomology.png', label: 'ENTOMOLOGY', disabled: true },
+    { href: '/species?type=insect', imageSrc: '/images/entomology.png', label: 'ENTOMOLOGY' },
     { href: '/map', imageSrc: '/images/map.png', label: 'MAP' },
     { href: '/quiz', imageSrc: '/images/university.png', label: 'UNIVERSITY' },
     { href: '/species?type=plant', imageSrc: '/images/botany.png', label: 'BOTANY' },

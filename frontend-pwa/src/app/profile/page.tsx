@@ -141,6 +141,7 @@ export default function ProfilePage() {
         {posters.length > 0 && (() => {
           const birdPosters = posters.filter(p => p.type === 'bird');
           const plantPosters = posters.filter(p => p.type === 'plant');
+          const insectPosters = posters.filter(p => p.type === 'insect');
 
           const renderPoster = (poster: Poster) => (
             <Link
@@ -179,7 +180,7 @@ export default function ProfilePage() {
               </div>
 
               {/* Plants Section */}
-              <div>
+              <div className={insectPosters.length > 0 ? 'mb-6' : ''}>
                 <h4 className="text-sm font-old-standard text-stone-500 uppercase tracking-wider mb-3 flex items-center gap-2">
                   <span className="flex-1 h-px bg-stone-300"></span>
                   <span>Plants</span>
@@ -189,6 +190,20 @@ export default function ProfilePage() {
                   {plantPosters.map(renderPoster)}
                 </div>
               </div>
+
+              {/* Insects Section */}
+              {insectPosters.length > 0 && (
+                <div>
+                  <h4 className="text-sm font-old-standard text-stone-500 uppercase tracking-wider mb-3 flex items-center gap-2">
+                    <span className="flex-1 h-px bg-stone-300"></span>
+                    <span>Insects</span>
+                    <span className="flex-1 h-px bg-stone-300"></span>
+                  </h4>
+                  <div className="grid grid-cols-5 gap-x-1 gap-y-3 justify-items-center">
+                    {insectPosters.map(renderPoster)}
+                  </div>
+                </div>
+              )}
             </div>
           );
         })()}

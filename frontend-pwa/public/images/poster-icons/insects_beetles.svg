@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- European stag beetle silhouette for CSS mask tinting -->
+  <g fill="#262123">
+    <!-- Stag mandibles (antlers) -->
+    <path d="M56 36 C47 30 43 21 47 13 C49 9 53 7 56 8 C54 11 53 14 54 17 C56 16 58 15 60 16 C57 19 55 22 56 26 C57 25 59 24 61 25 C59 28 58 32 60 36 Z"/>
+    <path d="M72 36 C81 30 85 21 81 13 C79 9 75 7 72 8 C74 11 75 14 74 17 C72 16 70 15 68 16 C71 19 73 22 72 26 C71 25 69 24 67 25 C69 28 70 32 68 36 Z"/>
+    <!-- Antennae -->
+    <path d="M51 37 L38 32 L34 25 L37 24 L40 30 L52 34 Z"/>
+    <path d="M77 37 L90 32 L94 25 L91 24 L88 30 L76 34 Z"/>
+    <!-- Head -->
+    <path d="M50 36 C50 33 78 33 78 36 L76 47 L52 47 Z"/>
+    <!-- Pronotum -->
+    <path d="M46 50 C46 47 82 47 82 50 L84 64 C84 67 44 67 44 64 Z"/>
+    <!-- Elytra (left and right wing cases with center seam) -->
+    <path d="M44 70 L62.5 70 L62.5 113 C51 112 43 102 42 87 C41.5 79 42.5 73 44 70 Z"/>
+    <path d="M84 70 L65.5 70 L65.5 113 C77 112 85 102 86 87 C86.5 79 85.5 73 84 70 Z"/>
+    <!-- Front legs -->
+    <path d="M46 54 L28 48 L20 35 L23 33 L31 45 L47 50 Z"/>
+    <path d="M82 54 L100 48 L108 35 L105 33 L97 45 L81 50 Z"/>
+    <!-- Middle legs -->
+    <path d="M44 69 L24 72 L15 83 L18 85 L26 75 L44 73 Z"/>
+    <path d="M84 69 L104 72 L113 83 L110 85 L102 75 L84 73 Z"/>
+    <!-- Hind legs -->
+    <path d="M44 86 L27 97 L21 114 L25 115 L30 99 L45 90 Z"/>
+    <path d="M84 86 L101 97 L107 114 L103 115 L98 99 L83 90 Z"/>
+  </g>
+</svg>

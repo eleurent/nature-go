@@ -45,6 +45,10 @@ PLANT_TEMPLATE = (
     "a {species}, 19th century botany sketch, "
     "simplified, no details, black and white, no background or container"
 )
+INSECT_TEMPLATE = (
+    "a {species}, 19th century entomology sketch, "
+    "simplified, no details, black and white, no background or container"
+)
 
 # Emblematic species per poster. For type-based posters, pick the most
 # iconic/recognizable species. Regional posters use CUSTOM_PROMPTS instead.
@@ -66,6 +70,13 @@ EMBLEMATIC_SPECIES = {
     "plants_orchids": "Bee Orchid flower",
     "plants_hedgerow": "Blackberry branch with fruit",
     "plants_lawn": "Common Daisy flower",
+    # Insects & Arthropods - Types
+    "insects_butterflies": "Swallowtail Butterfly with open wings",
+    "insects_pollinators": "Honey Bee",
+    "insects_beetles": "European Stag Beetle",
+    "insects_dragonflies": "Emperor Dragonfly",
+    "insects_garden": "Praying Mantis",
+    "insects_spiders": "European Garden Spider",
 }
 
 # Full custom prompts for posters that need special handling:
@@ -126,7 +137,11 @@ def get_prompt(poster_id: str, poster: dict) -> str:
     return CUSTOM_PROMPTS[poster_id]
 
   ptype = poster.get("type", "bird")
-  template = BIRD_TEMPLATE if ptype == "bird" else PLANT_TEMPLATE
+  template = {
+      "bird": BIRD_TEMPLATE,
+      "plant": PLANT_TEMPLATE,
+      "insect": INSECT_TEMPLATE,
+  }.get(ptype, BIRD_TEMPLATE)
 
   if poster_id in EMBLEMATIC_SPECIES:
     species = EMBLEMATIC_SPECIES[poster_id]

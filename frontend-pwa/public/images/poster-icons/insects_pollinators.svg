@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- Honey bee silhouette for CSS mask tinting -->
+  <g fill="#262123">
+    <!-- Antennae -->
+    <path d="M59 24 C55 16 49 12 43 11 C41 11 41 13.5 43 14 C48 15 53 18 56 26 Z"/>
+    <path d="M69 24 C73 16 79 12 85 11 C87 11 87 13.5 85 14 C80 15 75 18 72 26 Z"/>
+    <!-- Head -->
+    <ellipse cx="64" cy="29" rx="10" ry="8"/>
+    <!-- Thorax -->
+    <ellipse cx="64" cy="48" rx="14" ry="13"/>
+    <!-- Striped abdomen (separate bands with transparent gaps) -->
+    <path d="M51 64 C51 61 77 61 77 64 C77.5 68 77.5 71 77 73 L51 73 C50.5 71 50.5 68 51 64 Z"/>
+    <path d="M51.5 77 L76.5 77 C76 81 75 84 74 87 L54 87 C53 84 52 81 51.5 77 Z"/>
+    <path d="M55 91 L73 91 C71.5 95 69.5 99 67 102 L61 102 C58.5 99 56.5 95 55 91 Z"/>
+    <path d="M61.5 105 L66.5 105 L64 114 Z"/>
+    <!-- Upper wings (outlined with delicate transparency) -->
+    <path fill-rule="evenodd" d="M51 43 C36 33 14 31 9 41 C6 48 16 58 32 59 C41 60 48 56 52 52 Z M44 46 C33 40 19 39 16 44 C15 48 22 53 33 53 C39 53 44 50 44 46 Z"/>
+    <path fill-rule="evenodd" d="M77 43 C92 33 114 31 119 41 C122 48 112 58 96 59 C87 60 80 56 76 52 Z M84 46 C95 40 109 39 112 44 C113 48 106 53 95 53 C89 53 84 50 84 46 Z"/>
+    <!-- Lower wings -->
+    <path fill-rule="evenodd" d="M52 56 C38 58 24 66 23 73 C23 79 33 81 43 76 C48 73 51 68 53 63 Z M46 62 C38 64 30 68 30 72 C30 74 36 74 42 71 C45 69 47 65 46 62 Z"/>
+    <path fill-rule="evenodd" d="M76 56 C90 58 104 66 105 73 C105 79 95 81 85 76 C80 73 77 68 75 63 Z M82 62 C90 64 98 68 98 72 C98 74 92 74 86 71 C83 69 81 65 82 62 Z"/>
+    <!-- Legs -->
+    <path d="M53 37 L41 29 L34 22 L37 20 L43 26 L55 34 Z"/>
+    <path d="M75 37 L87 29 L94 22 L91 20 L85 26 L73 34 Z"/>
+    <path d="M52 75 L41 86 L37 98 L40 99 L44 88 L54 78 Z"/>
+    <path d="M76 75 L87 86 L91 98 L88 99 L84 88 L74 78 Z"/>
+  </g>
+</svg>

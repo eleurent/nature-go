@@ -17,7 +17,11 @@ def generate_illustration(generate_image: tp.Callable, species: Species) -> bool
         return True
     common_name = species.commonNames[0] if species.commonNames else species.scientificNameWithoutAuthor
     scientific_name = species.scientificNameWithoutAuthor
-    field_name = {Species.PLANT_TYPE: 'botanical', Species.BIRD_TYPE: 'ornithological'}[species.type]
+    field_name = {
+        Species.PLANT_TYPE: 'botanical',
+        Species.BIRD_TYPE: 'ornithological',
+        Species.INSECT_TYPE: 'entomological',
+    }[species.type]
     prompt_text = illustration_prompt.prompt_v5.format(
         common_name=common_name,
         scientific_name=scientific_name,

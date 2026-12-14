@@ -7,9 +7,11 @@ import typing as tp
 class Species(models.Model):
     PLANT_TYPE = 'plant'
     BIRD_TYPE = 'bird'
+    INSECT_TYPE = 'insect'
     SPECIES_TYPE_CHOICES = [
         (PLANT_TYPE, PLANT_TYPE),
         (BIRD_TYPE, BIRD_TYPE),
+        (INSECT_TYPE, INSECT_TYPE),
     ]
 
     type = models.CharField(max_length=10, choices=SPECIES_TYPE_CHOICES)

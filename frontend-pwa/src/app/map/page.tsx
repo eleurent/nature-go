@@ -47,7 +47,7 @@ const ChangeView = dynamic(
 
 interface Observation {
   id: number;
-  type: 'bird' | 'plant';
+  type: 'bird' | 'plant' | 'insect';
   species: number;
   species_display_name: string;
   datetime: string;
@@ -61,6 +61,7 @@ interface Observation {
 const SPECIES_TYPE_TO_COLOR: Record<string, string> = {
   bird: '#3b82f6',
   plant: '#ef4444',
+  insect: '#f59e0b',
 };
 
 function formatDate(datetime: string): string {

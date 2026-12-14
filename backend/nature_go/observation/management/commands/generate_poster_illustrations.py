@@ -30,8 +30,8 @@ class Command(BaseCommand):
     parser.add_argument(
         "--type",
         type=str,
-        choices=[Species.PLANT_TYPE, Species.BIRD_TYPE],
-        help="Only process species of this type (bird or plant).",
+        choices=[Species.PLANT_TYPE, Species.BIRD_TYPE, Species.INSECT_TYPE],
+        help="Only process species of this type (bird, plant, or insect).",
     )
     parser.add_argument(
         "--include-extended",

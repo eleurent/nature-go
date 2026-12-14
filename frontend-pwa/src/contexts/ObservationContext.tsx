@@ -57,7 +57,7 @@ interface ObservationState {
   image: string | null;
   datetime: string | null;
   location: Location | null;
-  type: 'bird' | 'plant';
+  type: 'bird' | 'plant' | 'insect';
   organ: 'whole' | 'leaf' | 'flower';
   data: ObservationData | null;
 }
@@ -95,12 +95,20 @@ const observationReducer = (prevState: ObservationState, action: ObservationActi
     case 'SET_LOCATION':
       return { ...prevState, location: action.location };
     case 'SET_TYPE_OR_ORGAN': {
-      const obsType = action.typeOrOrgan === 'bird' ? 'bird' : 'plant';
-      const organ = action.typeOrOrgan === 'bird' ? 'whole' : action.typeOrOrgan;
-      return { 
-        ...prevState, 
-        type: obsType as 'bird' | 'plant',
-        organ: organ as 'whole' | 'leaf' | 'flower'
+      const obsType =
+        action.typeOrOrgan === 'bird'
+          ? 'bird'
+          : action.typeOrOrgan === 'insect'
+            ? 'insect'
+            : 'plant';
+      const organ =
+        action.typeOrOrgan === 'bird' || action.typeOrOrgan === 'insect'
+          ? 'whole'
+          : action.typeOrOrgan;
+      return {
+        ...prevState,
+        type: obsType as 'bird' | 'plant' | 'insect',
+        organ: organ as 'whole' | 'leaf' | 'flower',
       };
     }
     case 'SET_DATA':

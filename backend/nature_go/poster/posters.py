@@ -819,6 +819,219 @@ POSTERS = {
             "Potentilla reptans",  # Creeping Cinquefoil
         ],
     },
+    # ============================================================
+    # INSECTS & ARTHROPODS (ENTOMOLOGY)
+    # ============================================================
+    "insects_butterflies": {
+        "name": "Butterflies & Moths",
+        "type": "insect",
+        "icon": "🦋",
+        "species": [
+            "Aglais io",  # Peacock Butterfly
+            "Vanessa atalanta",  # Red Admiral
+            "Vanessa cardui",  # Painted Lady
+            "Aglais urticae",  # Small Tortoiseshell
+            "Papilio machaon",  # Old World Swallowtail
+            "Pieris brassicae",  # Large White
+            "Pieris rapae",  # Small White
+            "Gonepteryx rhamni",  # Common Brimstone
+            "Anthocharis cardamines",  # Orange-tip
+            "Polyommatus icarus",  # Common Blue
+            "Maniola jurtina",  # Meadow Brown
+            "Pararge aegeria",  # Speckled Wood
+            "Polygonia c-album",  # Comma
+            "Argynnis paphia",  # Silver-washed Fritillary
+            "Iphiclides podalirius",  # Scarce Swallowtail
+            "Macroglossum stellatarum",  # Hummingbird Hawk-moth
+            "Acherontia atropos",  # Death's-head Hawkmoth
+            "Saturnia pavonia",  # Emperor Moth
+            "Tyria jacobaeae",  # Cinnabar Moth
+            "Zygaena filipendulae",  # Six-spot Burnet
+        ],
+        "species_extended": [
+            "Danaus plexippus",  # Monarch Butterfly
+            "Papilio glaucus",  # Eastern Tiger Swallowtail
+            "Actias luna",  # Luna Moth
+            "Nymphalis antiopa",  # Mourning Cloak
+            "Colias croceus",  # Clouded Yellow
+            "Parnassius apollo",  # Apollo
+            "Apatura iris",  # Purple Emperor
+            "Deilephila elpenor",  # Elephant Hawk-moth
+            "Arctia caja",  # Garden Tiger Moth
+            "Saturnia pyri",  # Giant Peacock Moth
+        ],
+    },
+    "insects_pollinators": {
+        "name": "Bees & Wasps",
+        "type": "insect",
+        "icon": "🐝",
+        "species": [
+            "Apis mellifera",  # Western Honey Bee
+            "Bombus terrestris",  # Buff-tailed Bumblebee
+            "Bombus lapidarius",  # Red-tailed Bumblebee
+            "Bombus pascuorum",  # Common Carder Bee
+            "Bombus hypnorum",  # Tree Bumblebee
+            "Bombus pratorum",  # Early Bumblebee
+            "Xylocopa violacea",  # Violet Carpenter Bee
+            "Osmia bicornis",  # Red Mason Bee
+            "Andrena fulva",  # Tawny Mining Bee
+            "Anthidium manicatum",  # European Wool Carder Bee
+            "Vespula vulgaris",  # Common Wasp
+            "Vespula germanica",  # German Wasp
+            "Vespa crabro",  # European Hornet
+            "Vespa velutina",  # Asian Hornet
+            "Polistes dominula",  # European Paper Wasp
+            "Episyrphus balteatus",  # Marmalade Hoverfly
+            "Eristalis tenax",  # Common Drone Fly
+            "Volucella zonaria",  # Hornet Mimic Hoverfly
+        ],
+        "species_extended": [
+            "Bombus impatiens",  # Common Eastern Bumblebee
+            "Bombus lucorum",  # White-tailed Bumblebee
+            "Xylocopa virginica",  # Eastern Carpenter Bee
+            "Dolichovespula maculata",  # Bald-faced Hornet
+            "Vespula maculifrons",  # Eastern Yellowjacket
+            "Volucella pellucens",  # Pellucid Fly
+            "Syrphus ribesii",  # Common Hoverfly
+            "Pepsis grossa",  # Tarantula Hawk
+        ],
+    },
+    "insects_beetles": {
+        "name": "Beetles",
+        "type": "insect",
+        "icon": "🪲",
+        "species": [
+            "Coccinella septempunctata",  # Seven-spot Ladybird
+            "Adalia bipunctata",  # Two-spot Ladybird
+            "Harmonia axyridis",  # Harlequin Ladybird
+            "Lucanus cervus",  # European Stag Beetle
+            "Oryctes nasicornis",  # European Rhinoceros Beetle
+            "Cetonia aurata",  # Rose Chafer
+            "Melolontha melolontha",  # Common Cockchafer
+            "Cerambyx cerdo",  # Great Capricorn Beetle
+            "Clytus arietis",  # Wasp Beetle
+            "Rosalia alpina",  # Rosalia Longicorn
+            "Carabus violaceus",  # Violet Ground Beetle
+            "Cicindela campestris",  # Green Tiger Beetle
+            "Lampyris noctiluca",  # Common Glow-worm
+            "Ocypus olens",  # Devil's Coach-horse Beetle
+            "Anoplotrupes stercorosus",  # Dor Beetle
+            "Scarabaeus sacer",  # Sacred Scarab
+            "Lilioceris lilii",  # Scarlet Lily Beetle
+            "Chrysolina americana",  # Rosemary Beetle
+            "Rhagonycha fulva",  # Common Red Soldier Beetle
+            "Timarcha tenebricosa",  # Bloody-nosed Beetle
+        ],
+        "species_extended": [
+            "Dynastes hercules",  # Hercules Beetle
+            "Popillia japonica",  # Japanese Beetle
+            "Photinus pyralis",  # Common Eastern Firefly
+            "Leptinotarsa decemlineata",  # Colorado Potato Beetle
+            "Aromia moschata",  # Musk Beetle
+            "Dorcus parallelipipedus",  # Lesser Stag Beetle
+            "Cotinis nitida",  # Green June Beetle
+            "Oedemera nobilis",  # Swollen-thighed Beetle
+        ],
+    },
+    "insects_dragonflies": {
+        "name": "Dragonflies",
+        "type": "insect",
+        "icon": "✨",
+        "species": [
+            "Anax imperator",  # Emperor Dragonfly
+            "Libellula depressa",  # Broad-bodied Chaser
+            "Libellula quadrimaculata",  # Four-spotted Chaser
+            "Orthetrum cancellatum",  # Black-tailed Skimmer
+            "Sympetrum striolatum",  # Common Darter
+            "Sympetrum sanguineum",  # Ruddy Darter
+            "Aeshna cyanea",  # Southern Hawker
+            "Aeshna mixta",  # Migrant Hawker
+            "Aeshna grandis",  # Brown Hawker
+            "Cordulegaster boltonii",  # Golden-ringed Dragonfly
+            "Calopteryx splendens",  # Banded Demoiselle
+            "Calopteryx virgo",  # Beautiful Demoiselle
+            "Coenagrion puella",  # Azure Damselfly
+            "Enallagma cyathigerum",  # Common Blue Damselfly
+            "Pyrrhosoma nymphula",  # Large Red Damselfly
+            "Ischnura elegans",  # Blue-tailed Damselfly
+        ],
+        "species_extended": [
+            "Anax junius",  # Common Green Darner
+            "Libellula pulchella",  # Twelve-spotted Skimmer
+            "Libellula luctuosa",  # Widow Skimmer
+            "Erythemis simplicicollis",  # Eastern Pondhawk
+            "Calopteryx maculata",  # Ebony Jewelwing
+            "Crocothemis erythraea",  # Scarlet Darter
+            "Anax parthenope",  # Lesser Emperor
+        ],
+    },
+    "insects_garden": {
+        "name": "Garden Bugs",
+        "type": "insect",
+        "icon": "🦗",
+        "species": [
+            "Pyrrhocoris apterus",  # Firebug
+            "Palomena prasina",  # Green Shield Bug
+            "Nezara viridula",  # Southern Green Stink Bug
+            "Halyomorpha halys",  # Brown Marmorated Stink Bug
+            "Graphosoma italicum",  # Italian Striped Bug
+            "Gerris lacustris",  # Common Pond Skater
+            "Mantis religiosa",  # European Mantis
+            "Tettigonia viridissima",  # Great Green Bush-cricket
+            "Gryllus campestris",  # Field Cricket
+            "Chorthippus brunneus",  # Common Field Grasshopper
+            "Pseudochorthippus parallelus",  # Meadow Grasshopper
+            "Forficula auricularia",  # Common Earwig
+            "Chrysoperla carnea",  # Common Green Lacewing
+            "Panorpa communis",  # Common Scorpionfly
+            "Lasius niger",  # Black Garden Ant
+            "Formica rufa",  # Red Wood Ant
+            "Cicada orni",  # European Ash Cicada
+            "Philaenus spumarius",  # Meadow Froghopper
+        ],
+        "species_extended": [
+            "Magicicada septendecim",  # Pharaoh Cicada
+            "Stagmomantis carolina",  # Carolina Mantis
+            "Oncopeltus fasciatus",  # Large Milkweed Bug
+            "Arilus cristatus",  # North American Wheel Bug
+            "Melanoplus differentialis",  # Differential Grasshopper
+            "Musca domestica",  # Housefly
+            "Tipula oleracea",  # Common Crane Fly
+            "Asilus crabroniformis",  # Hornet Robberfly
+        ],
+    },
+    "insects_spiders": {
+        "name": "Spiders & Crawlers",
+        "type": "insect",
+        "icon": "🕷️",
+        "species": [
+            "Araneus diadematus",  # European Garden Spider
+            "Argiope bruennichi",  # Wasp Spider
+            "Salticus scenicus",  # Zebra Jumping Spider
+            "Pholcus phalangioides",  # Long-bodied Cellar Spider
+            "Eratigena atrica",  # Giant House Spider
+            "Pisaura mirabilis",  # Nursery Web Spider
+            "Misumena vatia",  # Goldenrod Crab Spider
+            "Nuctenea umbratica",  # Walnut Orb-weaver
+            "Araneus quadratus",  # Four-spot Orb-weaver
+            "Micrommata virescens",  # Green Huntsman Spider
+            "Phalangium opilio",  # Common Harvestman
+            "Oniscus asellus",  # Common Shiny Woodlouse
+            "Armadillidium vulgare",  # Common Pill-bug
+            "Tachypodoiulus niger",  # White-legged Snake Millipede
+            "Lithobius forficatus",  # Brown Centipede
+        ],
+        "species_extended": [
+            "Argiope aurantia",  # Yellow Garden Spider
+            "Phidippus audax",  # Bold Jumping Spider
+            "Gasteracantha cancriformis",  # Spiny-backed Orb-weaver
+            "Latrodectus mactans",  # Southern Black Widow
+            "Latrodectus tredecimguttatus",  # Mediterranean Black Widow
+            "Heteropoda venatoria",  # Pantropical Huntsman Spider
+            "Pardosa amentata",  # Spotted Wolf Spider
+            "Dolomedes fimbriatus",  # Raft Spider
+        ],
+    },
 }
 
 

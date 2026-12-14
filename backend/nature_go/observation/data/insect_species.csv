@@ -1,0 +1,157 @@
+scientificNameWithoutAuthor,scientificNameAuthorship,commonNames,protonyms,genus,family,gbif_id,rarity_gpt,body_length_cm
+Aglais io,"Linnaeus, 1758","[""Peacock Butterfly"", ""European Peacock""]","[""Inachis io""]",Aglais,Nymphalidae,,2.4,5.5
+Vanessa atalanta,"Linnaeus, 1758","[""Red Admiral""]",[],Vanessa,Nymphalidae,,2.3,5.5
+Vanessa cardui,"Linnaeus, 1758","[""Painted Lady""]","[""Cynthia cardui""]",Vanessa,Nymphalidae,,2.6,5.5
+Aglais urticae,"Linnaeus, 1758","[""Small Tortoiseshell""]",[],Aglais,Nymphalidae,,2.5,4.8
+Papilio machaon,"Linnaeus, 1758","[""Old World Swallowtail""]",[],Papilio,Papilionidae,,3.6,7.5
+Pieris brassicae,"Linnaeus, 1758","[""Large White"", ""Cabbage Butterfly""]",[],Pieris,Pieridae,,2.1,5.8
+Pieris rapae,"Linnaeus, 1758","[""Small White"", ""Cabbage White""]",[],Pieris,Pieridae,,1.9,4.5
+Gonepteryx rhamni,"Linnaeus, 1758","[""Common Brimstone""]",[],Gonepteryx,Pieridae,,2.7,5.5
+Anthocharis cardamines,"Linnaeus, 1758","[""Orange-tip""]",[],Anthocharis,Pieridae,,3.0,4.5
+Polyommatus icarus,"Rottemburg, 1775","[""Common Blue""]",[],Polyommatus,Lycaenidae,,2.6,3.2
+Maniola jurtina,"Linnaeus, 1758","[""Meadow Brown""]",[],Maniola,Nymphalidae,,2.2,4.5
+Pararge aegeria,"Linnaeus, 1758","[""Speckled Wood""]",[],Pararge,Nymphalidae,,2.5,4.5
+Polygonia c-album,"Linnaeus, 1758","[""Comma""]",[],Polygonia,Nymphalidae,,2.9,4.8
+Argynnis paphia,"Linnaeus, 1758","[""Silver-washed Fritillary""]",[],Argynnis,Nymphalidae,,3.3,6.5
+Iphiclides podalirius,"Linnaeus, 1758","[""Scarce Swallowtail""]",[],Iphiclides,Papilionidae,,3.7,7.5
+Macroglossum stellatarum,"Linnaeus, 1758","[""Hummingbird Hawk-moth""]",[],Macroglossum,Sphingidae,,3.1,4.5
+Acherontia atropos,"Linnaeus, 1758","[""Death's-head Hawkmoth""]",[],Acherontia,Sphingidae,,4.4,11.0
+Saturnia pavonia,"Linnaeus, 1758","[""Emperor Moth""]",[],Saturnia,Saturniidae,,3.9,7.0
+Tyria jacobaeae,"Linnaeus, 1758","[""Cinnabar Moth""]",[],Tyria,Erebidae,,2.9,3.8
+Zygaena filipendulae,"Linnaeus, 1758","[""Six-spot Burnet""]",[],Zygaena,Zygaenidae,,3.0,3.5
+Danaus plexippus,"Linnaeus, 1758","[""Monarch Butterfly""]",[],Danaus,Nymphalidae,,2.9,9.5
+Papilio glaucus,"Linnaeus, 1758","[""Eastern Tiger Swallowtail""]",[],Papilio,Papilionidae,,3.0,10.0
+Actias luna,"Linnaeus, 1758","[""Luna Moth""]",[],Actias,Saturniidae,,4.1,11.5
+Nymphalis antiopa,"Linnaeus, 1758","[""Mourning Cloak"", ""Camberwell Beauty""]",[],Nymphalis,Nymphalidae,,3.7,7.5
+Colias croceus,"Geoffroy, 1785","[""Clouded Yellow""]",[],Colias,Pieridae,,3.2,5.0
+Parnassius apollo,"Linnaeus, 1758","[""Apollo""]",[],Parnassius,Papilionidae,,4.7,7.5
+Apatura iris,"Linnaeus, 1758","[""Purple Emperor""]",[],Apatura,Nymphalidae,,4.3,7.5
+Deilephila elpenor,"Linnaeus, 1758","[""Elephant Hawk-moth""]",[],Deilephila,Sphingidae,,3.5,6.0
+Arctia caja,"Linnaeus, 1758","[""Garden Tiger Moth""]",[],Arctia,Erebidae,,3.6,6.0
+Saturnia pyri,"Denis & Schiffermüller, 1775","[""Giant Peacock Moth""]",[],Saturnia,Saturniidae,,4.5,14.0
+Apis mellifera,"Linnaeus, 1758","[""Western Honey Bee"", ""European Honey Bee""]",[],Apis,Apidae,,1.6,1.5
+Bombus terrestris,"Linnaeus, 1758","[""Buff-tailed Bumblebee""]",[],Bombus,Apidae,,1.9,2.0
+Bombus lapidarius,"Linnaeus, 1758","[""Red-tailed Bumblebee""]",[],Bombus,Apidae,,2.3,1.8
+Bombus pascuorum,"Scopoli, 1763","[""Common Carder Bee""]",[],Bombus,Apidae,,2.2,1.6
+Bombus hypnorum,"Linnaeus, 1758","[""Tree Bumblebee""]",[],Bombus,Apidae,,2.7,1.8
+Bombus pratorum,"Linnaeus, 1758","[""Early Bumblebee""]",[],Bombus,Apidae,,2.6,1.4
+Xylocopa violacea,"Linnaeus, 1758","[""Violet Carpenter Bee""]",[],Xylocopa,Apidae,,3.1,2.5
+Osmia bicornis,"Linnaeus, 1758","[""Red Mason Bee""]","[""Osmia rufa""]",Osmia,Megachilidae,,2.8,1.2
+Andrena fulva,"Müller, 1766","[""Tawny Mining Bee""]",[],Andrena,Andrenidae,,3.1,1.3
+Anthidium manicatum,"Linnaeus, 1758","[""European Wool Carder Bee""]",[],Anthidium,Megachilidae,,3.2,1.5
+Vespula vulgaris,"Linnaeus, 1758","[""Common Wasp""]",[],Vespula,Vespidae,,1.8,1.5
+Vespula germanica,"Fabricius, 1793","[""German Wasp""]",[],Vespula,Vespidae,,1.9,1.5
+Vespa crabro,"Linnaeus, 1758","[""European Hornet""]",[],Vespa,Vespidae,,3.0,3.0
+Vespa velutina,"Lepeletier, 1836","[""Asian Hornet"", ""Yellow-legged Hornet""]",[],Vespa,Vespidae,,2.9,2.5
+Polistes dominula,"Christ, 1791","[""European Paper Wasp""]",[],Polistes,Vespidae,,2.4,1.6
+Episyrphus balteatus,"De Geer, 1776","[""Marmalade Hoverfly""]",[],Episyrphus,Syrphidae,,2.0,1.1
+Eristalis tenax,"Linnaeus, 1758","[""Common Drone Fly""]",[],Eristalis,Syrphidae,,2.1,1.5
+Volucella zonaria,"Poda, 1761","[""Hornet Mimic Hoverfly""]",[],Volucella,Syrphidae,,3.3,2.2
+Bombus impatiens,"Cresson, 1863","[""Common Eastern Bumblebee""]",[],Bombus,Apidae,,2.1,1.8
+Bombus lucorum,"Linnaeus, 1761","[""White-tailed Bumblebee""]",[],Bombus,Apidae,,2.4,1.9
+Xylocopa virginica,"Linnaeus, 1771","[""Eastern Carpenter Bee""]",[],Xylocopa,Apidae,,2.6,2.2
+Dolichovespula maculata,"Linnaeus, 1763","[""Bald-faced Hornet""]",[],Dolichovespula,Vespidae,,2.9,2.0
+Vespula maculifrons,"Buysson, 1905","[""Eastern Yellowjacket""]",[],Vespula,Vespidae,,2.2,1.4
+Volucella pellucens,"Linnaeus, 1758","[""Pellucid Fly""]",[],Volucella,Syrphidae,,3.0,1.6
+Syrphus ribesii,"Linnaeus, 1758","[""Common Hoverfly""]",[],Syrphus,Syrphidae,,2.3,1.2
+Pepsis grossa,"Fabricius, 1798","[""Tarantula Hawk""]",[],Pepsis,Pompilidae,,4.1,4.5
+Coccinella septempunctata,"Linnaeus, 1758","[""Seven-spot Ladybird"", ""Seven-spotted Ladybug""]",[],Coccinella,Coccinellidae,,1.6,0.75
+Adalia bipunctata,"Linnaeus, 1758","[""Two-spot Ladybird""]",[],Adalia,Coccinellidae,,2.3,0.5
+Harmonia axyridis,"Pallas, 1773","[""Harlequin Ladybird"", ""Asian Lady Beetle""]",[],Harmonia,Coccinellidae,,1.7,0.7
+Lucanus cervus,"Linnaeus, 1758","[""European Stag Beetle""]",[],Lucanus,Lucanidae,,4.1,5.5
+Oryctes nasicornis,"Linnaeus, 1758","[""European Rhinoceros Beetle""]",[],Oryctes,Scarabaeidae,,3.9,3.5
+Cetonia aurata,"Linnaeus, 1758","[""Rose Chafer""]",[],Cetonia,Scarabaeidae,,2.7,1.8
+Melolontha melolontha,"Linnaeus, 1758","[""Common Cockchafer"", ""Maybug""]",[],Melolontha,Scarabaeidae,,2.9,2.8
+Cerambyx cerdo,"Linnaeus, 1758","[""Great Capricorn Beetle""]",[],Cerambyx,Cerambycidae,,4.4,4.5
+Clytus arietis,"Linnaeus, 1758","[""Wasp Beetle""]",[],Clytus,Cerambycidae,,3.1,1.3
+Rosalia alpina,"Linnaeus, 1758","[""Rosalia Longicorn"", ""Alpine Longhorn Beetle""]",[],Rosalia,Cerambycidae,,4.7,3.2
+Carabus violaceus,"Linnaeus, 1758","[""Violet Ground Beetle""]",[],Carabus,Carabidae,,3.0,2.8
+Cicindela campestris,"Linnaeus, 1758","[""Green Tiger Beetle""]",[],Cicindela,Carabidae,,3.4,1.4
+Lampyris noctiluca,"Linnaeus, 1758","[""Common Glow-worm""]",[],Lampyris,Lampyridae,,3.7,1.8
+Ocypus olens,"Müller, 1764","[""Devil's Coach-horse Beetle""]",[],Ocypus,Staphylinidae,,3.0,2.8
+Anoplotrupes stercorosus,"Scriba, 1791","[""Dor Beetle""]","[""Geotrupes stercorosus""]",Anoplotrupes,Geotrupidae,,2.8,1.7
+Scarabaeus sacer,"Linnaeus, 1758","[""Sacred Scarab""]",[],Scarabaeus,Scarabaeidae,,4.2,3.0
+Lilioceris lilii,"Scopoli, 1763","[""Scarlet Lily Beetle""]",[],Lilioceris,Chrysomelidae,,2.9,0.8
+Chrysolina americana,"Linnaeus, 1758","[""Rosemary Beetle""]",[],Chrysolina,Chrysomelidae,,3.0,0.8
+Rhagonycha fulva,"Scopoli, 1763","[""Common Red Soldier Beetle""]",[],Rhagonycha,Cantharidae,,2.2,1.0
+Timarcha tenebricosa,"Fabricius, 1775","[""Bloody-nosed Beetle""]",[],Timarcha,Chrysomelidae,,3.3,1.8
+Dynastes hercules,"Linnaeus, 1758","[""Hercules Beetle""]",[],Dynastes,Scarabaeidae,,4.8,14.0
+Popillia japonica,"Newman, 1841","[""Japanese Beetle""]",[],Popillia,Scarabaeidae,,2.5,1.2
+Photinus pyralis,"Linnaeus, 1767","[""Common Eastern Firefly""]",[],Photinus,Lampyridae,,2.6,1.3
+Leptinotarsa decemlineata,"Say, 1824","[""Colorado Potato Beetle""]",[],Leptinotarsa,Chrysomelidae,,2.8,1.0
+Aromia moschata,"Linnaeus, 1758","[""Musk Beetle""]",[],Aromia,Cerambycidae,,3.8,3.0
+Dorcus parallelipipedus,"Linnaeus, 1758","[""Lesser Stag Beetle""]",[],Dorcus,Lucanidae,,3.3,2.5
+Cotinis nitida,"Linnaeus, 1758","[""Green June Beetle""]",[],Cotinis,Scarabaeidae,,2.9,2.2
+Oedemera nobilis,"Scopoli, 1763","[""Swollen-thighed Beetle""]",[],Oedemera,Oedemeridae,,2.6,1.0
+Anax imperator,"Leach, 1815","[""Emperor Dragonfly""]",[],Anax,Aeshnidae,,3.0,7.8
+Libellula depressa,"Linnaeus, 1758","[""Broad-bodied Chaser""]",[],Libellula,Libellulidae,,2.9,4.5
+Libellula quadrimaculata,"Linnaeus, 1758","[""Four-spotted Chaser""]",[],Libellula,Libellulidae,,2.9,4.4
+Orthetrum cancellatum,"Linnaeus, 1758","[""Black-tailed Skimmer""]",[],Orthetrum,Libellulidae,,2.8,4.8
+Sympetrum striolatum,"Charpentier, 1840","[""Common Darter""]",[],Sympetrum,Libellulidae,,2.5,4.0
+Sympetrum sanguineum,"Müller, 1764","[""Ruddy Darter""]",[],Sympetrum,Libellulidae,,3.0,3.6
+Aeshna cyanea,"Müller, 1764","[""Southern Hawker""]",[],Aeshna,Aeshnidae,,2.9,7.0
+Aeshna mixta,"Latreille, 1805","[""Migrant Hawker""]",[],Aeshna,Aeshnidae,,3.0,6.3
+Aeshna grandis,"Linnaeus, 1758","[""Brown Hawker""]",[],Aeshna,Aeshnidae,,3.3,7.3
+Cordulegaster boltonii,"Donovan, 1807","[""Golden-ringed Dragonfly""]",[],Cordulegaster,Cordulegastridae,,3.6,8.0
+Calopteryx splendens,"Harris, 1780","[""Banded Demoiselle""]",[],Calopteryx,Calopterygidae,,2.8,4.8
+Calopteryx virgo,"Linnaeus, 1758","[""Beautiful Demoiselle""]",[],Calopteryx,Calopterygidae,,3.1,4.8
+Coenagrion puella,"Linnaeus, 1758","[""Azure Damselfly""]",[],Coenagrion,Coenagrionidae,,2.4,3.4
+Enallagma cyathigerum,"Charpentier, 1840","[""Common Blue Damselfly""]",[],Enallagma,Coenagrionidae,,2.3,3.2
+Pyrrhosoma nymphula,"Sulzer, 1776","[""Large Red Damselfly""]",[],Pyrrhosoma,Coenagrionidae,,2.7,3.6
+Ischnura elegans,"Vander Linden, 1820","[""Blue-tailed Damselfly""]",[],Ischnura,Coenagrionidae,,2.2,3.1
+Anax junius,"Drury, 1773","[""Common Green Darner""]",[],Anax,Aeshnidae,,2.9,7.5
+Libellula pulchella,"Drury, 1773","[""Twelve-spotted Skimmer""]",[],Libellula,Libellulidae,,3.1,5.2
+Libellula luctuosa,"Burmeister, 1839","[""Widow Skimmer""]",[],Libellula,Libellulidae,,3.0,4.6
+Erythemis simplicicollis,"Say, 1840","[""Eastern Pondhawk""]",[],Erythemis,Libellulidae,,2.7,4.2
+Calopteryx maculata,"Palisot de Beauvois, 1805","[""Ebony Jewelwing""]",[],Calopteryx,Calopterygidae,,3.0,4.5
+Crocothemis erythraea,"Brullé, 1832","[""Scarlet Darter""]",[],Crocothemis,Libellulidae,,3.2,4.0
+Anax parthenope,"Selys, 1839","[""Lesser Emperor""]",[],Anax,Aeshnidae,,3.6,7.0
+Pyrrhocoris apterus,"Linnaeus, 1758","[""Firebug""]",[],Pyrrhocoris,Pyrrhocoridae,,1.8,1.0
+Palomena prasina,"Linnaeus, 1761","[""Green Shield Bug""]",[],Palomena,Pentatomidae,,2.1,1.3
+Nezara viridula,"Linnaeus, 1758","[""Southern Green Stink Bug""]",[],Nezara,Pentatomidae,,2.2,1.4
+Halyomorpha halys,"Stål, 1855","[""Brown Marmorated Stink Bug""]",[],Halyomorpha,Pentatomidae,,1.9,1.5
+Graphosoma italicum,"Müller, 1766","[""Italian Striped Bug""]","[""Graphosoma lineatum""]",Graphosoma,Pentatomidae,,2.7,1.0
+Gerris lacustris,"Linnaeus, 1758","[""Common Pond Skater""]",[],Gerris,Gerridae,,2.2,1.0
+Mantis religiosa,"Linnaeus, 1758","[""European Mantis"", ""Praying Mantis""]",[],Mantis,Mantidae,,3.4,6.5
+Tettigonia viridissima,"Linnaeus, 1758","[""Great Green Bush-cricket""]",[],Tettigonia,Tettigoniidae,,2.9,3.5
+Gryllus campestris,"Linnaeus, 1758","[""Field Cricket""]",[],Gryllus,Gryllidae,,3.2,2.3
+Chorthippus brunneus,"Thunberg, 1815","[""Common Field Grasshopper""]",[],Chorthippus,Acrididae,,2.2,2.0
+Pseudochorthippus parallelus,"Zetterstedt, 1821","[""Meadow Grasshopper""]","[""Chorthippus parallelus""]",Pseudochorthippus,Acrididae,,2.1,1.9
+Forficula auricularia,"Linnaeus, 1758","[""Common Earwig""]",[],Forficula,Forficulidae,,1.8,1.5
+Chrysoperla carnea,"Stephens, 1836","[""Common Green Lacewing""]",[],Chrysoperla,Chrysopidae,,2.2,1.5
+Panorpa communis,"Linnaeus, 1758","[""Common Scorpionfly""]",[],Panorpa,Panorpidae,,2.9,1.8
+Lasius niger,"Linnaeus, 1758","[""Black Garden Ant""]",[],Lasius,Formicidae,,1.5,0.45
+Formica rufa,"Linnaeus, 1761","[""Red Wood Ant""]",[],Formica,Formicidae,,2.6,0.9
+Cicada orni,"Linnaeus, 1758","[""European Ash Cicada""]",[],Cicada,Cicadidae,,3.0,3.0
+Philaenus spumarius,"Linnaeus, 1758","[""Meadow Froghopper""]",[],Philaenus,Aphrophoridae,,2.0,0.6
+Magicicada septendecim,"Linnaeus, 1758","[""Pharaoh Cicada"", ""Periodical Cicada""]",[],Magicicada,Cicadidae,,3.9,3.5
+Stagmomantis carolina,"Johannson, 1763","[""Carolina Mantis""]",[],Stagmomantis,Mantidae,,3.4,5.5
+Oncopeltus fasciatus,"Dallas, 1852","[""Large Milkweed Bug""]",[],Oncopeltus,Lygaeidae,,2.7,1.4
+Arilus cristatus,"Linnaeus, 1763","[""North American Wheel Bug""]",[],Arilus,Reduviidae,,3.5,3.2
+Melanoplus differentialis,"Thomas, 1865","[""Differential Grasshopper""]",[],Melanoplus,Acrididae,,2.5,3.8
+Musca domestica,"Linnaeus, 1758","[""Housefly""]",[],Musca,Muscidae,,1.5,0.7
+Tipula oleracea,"Linnaeus, 1758","[""Common Crane Fly""]",[],Tipula,Tipulidae,,2.1,2.2
+Asilus crabroniformis,"Linnaeus, 1758","[""Hornet Robberfly""]",[],Asilus,Asilidae,,3.8,2.5
+Araneus diadematus,"Clerck, 1757","[""European Garden Spider"", ""Cross Orbweaver""]",[],Araneus,Araneidae,,1.9,1.5
+Argiope bruennichi,"Scopoli, 1772","[""Wasp Spider""]",[],Argiope,Araneidae,,2.9,1.8
+Salticus scenicus,"Clerck, 1757","[""Zebra Jumping Spider""]",[],Salticus,Salticidae,,2.3,0.6
+Pholcus phalangioides,"Fuesslin, 1775","[""Long-bodied Cellar Spider""]",[],Pholcus,Pholcidae,,1.8,0.9
+Eratigena atrica,"C. L. Koch, 1843","[""Giant House Spider""]","[""Tegenaria atrica""]",Eratigena,Agelenidae,,2.4,1.8
+Pisaura mirabilis,"Clerck, 1757","[""Nursery Web Spider""]",[],Pisaura,Pisauridae,,2.6,1.4
+Misumena vatia,"Clerck, 1757","[""Goldenrod Crab Spider""]",[],Misumena,Thomisidae,,2.7,0.9
+Nuctenea umbratica,"Clerck, 1757","[""Walnut Orb-weaver""]",[],Nuctenea,Araneidae,,2.6,1.4
+Araneus quadratus,"Clerck, 1757","[""Four-spot Orb-weaver""]",[],Araneus,Araneidae,,2.9,1.7
+Micrommata virescens,"Clerck, 1757","[""Green Huntsman Spider""]",[],Micrommata,Sparassidae,,3.6,1.4
+Phalangium opilio,"Linnaeus, 1758","[""Common Harvestman""]",[],Phalangium,Phalangiidae,,2.1,0.7
+Oniscus asellus,"Linnaeus, 1758","[""Common Shiny Woodlouse""]",[],Oniscus,Oniscidae,,1.7,1.6
+Armadillidium vulgare,"Latreille, 1804","[""Common Pill-bug"", ""Roly-poly""]",[],Armadillidium,Armadillidiidae,,1.7,1.5
+Tachypodoiulus niger,"Leach, 1814","[""White-legged Snake Millipede""]",[],Tachypodoiulus,Julidae,,2.4,3.5
+Lithobius forficatus,"Linnaeus, 1758","[""Brown Centipede""]",[],Lithobius,Lithobiidae,,2.2,2.8
+Argiope aurantia,"Lucas, 1833","[""Yellow Garden Spider""]",[],Argiope,Araneidae,,2.8,2.2
+Phidippus audax,"Hentz, 1845","[""Bold Jumping Spider""]",[],Phidippus,Salticidae,,2.5,1.2
+Gasteracantha cancriformis,"Linnaeus, 1758","[""Spiny-backed Orb-weaver""]",[],Gasteracantha,Araneidae,,3.0,0.9
+Latrodectus mactans,"Fabricius, 1775","[""Southern Black Widow""]",[],Latrodectus,Theridiidae,,3.7,1.1
+Latrodectus tredecimguttatus,"Rossi, 1790","[""Mediterranean Black Widow""]",[],Latrodectus,Theridiidae,,4.1,1.2
+Heteropoda venatoria,"Linnaeus, 1767","[""Pantropical Huntsman Spider""]",[],Heteropoda,Sparassidae,,3.5,2.5
+Pardosa amentata,"Clerck, 1757","[""Spotted Wolf Spider""]",[],Pardosa,Lycosidae,,2.4,0.8
+Dolomedes fimbriatus,"Clerck, 1757","[""Raft Spider""]",[],Dolomedes,Pisauridae,,3.7,2.0
