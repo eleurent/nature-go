@@ -157,6 +157,7 @@ function SpeciesDetailContent() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const hasAutoPlayed = useRef(false);
   const activeSpeciesIdRef = useRef<number>(0);
+  const activeLanguageRef = useRef<Language>(language);
   const [isPlaying, setIsPlaying] = useState(false);
   const [leafletModule, setLeafletModule] = useState<typeof import('leaflet') | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
@@ -296,6 +297,7 @@ function SpeciesDetailContent() {
   // (resetting hasTriedGenerating / hasTriedGeneratingAudio so switching language triggers on-the-fly generation)
   useEffect(() => {
     activeSpeciesIdRef.current = speciesId;
+    activeLanguageRef.current = language;
 
     if (audioRef.current) {
       audioRef.current.pause();
@@ -353,11 +355,21 @@ function SpeciesDetailContent() {
 
   const generateAudioDescription = useCallback(async () => {
     const targetId = speciesId;
+    const targetLanguage = language;
     setIsGeneratingAudio(true);
     setAudioError(null);
     try {
-      const response = await api.post(endpoints.species.generateAudioDescription(targetId));
-      if (activeSpeciesIdRef.current !== targetId) return;
+      const response = await api.post(
+        endpoints.species.generateAudioDescription(targetId),
+        {},
+        { timeout: 60000 }
+      );
+      if (
+        activeSpeciesIdRef.current !== targetId ||
+        activeLanguageRef.current !== targetLanguage
+      ) {
+        return;
+      }
       setSpeciesDetails((prev) =>
         prev
           ? {
@@ -371,15 +383,21 @@ function SpeciesDetailContent() {
       );
     } catch (error) {
       console.error('Failed to generate audio description:', error);
-      if (activeSpeciesIdRef.current === targetId) {
+      if (
+        activeSpeciesIdRef.current === targetId &&
+        activeLanguageRef.current === targetLanguage
+      ) {
         setAudioError(t('speciesDetail.audioUnavailable'));
       }
     } finally {
-      if (activeSpeciesIdRef.current === targetId) {
+      if (
+        activeSpeciesIdRef.current === targetId &&
+        activeLanguageRef.current === targetLanguage
+      ) {
         setIsGeneratingAudio(false);
       }
     }
-  }, [speciesId, t]);
+  }, [speciesId, language, t]);
 
   const generateUserSketch = useCallback(
     async (observationId?: number, force = false) => {
@@ -681,8 +699,7 @@ function SpeciesDetailContent() {
   );
   const showPerObservationRarity =
     observations.length > 1 &&
-    (new Set(observations.map((o) => o.rarity).filter(Boolean)).size > 1 ||
-      new Set(observations.map((o) => (o.rarity_reason || '').trim()).filter(Boolean)).size > 1);
+    new Set(observations.map((o) => o.rarity).filter(Boolean)).size > 1;
 
   return (
     <div className="page-background min-h-screen pb-16">
@@ -914,11 +931,6 @@ function SpeciesDetailContent() {
                 </button>
               ) : null}
             </div>
-            {speciesDetails.rarity_reason && (
-              <p className="mt-3 max-w-md mx-auto font-garamond italic text-[15px] leading-snug text-ink-muted">
-                {speciesDetails.rarity_reason}
-              </p>
-            )}
           </motion.header>
 
           <RuleDivider className="my-6" width="md" />
@@ -1154,11 +1166,6 @@ function SpeciesDetailContent() {
                             </span>
                           )}
                         </div>
-                        {showPerObservationRarity && obs.rarity_reason && (
-                          <p className="text-xs font-garamond italic text-ink-muted max-w-sm mx-auto leading-snug">
-                            {obs.rarity_reason}
-                          </p>
-                        )}
                         {hasCoords && (
                           <div>
                             <button

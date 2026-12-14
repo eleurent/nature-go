@@ -60,7 +60,6 @@ type Slide =
       name: string;
       illustrationUrl: string | null;
       rarity: string;
-      rarityReason?: string;
       isVagrant?: boolean;
     }
   | { type: 'level_up'; old_level: number; new_level: number }
@@ -128,7 +127,6 @@ function SpeciesRevealSlide({
   name,
   illustrationUrl,
   rarity,
-  rarityReason,
   isVagrant,
   skipped,
   reducedMotion,
@@ -138,7 +136,6 @@ function SpeciesRevealSlide({
   name: string;
   illustrationUrl: string | null;
   rarity: string;
-  rarityReason?: string;
   isVagrant?: boolean;
   skipped: boolean;
   reducedMotion: boolean;
@@ -307,11 +304,6 @@ function SpeciesRevealSlide({
               </span>
             )}
           </div>
-          {rarityReason && (
-            <p className="text-sm font-garamond italic text-ink-soft leading-snug px-2">
-              {rarityReason}
-            </p>
-          )}
           <p className="text-xs font-garamond italic text-ink-muted">
             {t('achievements.addedToCollection')}
           </p>
@@ -336,7 +328,6 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
       name: achievements.species_name,
       illustrationUrl: achievements.species_illustration_url || null,
       rarity: achievements.species_rarity || 'Common',
-      rarityReason: achievements.species_rarity_reason,
       isVagrant: Boolean(achievements.species_is_vagrant),
     });
   }
@@ -507,7 +498,6 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
                     name={slide.name}
                     illustrationUrl={slide.illustrationUrl}
                     rarity={slide.rarity}
-                    rarityReason={slide.rarityReason}
                     isVagrant={slide.isVagrant}
                     skipped={revealSkipped}
                     reducedMotion={prefersReducedMotion}
