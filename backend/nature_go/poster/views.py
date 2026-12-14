@@ -2,7 +2,13 @@
 
 import logging
 from generation.species_data_generation import generate_bird_size, generate_insect_size
-from observation.models import Observation, Species, UserSpeciesIllustration
+from observation.models import (
+    Observation,
+    RARITY_RANK,
+    Species,
+    UserSpeciesIllustration,
+    normalize_rarity,
+)
 from poster.posters import POSTERS, get_poster
 from rest_framework import permissions, status
 from rest_framework.response import Response
@@ -96,12 +102,23 @@ class PosterDataView(APIView):
         poster_type, Species.BIRD_TYPE
     )
 
-    # Get all user observations for this species type
-    user_observed_species = set(
+    # Get all user observations for this species type (including per-observation rarity)
+    user_obs_rows = list(
         Observation.objects.filter(
             user=request.user, species__type=species_model_type
-        ).values_list("species_id", flat=True)
+        ).values_list("species_id", "rarity")
     )
+    user_observed_species = {species_id for species_id, _ in user_obs_rows}
+    best_rarity_by_species_id = {}
+    for species_id, obs_rarity in user_obs_rows:
+      if not obs_rarity:
+        continue
+      normalized = normalize_rarity(obs_rarity)
+      current = best_rarity_by_species_id.get(species_id)
+      if current is None or RARITY_RANK.get(normalized, 0) > RARITY_RANK.get(
+          current, 0
+      ):
+        best_rarity_by_species_id[species_id] = normalized
 
     # Also get scientific names of observed species for extended matching
     user_observed_sci_names = set(
@@ -185,7 +202,11 @@ class PosterDataView(APIView):
             ),
             "is_seen": is_seen,
             "is_bonus": False,
-            "rarity": species.rarity,
+            "rarity": (
+                best_rarity_by_species_id.get(species.id) or species.rarity
+                if is_seen
+                else species.rarity
+            ),
         })
       else:
         poster_species.append({
@@ -236,7 +257,7 @@ class PosterDataView(APIView):
             ),
             "is_seen": True,
             "is_bonus": True,
-            "rarity": species.rarity,
+            "rarity": best_rarity_by_species_id.get(species.id) or species.rarity,
         })
 
     poster_species.sort(key=lambda x: x["body_length_cm"] or 0, reverse=True)

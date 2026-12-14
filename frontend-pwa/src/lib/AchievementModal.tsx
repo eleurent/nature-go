@@ -24,6 +24,7 @@ export interface Achievements {
   species_name?: string;
   species_illustration_url?: string | null;
   species_rarity?: string;
+  species_rarity_reason?: string;
   level_up?: { old_level: number; new_level: number };
   poster_updates?: {
     poster_name: string;
@@ -51,7 +52,7 @@ interface AchievementModalProps {
 
 type Slide =
   | { type: 'xp' }
-  | { type: 'new_species'; name: string; illustrationUrl: string | null; rarity: string }
+  | { type: 'new_species'; name: string; illustrationUrl: string | null; rarity: string; rarityReason?: string }
   | { type: 'level_up'; old_level: number; new_level: number }
   | {
       type: 'poster';
@@ -112,10 +113,12 @@ function SpeciesRevealSlide({
   name,
   illustrationUrl,
   rarity,
+  rarityReason,
 }: {
   name: string;
   illustrationUrl: string | null;
   rarity: string;
+  rarityReason?: string;
 }) {
   const [phase, setPhase] = useState<RevealPhase>(0);
 
@@ -251,7 +254,12 @@ function SpeciesRevealSlide({
           <div>
             <RarityBadge rarity={rarity} />
           </div>
-          <p className="text-sm font-garamond italic text-ink-muted">
+          {rarityReason && (
+            <p className="text-sm font-garamond italic text-ink-soft leading-snug px-2">
+              {rarityReason}
+            </p>
+          )}
+          <p className="text-xs font-garamond italic text-ink-muted">
             Added to your collection
           </p>
         </motion.div>
@@ -272,6 +280,7 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
       name: achievements.species_name,
       illustrationUrl: achievements.species_illustration_url || null,
       rarity: achievements.species_rarity || 'Common',
+      rarityReason: achievements.species_rarity_reason,
     });
   }
   if (xp) {
@@ -415,6 +424,7 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
                     name={slide.name}
                     illustrationUrl={slide.illustrationUrl}
                     rarity={slide.rarity}
+                    rarityReason={slide.rarityReason}
                   />
                 )}
 

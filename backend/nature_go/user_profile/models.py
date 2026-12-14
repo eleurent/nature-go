@@ -47,16 +47,16 @@ def compute_observation_xp(obs: Observation) -> dict:
     if obs.species is None:
         return {'total': 0, 'breakdown': []}
     rarity_xp_values = {
-        'Very Common' : 5,
-        'Common' : 5,
+        'Very Common': 5,
+        'Common': 5,
         'Uncommon': 10,
         'Rare': 20,
         'Legendary': 40,
     }
-    rarity_reason = obs.species.rarity
+    rarity_reason = obs.effective_rarity
 
     rarity_xp = {
-        'value': rarity_xp_values[rarity_reason],
+        'value': rarity_xp_values.get(rarity_reason, 5),
         'reason': {'Rarity': rarity_reason}
     }
 

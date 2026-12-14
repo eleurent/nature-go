@@ -23,7 +23,18 @@ class SpeciesAndPlantNetTests(TestCase):
             rarity_gpt=0.0,
             occurences_cdf=0.0,
         )
-        self.assertEqual(species.rarity, 'Very Common')
+        self.assertEqual(species.rarity, 'Common')
+
+    def test_rarity_none_defaults_to_common_not_legendary(self):
+        species = Species(
+            type=Species.PLANT_TYPE,
+            scientificNameWithoutAuthor='Hydrangea macrophylla',
+            genus='Hydrangea',
+            family='Hydrangeaceae',
+            rarity_gpt=None,
+            occurences_cdf=None,
+        )
+        self.assertEqual(species.rarity, 'Common')
 
     @patch('identification.plantnet.requests.post')
     def test_plantnet_404_returns_empty_identification_response(self, mock_post):

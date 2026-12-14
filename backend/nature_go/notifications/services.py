@@ -71,19 +71,20 @@ def notify_badge_unlocked(
     )
 
 
-def notify_new_species(user, species, illustration_url=None):
+def notify_new_species(user, species, illustration_url=None, rarity=None):
     species_name = str(species)
+    effective_rarity = rarity or species.rarity
     return create_notification(
         user=user,
         notification_type=Notification.TYPE_NEW_SPECIES,
         title=f'New Specimen: {species_name}',
-        message=f'Discovered a {species.rarity.lower()} {species.type} and added it to your journal.',
+        message=f'Discovered a {effective_rarity.lower()} {species.type} and added it to your journal.',
         data={
             'species_id': species.id,
             'species_name': species_name,
             'scientific_name': species.scientificNameWithoutAuthor,
             'species_type': species.type,
-            'rarity': species.rarity,
+            'rarity': effective_rarity,
             'illustration_url': illustration_url,
         },
     )

@@ -41,6 +41,8 @@ interface Observation {
   image: string;
   datetime: string;
   location: { latitude: number; longitude: number } | null;
+  rarity?: string;
+  rarity_reason?: string;
 }
 
 interface SpeciesDetails {
@@ -53,6 +55,7 @@ interface SpeciesDetails {
   has_user_illustration?: boolean;
   user_illustration_observation_id?: number | null;
   rarity: string;
+  rarity_reason?: string;
   descriptions: string[];
   audio_description: string | null;
 }
@@ -449,6 +452,11 @@ function SpeciesDetailContent() {
                 </>
               ) : null}
             </div>
+            {speciesDetails.rarity_reason && (
+              <p className="mt-3 max-w-md mx-auto font-garamond italic text-[15px] leading-snug text-ink-muted">
+                {speciesDetails.rarity_reason}
+              </p>
+            )}
           </motion.header>
 
           <RuleDivider className="my-6" width="md" />
@@ -580,7 +588,12 @@ function SpeciesDetailContent() {
                     </div>
 
                     <figcaption className="text-sm font-garamond italic text-center mt-2.5 text-ink-muted">
-                      Recorded {formatObservationDate(obs.datetime)}
+                      <span>Recorded {formatObservationDate(obs.datetime)}</span>
+                      {observations.length > 1 && obs.rarity && new Set(observations.map((o) => o.rarity).filter(Boolean)).size > 1 && (
+                        <span className="ml-2 not-italic inline-block align-middle">
+                          <RarityBadge rarity={obs.rarity} size="sm" />
+                        </span>
+                      )}
                     </figcaption>
 
                     <div className="mt-2 flex items-center justify-center gap-2">

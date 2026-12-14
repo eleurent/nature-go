@@ -135,7 +135,7 @@ class InsectOnTheFlyIdentificationTests(TestCase):
         self.assertEqual(species.commonNames, ['European Garden Spider'])
         self.assertEqual(species.gbif_id, '2160003')
         self.assertEqual(species.number_of_occurrences, 125000)
-        self.assertEqual(species.rarity, 'Very Common')
+        self.assertEqual(species.rarity, 'Common')
         self.assertEqual(species.body_length_cm, 1.5)
         mock_count.assert_called_once_with('2160003')
 

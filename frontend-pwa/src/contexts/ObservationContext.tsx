@@ -21,6 +21,9 @@ interface ObservationData {
   id: number;
   type: string;
   species: number | null;
+  rarity?: string;
+  rarity_reason?: string;
+  is_vagrant?: boolean;
   xp?: {
     xp_gained?: number;
     total: number;
@@ -32,6 +35,7 @@ interface ObservationData {
     species_name?: string;
     species_illustration_url?: string | null;
     species_rarity?: string;
+    species_rarity_reason?: string;
     level_up?: { old_level: number; new_level: number };
     poster_updates?: {
       poster_name: string;

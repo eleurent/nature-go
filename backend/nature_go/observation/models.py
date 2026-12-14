@@ -4,6 +4,34 @@ from django.utils import timezone
 from dataclasses import dataclass
 import typing as tp
 
+
+RARITY_COMMON = 'Common'
+RARITY_UNCOMMON = 'Uncommon'
+RARITY_RARE = 'Rare'
+RARITY_LEGENDARY = 'Legendary'
+
+RARITY_CHOICES = [
+    (RARITY_COMMON, RARITY_COMMON),
+    (RARITY_UNCOMMON, RARITY_UNCOMMON),
+    (RARITY_RARE, RARITY_RARE),
+    (RARITY_LEGENDARY, RARITY_LEGENDARY),
+]
+
+RARITY_RANK = {
+    'Very Common': 0,
+    RARITY_COMMON: 0,
+    RARITY_UNCOMMON: 1,
+    RARITY_RARE: 2,
+    RARITY_LEGENDARY: 3,
+}
+
+
+def normalize_rarity(value: tp.Optional[str]) -> str:
+    if not value or value == 'Very Common':
+        return RARITY_COMMON
+    return value
+
+
 class Species(models.Model):
     PLANT_TYPE = 'plant'
     BIRD_TYPE = 'bird'
@@ -46,31 +74,79 @@ class Species(models.Model):
         rgpt = self.rarity_gpt
         ocdf = self.occurences_cdf
         if rgpt is None:
-            return 'Legendary'
+            return RARITY_COMMON
 
+        if self.type == self.BIRD_TYPE:
+            # Bird CSV rarity_gpt was prompted on a 1-5 scale.
+            if rgpt <= 1.6:
+                return RARITY_COMMON
+            elif rgpt <= 2.6:
+                return RARITY_UNCOMMON
+            elif rgpt <= 3.8:
+                return RARITY_RARE
+            return RARITY_LEGENDARY
+
+        if self.type == self.INSECT_TYPE:
+            # Insect Gemini identification prompt uses a 1.0-5.0 scale.
+            if rgpt <= 3.4:
+                return RARITY_COMMON
+            elif rgpt <= 3.8:
+                return RARITY_UNCOMMON
+            elif rgpt <= 4.6:
+                return RARITY_RARE
+            return RARITY_LEGENDARY
+
+        # Plant CSV rarity_gpt was prompted on a 1-9 scale.
         if ocdf is not None:
-            if rgpt <= 2.8:
-                return 'Very Common'
-            elif (2.8 < rgpt <= 3.4) or ocdf >= 0.3097:
-                return 'Common'
-            elif (3.4 < rgpt <= 3.6) or (0.11 <= ocdf < 0.3097):
-                return 'Uncommon'
-            elif (3.6 < rgpt <= 4.2) or (0.01 <= ocdf < 0.11):
-                return 'Rare'
+            if rgpt <= 2.8 or ocdf >= 0.30:
+                return RARITY_COMMON
+            elif rgpt <= 3.8 or ocdf >= 0.08:
+                return RARITY_UNCOMMON
+            elif rgpt <= 5.2 or ocdf >= 0.005:
+                return RARITY_RARE
+            return RARITY_LEGENDARY
 
         if rgpt <= 2.8:
-            return 'Very Common'
-        elif 2.8 < rgpt <= 3.4:
-            return 'Common'
-        elif 3.4 < rgpt <= 3.8:
-            return 'Uncommon'
-        elif 3.8 < rgpt <= 4.6:
-            return 'Rare'
-        elif rgpt > 4.6:
-            return 'Legendary'
+            return RARITY_COMMON
+        elif rgpt <= 3.8:
+            return RARITY_UNCOMMON
+        elif rgpt <= 5.2:
+            return RARITY_RARE
+        return RARITY_LEGENDARY
 
     class Meta:
         verbose_name_plural = 'Species'
+
+
+class RegionalRarity(models.Model):
+    species = models.ForeignKey(
+        Species,
+        on_delete=models.CASCADE,
+        related_name='regional_rarities',
+    )
+    region_key = models.CharField(max_length=32)
+    season = models.CharField(max_length=16, default='any')
+    local_scarcity = models.FloatField()
+    encounter_difficulty = models.FloatField()
+    charisma = models.FloatField()
+    is_vagrant = models.BooleanField(default=False)
+    rarity = models.CharField(max_length=16, choices=RARITY_CHOICES)
+    reason = models.CharField(max_length=280, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name_plural = 'Regional rarities'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['species', 'region_key', 'season'],
+                name='unique_species_region_season_rarity',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.species} ({self.region_key}, {self.season}): {self.rarity}'
+
 
 class Observation(models.Model):
     ORGAN_CHOICES = [
@@ -90,6 +166,23 @@ class Observation(models.Model):
     identification_response = models.JSONField(default=dict, blank=True, null=True)
     datetime = models.DateTimeField(default=timezone.now, blank=True)
     xp = models.JSONField(default=dict, blank=True, null=True)
+    rarity = models.CharField(max_length=16, choices=RARITY_CHOICES, blank=True, default='')
+    rarity_reason = models.CharField(max_length=280, blank=True, default='')
+    regional_rarity = models.ForeignKey(
+        RegionalRarity,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='observations',
+    )
+
+    @property
+    def effective_rarity(self) -> str:
+        if self.rarity:
+            return normalize_rarity(self.rarity)
+        if self.species is not None:
+            return self.species.rarity
+        return RARITY_COMMON
 
     def __str__(self):
         return f'{self.species} observed by {self.user}'

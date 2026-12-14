@@ -8,6 +8,7 @@ from generation.illustration_generation import (
     generate_illustration,
     generate_user_illustration,
 )
+from generation.rarity_generation import rate_observation_rarity
 from identification import gemini, plantnet
 from observation.models import Observation, Species, UserSpeciesIllustration
 from observation.permissions import IsAdminOrReadOnly, IsOwner
@@ -29,7 +30,22 @@ def _prefetch_user_illustrations(queryset, user):
           'user_illustrations',
           queryset=UserSpeciesIllustration.objects.filter(user=user),
           to_attr='_prefetched_user_illustrations',
-      )
+      ),
+      Prefetch(
+          'observation_set',
+          queryset=Observation.objects.filter(user=user)
+          .select_related('regional_rarity')
+          .only(
+              'id',
+              'species_id',
+              'rarity',
+              'rarity_reason',
+              'datetime',
+              'regional_rarity_id',
+              'regional_rarity__is_vagrant',
+          ),
+          to_attr='_prefetched_user_observations',
+      ),
   )
 
 
@@ -222,8 +238,10 @@ class SpeciesObservationsList(generics.ListAPIView):
   def get_queryset(self):
     user = self.request.user
     species_id = self.kwargs['pk']
-    return Observation.objects.filter(user=user, species=species_id).order_by(
-        '-datetime'
+    return (
+        Observation.objects.filter(user=user, species=species_id)
+        .select_related('species', 'regional_rarity')
+        .order_by('-datetime')
     )
 
 
@@ -234,7 +252,7 @@ class ObservationListCreate(generics.ListCreateAPIView):
     user = self.request.user
     return Observation.objects.filter(
         user=user, species__isnull=False
-    ).select_related('species')
+    ).select_related('species', 'regional_rarity')
 
   def create(self, request, *args, **kwargs):
     serializer = ObservationSerializer(
@@ -320,6 +338,9 @@ class ObservationUpdate(generics.RetrieveUpdateAPIView):
       )
     instance.save()
 
+    if instance.species:
+      rate_observation_rarity(instance)
+
     achievements = {}
     created_notifications = []
     if not instance.xp and instance.species:
@@ -387,11 +408,19 @@ class ObservationUpdate(generics.RetrieveUpdateAPIView):
         )
       elif species.illustration:
         illustration_url = request.build_absolute_uri(species.illustration.url)
+      obs_rarity = instance.effective_rarity
       achievements['new_species'] = True
       achievements['species_name'] = str(species)
       achievements['species_illustration_url'] = illustration_url
-      achievements['species_rarity'] = species.rarity
-      notify_new_species(user, species, illustration_url=illustration_url)
+      achievements['species_rarity'] = obs_rarity
+      if instance.rarity_reason:
+        achievements['species_rarity_reason'] = instance.rarity_reason
+      notify_new_species(
+          user,
+          species,
+          illustration_url=illustration_url,
+          rarity=obs_rarity,
+      )
 
     # Level up?
     if profile.level > old_level:

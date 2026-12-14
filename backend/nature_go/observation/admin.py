@@ -3,7 +3,7 @@ from django.core.paginator import Paginator
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import path
-from .models import Observation, Species, UserSpeciesIllustration
+from .models import Observation, RegionalRarity, Species, UserSpeciesIllustration
 
 
 class SpeciesAdmin(admin.ModelAdmin):
@@ -54,7 +54,28 @@ class SpeciesAdmin(admin.ModelAdmin):
 
 
 class ObservationAdmin(admin.ModelAdmin):
-  list_filter = ['user']
+  list_display = ('id', 'user', 'species', 'rarity', 'datetime')
+  list_filter = ['user', 'rarity', 'type']
+
+
+class RegionalRarityAdmin(admin.ModelAdmin):
+  list_display = (
+      'species',
+      'region_key',
+      'season',
+      'rarity',
+      'local_scarcity',
+      'encounter_difficulty',
+      'charisma',
+      'is_vagrant',
+      'updated_at',
+  )
+  list_filter = ['rarity', 'is_vagrant', 'season']
+  search_fields = (
+      'species__scientificNameWithoutAuthor',
+      'species__commonNames',
+      'region_key',
+  )
 
 
 class UserSpeciesIllustrationAdmin(admin.ModelAdmin):
@@ -65,4 +86,5 @@ class UserSpeciesIllustrationAdmin(admin.ModelAdmin):
 
 admin.site.register(Species, SpeciesAdmin)
 admin.site.register(Observation, ObservationAdmin)
+admin.site.register(RegionalRarity, RegionalRarityAdmin)
 admin.site.register(UserSpeciesIllustration, UserSpeciesIllustrationAdmin)
