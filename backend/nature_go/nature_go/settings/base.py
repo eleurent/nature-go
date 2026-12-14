@@ -140,7 +140,7 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'anon': '60/minute',
         'user': '300/minute',
-        'ai_generation': '30/hour',
+        'ai_generation': '120/hour',
         'auth_login': '10/minute',
         'auth_register': '10/hour',
     },

@@ -426,6 +426,39 @@ class GeminiClientAndAudioCompressionTests(TestCase):
         )
         self.assertEqual(ext, ".wav")
         self.assertEqual(out_bytes, wav_bytes)
+        config = mock_client.models.generate_content.call_args.kwargs["config"]
+        self.assertEqual(config.http_options.api_version, "v1beta")
+        self.assertIsNone(config.speech_config.language_code)
+
+    @patch("generation.gemini.shutil.which", return_value=None)
+    @patch("generation.gemini.genai.Client")
+    def test_generate_audio_sets_v1beta_and_language_code(self, mock_client_cls, _mock_which):
+        wav_bytes = gemini_generation.convert_to_wav(b"\x00\x00" * 1200, "audio/L16;rate=24000")
+        mock_part = MagicMock()
+        mock_part.inline_data.data = wav_bytes
+        mock_part.inline_data.mime_type = "audio/wav"
+        mock_response = MagicMock()
+        mock_response.candidates = [MagicMock(content=MagicMock(parts=[mock_part]))]
+
+        mock_client = MagicMock()
+        mock_client.models.generate_content.return_value = mock_response
+        mock_client_cls.return_value = mock_client
+
+        for lang, sample_text in (
+            ("en", "European Robin (Erithacus rubecula). A bold little songbird."),
+            ("fr", "Rouge-gorge familier (Erithacus rubecula). Un petit passereau familier."),
+        ):
+            with self.subTest(language_code=lang):
+                out_bytes, ext = gemini_generation.generate_audio(
+                    sample_text,
+                    style="composed 19th-century naturalist",
+                    language_code=lang,
+                )
+                self.assertEqual(ext, ".wav")
+                self.assertEqual(out_bytes, wav_bytes)
+                config = mock_client.models.generate_content.call_args.kwargs["config"]
+                self.assertEqual(config.http_options.api_version, "v1beta")
+                self.assertEqual(config.speech_config.language_code, lang)
 
 
 class WikipediaUtilsTests(TestCase):
@@ -682,6 +715,7 @@ class AudioDescriptionAndSpeciesSizeTests(TestCase):
         self.assertIn("European Robin (Erithacus rubecula).", sent_text)
         self.assertIn("I noticed this bold little songbird", sent_text)
         self.assertEqual(sent_style, NATURALIST_STYLE_DIRECTION)
+        self.assertEqual(mock_gen_audio.call_args.kwargs["language_code"], "en")
         species.refresh_from_db()
         self.assertTrue(species.audio_description.name.endswith(".mp3"))
 
@@ -1007,6 +1041,7 @@ class BilingualGenerationTests(TestCase):
         self.assertTrue(ok)
         call_args = mock_gen_audio.call_args
         self.assertEqual(call_args.kwargs["style"], NATURALIST_STYLE_DIRECTION_FR)
+        self.assertEqual(call_args.kwargs["language_code"], "fr")
         self.assertIn("Martin-pêcheur d'Europe (Alcedo atthis)", call_args.args[0])
         self.assertNotIn("[DATE]", call_args.args[0])
 
