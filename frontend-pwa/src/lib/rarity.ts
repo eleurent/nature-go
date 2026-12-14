@@ -47,7 +47,7 @@ export const RARITY_THEMES: Record<string, RarityTheme> = {
     dot: 'bg-ochre',
     bg: 'bg-ochre-soft/95',
     border: 'border-ochre/35',
-    hex: '#9b6a20',
+    hex: '#7d5210',
   },
 };
 

@@ -110,18 +110,37 @@ function SpeciesListContent() {
     };
   }, [authState.isLoading, authState.userToken, router, loadSpeciesList]);
 
-  const availableRarities = useMemo(() => {
-    if (!speciesList) return [];
-    const present = new Set(
-      speciesList.map((s) => (s.rarity === 'Very Common' ? 'Common' : s.rarity))
-    );
-    return RARITY_ORDER.filter((r) => r !== 'Very Common' && present.has(r));
+  const rarityCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    if (!speciesList) return counts;
+    for (const s of speciesList) {
+      const normalized = s.rarity === 'Very Common' ? 'Common' : s.rarity;
+      counts[normalized] = (counts[normalized] || 0) + 1;
+    }
+    return counts;
   }, [speciesList]);
+
+  const availableRarities = useMemo(() => {
+    return RARITY_ORDER.filter((r) => r !== 'Very Common' && (rarityCounts[r] || 0) > 0);
+  }, [rarityCounts]);
 
   const effectiveRarityFilter =
     speciesList !== null && rarityFilter !== 'all' && !availableRarities.includes(rarityFilter)
       ? 'all'
       : rarityFilter;
+
+  useEffect(() => {
+    if (speciesList === null) return;
+    if (rarityFilter !== 'all' && !availableRarities.includes(rarityFilter)) {
+      setRarityFilter('all');
+      if (searchParams.has('rarity')) {
+        const params = new URLSearchParams(searchParams.toString());
+        params.delete('rarity');
+        const qs = params.toString();
+        router.replace(qs ? `/species?${qs}` : '/species', { scroll: false });
+      }
+    }
+  }, [speciesList, rarityFilter, availableRarities, searchParams, router]);
 
   const filteredSpecies = useMemo(() => {
     if (!speciesList) return [];
@@ -221,8 +240,11 @@ function SpeciesListContent() {
           <div className="border-b border-ink/15 mb-5 overflow-x-auto overflow-y-hidden no-scrollbar">
             <div className="flex items-center justify-center gap-4 min-w-max mx-auto px-1">
               {[
-                { key: 'all', label: 'All' },
-                ...availableRarities.map((r) => ({ key: r, label: getRarityTheme(r).label })),
+                { key: 'all', label: `All (${speciesList.length})` },
+                ...availableRarities.map((r) => ({
+                  key: r,
+                  label: `${getRarityTheme(r).label} (${rarityCounts[r] || 0})`,
+                })),
               ].map((tab) => {
                 const active = effectiveRarityFilter === tab.key;
                 return (
@@ -230,7 +252,7 @@ function SpeciesListContent() {
                     key={tab.key}
                     type="button"
                     onClick={() => handleRarityFilterChange(tab.key)}
-                    className={`relative pb-2.5 text-sm font-garamond transition-colors whitespace-nowrap ${
+                    className={`relative pb-2.5 text-sm font-garamond tabular-nums transition-colors whitespace-nowrap ${
                       active ? 'text-oxblood font-semibold' : 'text-ink-muted hover:text-ink'
                     }`}
                   >
@@ -293,7 +315,10 @@ function SpeciesListContent() {
             <p className="text-base font-garamond italic text-ink-soft mb-6">
               Head outside and photograph a{specimenNoun === 'insect' ? 'n' : ''} {specimenNoun} to begin your collection.
             </p>
-            <Link href="/camera" className="btn-primary text-base py-2.5 px-6">
+            <Link
+              href={`/camera?type=${encodeURIComponent(type)}`}
+              className="btn-primary text-base py-2.5 px-6"
+            >
               Make an observation
             </Link>
           </motion.div>

@@ -155,10 +155,12 @@ function PosterDetailContent() {
   const [posterError, setPosterError] = useState<string | null>(null);
   const [posterList, setPosterList] = useState<PosterListItem[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isRateLimited, setIsRateLimited] = useState(false);
   const [generationTick, setGenerationTick] = useState(0);
   const canvasRef = useRef<HTMLDivElement>(null);
   const mountedRef = useRef(true);
   const isGeneratingRef = useRef(false);
+  const rateLimitedRef = useRef(false);
   const activePosterIdRef = useRef<string>('');
   const attemptedSpeciesIdsRef = useRef<Set<number>>(new Set());
   const [canvasWidth, setCanvasWidth] = useState(340);
@@ -253,10 +255,10 @@ function PosterDetailContent() {
     }
   };
 
-  // Generate missing illustrations sequentially with a ref re-entrancy lock and per-species
-  // attempt guard (avoids effect cleanup cancelling the in-flight POST or infinite retry loops).
+  // Generate missing illustrations sequentially with a ref re-entrancy lock, per-species
+  // attempt guard, 60s timeout, and immediate stop on HTTP 429 rate limits.
   useEffect(() => {
-    if (!posterData || isGeneratingRef.current) return;
+    if (!posterData || isGeneratingRef.current || rateLimitedRef.current) return;
     if (posterData.poster_id !== activePosterIdRef.current) return;
 
     const missingSpecies = posterData.species.find(
@@ -277,14 +279,22 @@ function PosterDetailContent() {
           return fetchPosterData(targetPosterId);
         }
       })
-      .catch((error) => {
+      .catch((error: any) => {
         console.error('Failed to generate illustration:', error);
+        if (error?.response?.status === 429) {
+          rateLimitedRef.current = true;
+          if (mountedRef.current) {
+            setIsRateLimited(true);
+          }
+        }
       })
       .finally(() => {
         isGeneratingRef.current = false;
         if (mountedRef.current) {
           setIsGenerating(false);
-          setGenerationTick((t) => t + 1);
+          if (!rateLimitedRef.current) {
+            setGenerationTick((t) => t + 1);
+          }
         }
       });
   }, [posterData, generationTick, fetchPosterData]);
@@ -409,11 +419,15 @@ function PosterDetailContent() {
               </div>
             </header>
 
-            {isGenerating && (
+            {isGenerating ? (
               <p className="text-center mb-2 text-xs font-garamond italic text-ink-muted">
                 Sketching remaining illustrations...
               </p>
-            )}
+            ) : isRateLimited ? (
+              <p className="text-center mb-2 text-xs font-garamond italic text-ink-muted">
+                Illustration quota reached for now — remaining sketches will appear later.
+              </p>
+            ) : null}
 
             {/* Scattered vintage naturalist poster field — proportional transparent illustrations & silhouettes */}
             <div
