@@ -8,8 +8,19 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { api, endpoints } from '@/lib/api';
 import { resolveMediaUrl } from '@/lib/media';
+import {
+  getCachedMediaObjectUrl,
+  getCachedSpeciesDetail,
+  getCachedSpeciesObservations,
+  isNetworkError,
+} from '@/lib/offlineCache';
+import CorrectSpeciesModal, {
+  CorrectSpeciesObservation,
+  IdentificationCandidate,
+} from '@/components/CorrectSpeciesModal';
 import {
   createArchivalMarkerIcon,
   formatCoordinates,
@@ -68,14 +79,32 @@ const FitObservationBounds = dynamic(
   { ssr: false }
 );
 
+interface ObservationExtraPhoto {
+  id: number;
+  image: string;
+  organ?: string;
+}
+
 interface Observation {
   id: number;
   image: string;
+  type?: string;
+  organ?: string;
+  species?: number | null;
   datetime: string;
   location: { latitude: number; longitude: number } | null;
   rarity?: string;
   rarity_reason?: string;
   is_vagrant?: boolean;
+  extra_photos?: ObservationExtraPhoto[];
+  identification_response?: {
+    results?: IdentificationCandidate[];
+  } | null;
+}
+
+function formatOrganBadge(organ?: string): string | null {
+  if (!organ || organ === 'whole' || organ === 'auto') return null;
+  return organ.charAt(0).toUpperCase() + organ.slice(1);
 }
 
 interface SpeciesDetails {
@@ -100,11 +129,16 @@ function SpeciesDetailContent() {
   const { authState } = useAuth();
   const { settings } = useSettings();
   const { profileMethods } = useUserProfile();
+  const isOnline = useOnlineStatus();
 
   const [speciesDetails, setSpeciesDetails] = useState<SpeciesDetails | null>(null);
   const [observations, setObservations] = useState<Observation[]>([]);
   const [hasLoadedData, setHasLoadedData] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [isOfflineCopy, setIsOfflineCopy] = useState(false);
+  const [cachedIllustrationUrl, setCachedIllustrationUrl] = useState<string | null>(null);
+  const [cachedAudioUrl, setCachedAudioUrl] = useState<string | null>(null);
+  const cachedMediaObjectUrlsRef = useRef<string[]>([]);
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [descriptionError, setDescriptionError] = useState<string | null>(null);
@@ -129,6 +163,20 @@ function SpeciesDetailContent() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [correctingObs, setCorrectingObs] = useState<Observation | null>(null);
+
+  const revokeCachedMediaUrls = useCallback(() => {
+    for (const url of cachedMediaObjectUrlsRef.current) {
+      URL.revokeObjectURL(url);
+    }
+    cachedMediaObjectUrlsRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      revokeCachedMediaUrls();
+    };
+  }, [revokeCachedMediaUrls]);
 
   const speciesId = Number(searchParams.get('id') || 0);
   const fromObservation = searchParams.get('fromObservation') === 'true';
@@ -164,9 +212,63 @@ function SpeciesDetailContent() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [previewImage, mapModal]);
 
+  const hydrateOfflineMedia = useCallback(
+    async (detail: SpeciesDetails, targetId: number, signal?: { cancelled: boolean }) => {
+      revokeCachedMediaUrls();
+      const created: string[] = [];
+      const [illuBlobUrl, audioBlobUrl] = await Promise.all([
+        getCachedMediaObjectUrl(detail.illustration_url),
+        getCachedMediaObjectUrl(detail.audio_description),
+      ]);
+      if (illuBlobUrl) created.push(illuBlobUrl);
+      if (audioBlobUrl) created.push(audioBlobUrl);
+
+      if (signal?.cancelled || activeSpeciesIdRef.current !== targetId) {
+        for (const url of created) URL.revokeObjectURL(url);
+        return;
+      }
+      cachedMediaObjectUrlsRef.current = created;
+      setCachedIllustrationUrl(illuBlobUrl);
+      setCachedAudioUrl(audioBlobUrl);
+    },
+    [revokeCachedMediaUrls]
+  );
+
   const fetchSpeciesAndObservations = useCallback(
     async (targetId: number, signal?: { cancelled: boolean }) => {
       setLoadError(null);
+      setIsOfflineCopy(false);
+      revokeCachedMediaUrls();
+      setCachedIllustrationUrl(null);
+      setCachedAudioUrl(null);
+
+      const loadFromOfflineCache = async (): Promise<boolean> => {
+        const [cachedDetail, cachedObs] = await Promise.all([
+          getCachedSpeciesDetail(targetId),
+          getCachedSpeciesObservations(targetId),
+        ]);
+        if (signal?.cancelled || activeSpeciesIdRef.current !== targetId) return true;
+        if (cachedDetail) {
+          setSpeciesDetails(cachedDetail);
+          setObservations(cachedObs ?? []);
+          setHasLoadedData(true);
+          setIsOfflineCopy(true);
+          hydrateOfflineMedia(cachedDetail, targetId, signal);
+          return true;
+        }
+        return false;
+      };
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        const loaded = await loadFromOfflineCache();
+        if (!loaded && !signal?.cancelled && activeSpeciesIdRef.current === targetId) {
+          setLoadError(
+            'You are offline and this species has not been saved yet. Download your offline field guide in settings when back online.'
+          );
+        }
+        return;
+      }
+
       try {
         const [detailsRes, obsRes] = await Promise.all([
           api.get(endpoints.species.detail(targetId)),
@@ -176,13 +278,18 @@ function SpeciesDetailContent() {
         setSpeciesDetails(detailsRes.data);
         setObservations(obsRes.data);
         setHasLoadedData(true);
+        setIsOfflineCopy(false);
       } catch (error) {
         console.error('Failed to fetch species details:', error);
+        if (isNetworkError(error)) {
+          const loaded = await loadFromOfflineCache();
+          if (loaded) return;
+        }
         if (signal?.cancelled || activeSpeciesIdRef.current !== targetId) return;
         setLoadError('Could not load this species. Please try again.');
       }
     },
-    []
+    [hydrateOfflineMedia, revokeCachedMediaUrls]
   );
 
   // Reset all local state whenever speciesId changes, then fetch fresh data
@@ -198,6 +305,10 @@ function SpeciesDetailContent() {
     setObservations([]);
     setHasLoadedData(false);
     setLoadError(null);
+    setIsOfflineCopy(false);
+    revokeCachedMediaUrls();
+    setCachedIllustrationUrl(null);
+    setCachedAudioUrl(null);
     setIsGenerating(false);
     setDescriptionError(null);
     setIsGeneratingSketch(false);
@@ -213,6 +324,7 @@ function SpeciesDetailContent() {
     setConfirmDeleteId(null);
     setDeletingId(null);
     setDeleteError(null);
+    setCorrectingObs(null);
 
     if (authState.isLoading) return;
     if (!authState.userToken) {
@@ -228,7 +340,14 @@ function SpeciesDetailContent() {
     return () => {
       signal.cancelled = true;
     };
-  }, [authState.isLoading, authState.userToken, speciesId, router, fetchSpeciesAndObservations]);
+  }, [
+    authState.isLoading,
+    authState.userToken,
+    speciesId,
+    router,
+    fetchSpeciesAndObservations,
+    revokeCachedMediaUrls,
+  ]);
 
   const generateAudioDescription = useCallback(async () => {
     const targetId = speciesId;
@@ -370,7 +489,9 @@ function SpeciesDetailContent() {
   );
 
   useEffect(() => {
-    if (!speciesDetails || !hasLoadedData || hasTriedGenerating) return;
+    if (!speciesDetails || !hasLoadedData || hasTriedGenerating || isOfflineCopy || !isOnline) {
+      return;
+    }
 
     const shouldGenerateDescriptions =
       Array.isArray(speciesDetails.descriptions) && speciesDetails.descriptions.length === 0;
@@ -395,13 +516,17 @@ function SpeciesDetailContent() {
     observations,
     hasLoadedData,
     hasTriedGenerating,
+    isOfflineCopy,
+    isOnline,
     generateContent,
     generateUserSketch,
   ]);
 
   // Fix audio TTS race condition: wait until descriptions are actually populated before requesting TTS
   useEffect(() => {
-    if (!speciesDetails || !hasLoadedData || hasTriedGeneratingAudio) return;
+    if (!speciesDetails || !hasLoadedData || hasTriedGeneratingAudio || isOfflineCopy || !isOnline) {
+      return;
+    }
     if (speciesDetails.audio_description) return;
     if (!speciesDetails.descriptions || speciesDetails.descriptions.length === 0) return;
     if (isGenerating || isGeneratingAudio) return;
@@ -414,6 +539,8 @@ function SpeciesDetailContent() {
     isGenerating,
     isGeneratingAudio,
     hasTriedGeneratingAudio,
+    isOfflineCopy,
+    isOnline,
     generateAudioDescription,
   ]);
 
@@ -529,12 +656,15 @@ function SpeciesDetailContent() {
       ? speciesDetails.descriptions.length - observations.length
       : 0;
 
-  const mainIllustrationUrl = resolveMediaUrl(speciesDetails?.illustration_url);
-  const audioUrl = resolveMediaUrl(speciesDetails?.audio_description);
+  const isOfflineActionDisabled = isOfflineCopy || !isOnline;
+  const mainIllustrationUrl =
+    cachedIllustrationUrl || resolveMediaUrl(speciesDetails?.illustration_url);
+  const audioUrl = cachedAudioUrl || resolveMediaUrl(speciesDetails?.audio_description);
   const willAutoGenerateIllustration = Boolean(
     speciesDetails &&
       hasLoadedData &&
       !hasTriedGenerating &&
+      !isOfflineActionDisabled &&
       ((observations.length > 0 && !speciesDetails.has_user_illustration) ||
         (observations.length === 0 &&
           !speciesDetails.illustration_transparent &&
@@ -580,6 +710,29 @@ function SpeciesDetailContent() {
         </div>
       ) : speciesDetails ? (
         <article className="max-w-lg mx-auto px-5 pt-4">
+          {isOfflineCopy && (
+            <div className="flex justify-center mb-3">
+              <div
+                role="status"
+                className="inline-flex items-center gap-2 px-3 py-1 rounded-[3px] border border-ink/18 bg-vellum-tint/80 text-xs font-garamond italic text-ink-soft"
+              >
+                <span>Showing offline copy</span>
+                {isOnline && (
+                  <>
+                    <span className="text-ink/25 not-italic" aria-hidden="true">·</span>
+                    <button
+                      type="button"
+                      onClick={() => fetchSpeciesAndObservations(speciesId)}
+                      className="not-italic font-medium text-oxblood hover:underline underline-offset-2"
+                    >
+                      Refresh
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Specimen illustration printed directly on rag paper with copperplate registration marks */}
           <motion.div
             variants={plateReveal}
@@ -637,6 +790,7 @@ function SpeciesDetailContent() {
                 </p>
                 <button
                   type="button"
+                  disabled={isOfflineActionDisabled}
                   onClick={() => {
                     if (observations.length > 0) {
                       generateUserSketch(lastFailedSketchObsId, lastFailedSketchObsId !== undefined);
@@ -644,7 +798,7 @@ function SpeciesDetailContent() {
                       generateContent(false, true);
                     }
                   }}
-                  className="btn-secondary text-sm py-1.5 px-4"
+                  className="btn-secondary text-sm py-1.5 px-4 disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   {sketchError ? 'Retry sketch' : 'Create sketch'}
                 </button>
@@ -663,6 +817,7 @@ function SpeciesDetailContent() {
                 <p className="text-xs font-garamond italic text-madder">{sketchError}</p>
                 <button
                   type="button"
+                  disabled={isOfflineActionDisabled}
                   onClick={() => {
                     if (observations.length > 0) {
                       generateUserSketch(lastFailedSketchObsId, lastFailedSketchObsId !== undefined);
@@ -670,7 +825,7 @@ function SpeciesDetailContent() {
                       generateContent(false, true);
                     }
                   }}
-                  className="text-xs font-garamond font-medium text-oxblood hover:underline underline-offset-2"
+                  className="text-xs font-garamond font-medium text-oxblood hover:underline underline-offset-2 disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   Retry sketch
                 </button>
@@ -743,8 +898,9 @@ function SpeciesDetailContent() {
               ) : audioError ? (
                 <button
                   type="button"
+                  disabled={isOfflineActionDisabled}
                   onClick={generateAudioDescription}
-                  className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-[3px] border border-madder/35 text-xs font-garamond text-madder hover:border-oxblood hover:text-oxblood transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-[3px] border border-madder/35 text-xs font-garamond text-madder hover:border-oxblood hover:text-oxblood transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <span>{audioError}</span>
                   <span className="underline underline-offset-2 font-medium">Retry</span>
@@ -794,8 +950,9 @@ function SpeciesDetailContent() {
                 <p className="font-garamond italic text-madder">{descriptionError}</p>
                 <button
                   type="button"
+                  disabled={isOfflineActionDisabled}
                   onClick={() => generateContent(true, false)}
-                  className="btn-secondary text-sm py-1.5 px-4"
+                  className="btn-secondary text-sm py-1.5 px-4 disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   Retry field notes
                 </button>
@@ -917,6 +1074,46 @@ function SpeciesDetailContent() {
                         </button>
                       )}
 
+                      {Array.isArray(obs.extra_photos) && obs.extra_photos.length > 0 && (
+                        <div className="mt-2 flex items-center justify-center gap-2 flex-wrap">
+                          {obs.extra_photos.map((extra) => {
+                            const extraUrl = resolveMediaUrl(extra.image);
+                            if (!extraUrl) return null;
+                            const organLabel =
+                              (obs.type || speciesDetails.type) === 'plant'
+                                ? formatOrganBadge(extra.organ)
+                                : null;
+                            return (
+                              <button
+                                key={extra.id}
+                                type="button"
+                                onClick={() => setPreviewImage(extraUrl)}
+                                aria-label={
+                                  organLabel
+                                    ? `Inspect additional ${organLabel.toLowerCase()} photo`
+                                    : 'Inspect additional observation photo'
+                                }
+                                className="relative w-16 h-16 bg-vellum-tint p-0.5 border border-ink/20 shadow-sm overflow-hidden group rounded-[2px] flex-shrink-0"
+                              >
+                                <div className="relative w-full h-full overflow-hidden">
+                                  <Image
+                                    src={extraUrl}
+                                    alt={organLabel ? `${organLabel} photo` : 'Additional photo'}
+                                    fill
+                                    className="object-cover transition-transform duration-200 group-hover:scale-105"
+                                  />
+                                </div>
+                                {organLabel && (
+                                  <span className="absolute bottom-0.5 left-0.5 right-0.5 bg-ink/70 text-vellum-tint text-[10px] leading-tight font-garamond px-1 py-0.5 truncate rounded-[1px]">
+                                    {organLabel}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
                       <figcaption className="text-sm font-garamond italic text-center mt-2.5 text-ink-muted space-y-1">
                         <div className="flex items-center justify-center gap-1.5 flex-wrap">
                           <span>Recorded {formatObservationDate(obs.datetime)}</span>
@@ -974,8 +1171,8 @@ function SpeciesDetailContent() {
                             <button
                               type="button"
                               onClick={() => generateUserSketch(obs.id, true)}
-                              disabled={isGeneratingSketch}
-                              className="inline-flex items-center gap-1.5 text-xs font-garamond text-oxblood hover:underline underline-offset-2 disabled:opacity-45 transition-opacity"
+                              disabled={isGeneratingSketch || isOfflineActionDisabled}
+                              className="inline-flex items-center gap-1.5 text-xs font-garamond text-oxblood hover:underline underline-offset-2 disabled:opacity-45 disabled:cursor-not-allowed transition-opacity"
                             >
                               {sketchingObservationId === obs.id ? (
                                 <>
@@ -991,8 +1188,8 @@ function SpeciesDetailContent() {
                           <button
                             type="button"
                             onClick={() => generateUserSketch(obs.id, true)}
-                            disabled={isGeneratingSketch}
-                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[3px] border border-ink/22 bg-vellum-tint/70 text-xs font-garamond text-ink hover:border-oxblood hover:text-oxblood disabled:opacity-45 transition-colors"
+                            disabled={isGeneratingSketch || isOfflineActionDisabled}
+                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[3px] border border-ink/22 bg-vellum-tint/70 text-xs font-garamond text-ink hover:border-oxblood hover:text-oxblood disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
                           >
                             {sketchingObservationId === obs.id ? (
                               <>
@@ -1010,7 +1207,21 @@ function SpeciesDetailContent() {
 
                         <span className="text-ink/25" aria-hidden="true">·</span>
 
-                        {confirmDeleteId === obs.id ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmDeleteId(null);
+                            setCorrectingObs(obs);
+                          }}
+                          disabled={deletingId !== null || isOfflineActionDisabled}
+                          className="text-xs font-garamond text-ink-soft hover:text-oxblood transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+                        >
+                          Change species
+                        </button>
+
+                        <span className="text-ink/25" aria-hidden="true">·</span>
+
+                        {confirmDeleteId === obs.id && !isOfflineActionDisabled ? (
                           <span className="inline-flex items-center gap-2 text-xs font-garamond">
                             <span className="text-madder italic">Delete?</span>
                             <button
@@ -1037,8 +1248,8 @@ function SpeciesDetailContent() {
                               setDeleteError(null);
                               setConfirmDeleteId(obs.id);
                             }}
-                            disabled={deletingId !== null}
-                            className="text-xs font-garamond text-ink-muted hover:text-madder transition-colors disabled:opacity-45"
+                            disabled={deletingId !== null || isOfflineActionDisabled}
+                            className="text-xs font-garamond text-ink-muted hover:text-madder transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                           >
                             Delete
                           </button>
@@ -1056,6 +1267,42 @@ function SpeciesDetailContent() {
           <LoadingSpinner label="Loading species..." />
         </div>
       )}
+
+      {/* Change species modal */}
+      <AnimatePresence>
+        {correctingObs && speciesDetails && (
+          <CorrectSpeciesModal
+            observation={correctingObs}
+            currentSpeciesId={speciesDetails.id}
+            currentSpeciesType={speciesDetails.type}
+            onClose={() => setCorrectingObs(null)}
+            onObservationUpdated={(updated: CorrectSpeciesObservation) => {
+              setObservations((prev) =>
+                prev.map((item) =>
+                  item.id === updated.id
+                    ? {
+                        ...item,
+                        type: updated.type ?? item.type,
+                        organ: updated.organ ?? item.organ,
+                        identification_response:
+                          updated.identification_response ?? item.identification_response,
+                      }
+                    : item
+                )
+              );
+            }}
+            onReassigned={(newSpeciesId) => {
+              setCorrectingObs(null);
+              profileMethods.fetchProfile();
+              if (newSpeciesId && newSpeciesId !== speciesId) {
+                router.replace(`/species/detail?id=${newSpeciesId}`);
+              } else {
+                fetchSpeciesAndObservations(speciesId);
+              }
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Full-size photo lightbox */}
       <AnimatePresence>

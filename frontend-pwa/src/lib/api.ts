@@ -77,6 +77,7 @@ export const endpoints = {
   },
   species: {
     list: (type: string) => `api/species/${type}/`,
+    search: 'api/species/search/',
     detail: (id: number) => `api/species/${id}/`,
     observations: (id: number) => `api/species/${id}/observations/`,
     generateDescriptions: (id: number) =>
@@ -92,6 +93,7 @@ export const endpoints = {
     all: 'api/species/observation/',
     create: 'api/species/observation/',
     update: (id: number) => `api/species/observation/${id}/`,
+    correct: (id: number) => `api/species/observation/${id}/correct/`,
     delete: (id: number) => `api/species/observation/${id}/delete/`,
   },
   quiz: {
