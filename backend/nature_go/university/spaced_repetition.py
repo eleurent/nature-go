@@ -6,6 +6,7 @@ from typing import Optional
 from django.db.models import Count, Q
 from django.utils import timezone
 
+from nature_go.i18n import DEFAULT_LANGUAGE, normalize_language
 from observation.models import Observation, Species, UserSpeciesIllustration
 
 from .distractors import mint_visual_question
@@ -127,8 +128,14 @@ def _gather_eligible_candidates(
     user,
     mode: str = Quiz.MODE_MIXED,
     species_type: Optional[str] = None,
+    language: str = DEFAULT_LANGUAGE,
 ) -> list[_Candidate]:
-    obs_qs = Observation.objects.filter(user=user, species__isnull=False).select_related('species')
+    lang = normalize_language(language)
+    obs_qs = (
+        Observation.objects.filter(user=user, species__isnull=False)
+        .select_related('species')
+        .prefetch_related('species__translations')
+    )
     if species_type:
         obs_qs = obs_qs.filter(species__type=species_type)
 
@@ -157,7 +164,8 @@ def _gather_eligible_candidates(
             species_id__in=observed_ids,
             question_type=MultipleChoiceQuestion.QUESTION_TYPE_TEXT,
             owner__isnull=True,
-        ).select_related('species')
+            language=lang,
+        ).select_related('species').prefetch_related('species__translations')
         for q in text_questions:
             obs_count = obs_count_by_species.get(q.species_id, 0)
             if q.paragraph_index is not None and q.paragraph_index >= obs_count:
@@ -251,6 +259,7 @@ def assemble_quiz_questions(
     species_type: Optional[str] = None,
     target_count: int = DEFAULT_QUIZ_SIZE,
     now=None,
+    language: str = DEFAULT_LANGUAGE,
 ) -> list[MultipleChoiceQuestion]:
     """Assemble up to `target_count` questions for an exam sitting:
       1. Overdue / lapsed cards (earliest due_at / highest lapses first)
@@ -261,7 +270,10 @@ def assemble_quiz_questions(
     are available in the eligible candidate pool.
     """
     now = now or timezone.now()
-    candidates = _gather_eligible_candidates(user, mode=mode, species_type=species_type)
+    lang = normalize_language(language)
+    candidates = _gather_eligible_candidates(
+        user, mode=mode, species_type=species_type, language=lang
+    )
     if not candidates:
         return []
 
@@ -367,6 +379,7 @@ def assemble_quiz_questions(
                 user=user,
                 species=cand.species,
                 question_type=MultipleChoiceQuestion.QUESTION_TYPE_VISUAL_PLATE,
+                language=lang,
             )
             if q is not None:
                 questions.append(q)
@@ -379,6 +392,7 @@ def assemble_quiz_questions(
                 species=cand.species,
                 question_type=MultipleChoiceQuestion.QUESTION_TYPE_VISUAL_PHOTO,
                 source_observation=obs,
+                language=lang,
             )
             if q is not None:
                 questions.append(q)

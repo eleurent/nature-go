@@ -1,6 +1,7 @@
 from django.db import transaction
 from rest_framework import serializers
 
+from nature_go.i18n import get_request_language, normalize_language
 from observation.models import Observation, UserSpeciesIllustration
 from user_profile.signals import xp_gained
 
@@ -28,7 +29,9 @@ class MultipleChoiceQuestionSerializer(serializers.ModelSerializer):
     def get_species_name(self, obj):
         if obj.question_type != MultipleChoiceQuestion.QUESTION_TYPE_TEXT:
             return ''
-        return str(obj.species)
+        request = self.context.get('request')
+        lang = get_request_language(request) if request is not None else normalize_language(getattr(obj, 'language', 'en'))
+        return obj.species.get_display_name(lang)
 
     def _build_media_url(self, file_field):
         if not file_field:
@@ -143,7 +146,13 @@ class MultipleChoiceUserAnswerSerializer(serializers.ModelSerializer):
         ]
 
     def get_species_name(self, obj):
-        return str(obj.question.species)
+        request = self.context.get('request')
+        lang = (
+            get_request_language(request)
+            if request is not None
+            else normalize_language(getattr(obj.question, 'language', 'en'))
+        )
+        return obj.question.species.get_display_name(lang)
 
 
 class QuizSerializer(serializers.ModelSerializer):

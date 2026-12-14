@@ -2,6 +2,7 @@ from django.db import models
 from django.contrib.auth.models import User
 from django.utils import timezone
 
+from nature_go.i18n import DEFAULT_LANGUAGE, LANGUAGE_CHOICES
 import observation
 
 
@@ -37,6 +38,11 @@ class MultipleChoiceQuestion(models.Model):
         max_length=10,
         choices=DIFFICULTY_CHOICES,
         default=DIFFICULTY_MEDIUM,
+    )
+    language = models.CharField(
+        max_length=8,
+        choices=LANGUAGE_CHOICES,
+        default=DEFAULT_LANGUAGE,
     )
     paragraph_index = models.PositiveSmallIntegerField(null=True, blank=True)
     source_observation = models.ForeignKey(

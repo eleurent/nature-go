@@ -1039,3 +1039,123 @@ class OxfordUniversity2APITests(APITestCase):
         self.assertIn('[Paragraph 0]\nFirst para.', formatted)
         self.assertIn('[Paragraph 1]\nSecond para.', formatted)
 
+    @patch('university.views.generate_questions')
+    def test_french_quiz_visual_distractors_lazy_backfill_and_language_isolation(
+        self, mock_gen
+    ):
+        from observation.models import SpeciesTranslation
+        from university.distractors import mint_visual_question
+
+        # Add French translations to observed birds + descriptions
+        target = self.birds[0]
+        distractor_bird = self.birds[1]
+        SpeciesTranslation.objects.create(
+            species=target,
+            language='fr',
+            common_names=['Oiseau cible'],
+            descriptions=['Un oiseau forestier discret au chant flûté.'],
+        )
+        SpeciesTranslation.objects.create(
+            species=distractor_bird,
+            language='fr',
+            common_names=['Oiseau voisin'],
+        )
+        self._observe(self.user, target)
+
+        # Create an English text question — must NOT leak into French quiz
+        en_q = MultipleChoiceQuestion.objects.create(
+            species=target,
+            question='English-only question?',
+            choices=['Yes', 'No'],
+            correct_choice=0,
+            question_type=MultipleChoiceQuestion.QUESTION_TYPE_TEXT,
+            language='en',
+            paragraph_index=0,
+        )
+
+        # Direct mint_visual_question in FR uses French prompts & French names
+        visual_fr = mint_visual_question(
+            user=self.user,
+            species=target,
+            question_type=MultipleChoiceQuestion.QUESTION_TYPE_VISUAL_PLATE,
+            language='fr',
+        )
+        self.assertIsNotNone(visual_fr)
+        self.assertEqual(visual_fr.language, 'fr')
+        self.assertEqual(visual_fr.question, 'Quelle est cette espèce ?')
+        self.assertIn('Oiseau cible', visual_fr.choices)
+
+        photo_fr = mint_visual_question(
+            user=self.user,
+            species=target,
+            question_type=MultipleChoiceQuestion.QUESTION_TYPE_VISUAL_PHOTO,
+            language='fr',
+        )
+        self.assertIsNotNone(photo_fr)
+        self.assertEqual(photo_fr.question, 'Quelle espèce apparaît sur cette photo ?')
+
+        # First create an unfinished English quiz
+        en_quiz_resp = self.client.get(
+            '/api/university/quiz/get_or_create/?mode=text&lang=en'
+        )
+        self.assertEqual(en_quiz_resp.status_code, status.HTTP_201_CREATED)
+        en_quiz_id = en_quiz_resp.data['id']
+
+        # Now request a French text quiz -> must NOT return unfinished EN quiz,
+        # must lazily backfill FR text question from French SpeciesTranslation.descriptions
+        mock_gen.return_value = (
+            [
+                {
+                    'question': 'Comment décrire le chant de cet oiseau ?',
+                    'choices': ['Flûté', 'Rauque', 'Silencieux', 'Strident'],
+                    'correct_choice': 0,
+                    'paragraph_index': 0,
+                    'difficulty': 'Medium',
+                }
+            ],
+            '[]',
+        )
+        fr_quiz_resp = self.client.get(
+            '/api/university/quiz/get_or_create/?mode=text',
+            HTTP_ACCEPT_LANGUAGE='fr-FR,fr;q=0.9',
+        )
+        self.assertEqual(fr_quiz_resp.status_code, status.HTTP_201_CREATED)
+        self.assertNotEqual(fr_quiz_resp.data['id'], en_quiz_id)
+        self.assertEqual(len(fr_quiz_resp.data['multiple_choice_questions']), 1)
+        fr_q_data = fr_quiz_resp.data['multiple_choice_questions'][0]
+        self.assertNotEqual(fr_q_data['id'], en_q.id)
+        self.assertEqual(fr_q_data['question'], 'Comment décrire le chant de cet oiseau ?')
+        self.assertEqual(fr_q_data['species_name'], 'Oiseau cible')
+        mock_gen.assert_called_once()
+        self.assertEqual(mock_gen.call_args.kwargs.get('language'), 'fr')
+
+        # Re-fetching in French resumes the unfinished French quiz (200 OK)
+        fr_resume = self.client.get(
+            '/api/university/quiz/get_or_create/?mode=text',
+            HTTP_ACCEPT_LANGUAGE='fr',
+        )
+        self.assertEqual(fr_resume.status_code, status.HTTP_200_OK)
+        self.assertEqual(fr_resume.data['id'], fr_quiz_resp.data['id'])
+
+        # Answering the French quiz reveals localized French species_name
+        answer_resp = self.client.patch(
+            f"/api/university/quiz/{fr_quiz_resp.data['id']}/",
+            {
+                'multiplechoiceuseranswer_set': [
+                    {
+                        'quiz': fr_quiz_resp.data['id'],
+                        'question': fr_q_data['id'],
+                        'user_answer': 0,
+                    }
+                ]
+            },
+            format='json',
+            HTTP_ACCEPT_LANGUAGE='fr',
+        )
+        self.assertEqual(answer_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            answer_resp.data['multiplechoiceuseranswer_set'][0]['species_name'],
+            'Oiseau cible',
+        )
+
+

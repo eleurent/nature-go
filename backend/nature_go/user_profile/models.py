@@ -2,6 +2,7 @@ import math
 from django.db import models
 from django.contrib.auth.models import User
 
+from nature_go.i18n import DEFAULT_LANGUAGE, LANGUAGE_CHOICES
 from university.models import MultipleChoiceUserAnswer, Quiz
 from observation.models import Observation
 
@@ -9,6 +10,11 @@ from observation.models import Observation
 class Profile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, primary_key=True)
     avatar = models.CharField(max_length=20, default='', blank=True)
+    language = models.CharField(
+        max_length=8,
+        choices=LANGUAGE_CHOICES,
+        default=DEFAULT_LANGUAGE,
+    )
     xp = models.IntegerField(default=0)
     level = models.IntegerField(default=1)
     content_unlocked = models.JSONField(default=dict)

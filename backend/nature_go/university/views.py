@@ -8,6 +8,7 @@ from generation.question_generation import (
     format_descriptions_material,
     generate_questions,
 )
+from nature_go.i18n import DEFAULT_LANGUAGE, get_request_language, normalize_language
 from observation.models import Observation, Species
 from rest_framework import generics, permissions, serializers
 from rest_framework.response import Response
@@ -36,26 +37,39 @@ def _quiz_queryset():
             'multiple_choice_questions',
             queryset=MultipleChoiceQuestion.objects.select_related(
                 'species', 'source_observation', 'owner'
-            ),
+            ).prefetch_related('species__translations'),
         ),
         Prefetch(
             'multiplechoiceuseranswer_set',
             queryset=MultipleChoiceUserAnswer.objects.select_related(
                 'question', 'question__species'
-            ),
+            ).prefetch_related('question__species__translations'),
         ),
     )
 
 
-def _create_text_questions_for_species(species: Species) -> list[MultipleChoiceQuestion]:
-    material = format_descriptions_material(species.descriptions or [])
+def _create_text_questions_for_species(
+    species: Species,
+    language: str = DEFAULT_LANGUAGE,
+) -> list[MultipleChoiceQuestion]:
+    lang = normalize_language(language)
+    descriptions = species.get_descriptions(lang)
+    material = format_descriptions_material(descriptions)
     if not material:
         return []
-    generated, _ = generate_questions(
-        generate_text=generate_text,
-        species=species,
-        material=material,
-    )
+    if lang == DEFAULT_LANGUAGE:
+        generated, _ = generate_questions(
+            generate_text=generate_text,
+            species=species,
+            material=material,
+        )
+    else:
+        generated, _ = generate_questions(
+            generate_text=generate_text,
+            species=species,
+            material=material,
+            language=lang,
+        )
     if not generated:
         return []
     created = [
@@ -66,6 +80,7 @@ def _create_text_questions_for_species(species: Species) -> list[MultipleChoiceQ
             correct_choice=q['correct_choice'],
             question_type=MultipleChoiceQuestion.QUESTION_TYPE_TEXT,
             difficulty=q.get('difficulty', MultipleChoiceQuestion.DIFFICULTY_MEDIUM),
+            language=lang,
             paragraph_index=q.get('paragraph_index'),
             owner=None,
         )
@@ -79,11 +94,13 @@ def _backfill_missing_text_questions(
     user,
     species_type=None,
     max_species: int = LAZY_BACKFILL_MAX_SPECIES,
+    language: str = DEFAULT_LANGUAGE,
 ) -> int:
     """Best-effort lazy backfill of shared text questions for up to `max_species`
-    observed species that have descriptions but 0 shared text questions.
-    Never raises if Gemini is unavailable.
+    observed species that have descriptions in `language` but 0 shared text questions
+    in that language. Never raises if Gemini is unavailable.
     """
+    lang = normalize_language(language)
     obs_qs = Observation.objects.filter(user=user, species__isnull=False)
     if species_type:
         obs_qs = obs_qs.filter(species__type=species_type)
@@ -95,32 +112,47 @@ def _backfill_missing_text_questions(
         species=OuterRef('pk'),
         question_type=MultipleChoiceQuestion.QUESTION_TYPE_TEXT,
         owner__isnull=True,
+        language=lang,
     )
     candidates = (
         Species.objects.filter(id__in=observed_ids)
         .annotate(has_text=Exists(has_text_q))
         .filter(has_text=False)
-        .exclude(descriptions=[])
-        .exclude(descriptions__isnull=True)
-        .order_by('id')
     )
+    if lang == DEFAULT_LANGUAGE:
+        candidates = (
+            candidates.exclude(descriptions=[])
+            .exclude(descriptions__isnull=True)
+            .order_by('id')
+        )
+    else:
+        candidates = (
+            candidates.filter(translations__language=lang)
+            .exclude(translations__descriptions=[])
+            .exclude(translations__descriptions__isnull=True)
+            .distinct()
+            .prefetch_related('translations')
+            .order_by('id')
+        )
 
     created_count = 0
     processed = 0
     for species in candidates:
         if processed >= max_species:
             break
-        if not species.descriptions or not any(
-            isinstance(p, str) and p.strip() for p in species.descriptions
+        descriptions = species.get_descriptions(lang)
+        if not descriptions or not any(
+            isinstance(p, str) and p.strip() for p in descriptions
         ):
             continue
         processed += 1
         try:
-            created = _create_text_questions_for_species(species)
+            created = _create_text_questions_for_species(species, language=lang)
             created_count += len(created)
         except Exception as exc:
             logger.warning(
-                'Lazy question backfill failed for species %s: %s',
+                'Lazy question backfill (%s) failed for species %s: %s',
+                lang,
                 species.id,
                 exc,
             )
@@ -177,7 +209,13 @@ def _parse_quiz_options(request, *, is_post: bool):
     return explicit_mode, species_type, force_new
 
 
-def _find_active_unfinished_quiz(user, mode=None, species_type=None):
+def _find_active_unfinished_quiz(
+    user,
+    mode=None,
+    species_type=None,
+    language: str = DEFAULT_LANGUAGE,
+):
+    lang = normalize_language(language)
     qs = (
         _quiz_queryset()
         .filter(
@@ -192,9 +230,13 @@ def _find_active_unfinished_quiz(user, mode=None, species_type=None):
     for quiz in qs:
         if quiz.is_answered:
             continue
+        questions = list(quiz.multiple_choice_questions.all())
+        if not questions:
+            continue
+        if any(normalize_language(getattr(q, 'language', DEFAULT_LANGUAGE)) != lang for q in questions):
+            continue
         if species_type is not None:
-            questions = list(quiz.multiple_choice_questions.all())
-            if not questions or any(q.species.type != species_type for q in questions):
+            if any(q.species.type != species_type for q in questions):
                 continue
         return quiz
     return None
@@ -206,15 +248,18 @@ def _create_quiz_for_user(
     *,
     mode: str = Quiz.MODE_MIXED,
     species_type=None,
+    language: str = DEFAULT_LANGUAGE,
 ):
+    lang = normalize_language(language)
     if mode in (Quiz.MODE_MIXED, Quiz.MODE_TEXT):
-        _backfill_missing_text_questions(user, species_type=species_type)
+        _backfill_missing_text_questions(user, species_type=species_type, language=lang)
 
     questions = assemble_quiz_questions(
         user=user,
         mode=mode,
         species_type=species_type,
         target_count=5,
+        language=lang,
     )
     if not questions:
         raise serializers.ValidationError(
@@ -243,14 +288,16 @@ class MultipleChoiceQuestionGeneration(generics.GenericAPIView):
     throttle_scope = 'ai_generation'
 
     def post(self, request, *args, **kwargs):
-        del request, args, kwargs
+        del args, kwargs
+        lang = get_request_language(request)
         species = self.get_object()
         questions_qs = species.multiplechoicequestion_set.filter(
             question_type=MultipleChoiceQuestion.QUESTION_TYPE_TEXT,
             owner__isnull=True,
-        ).select_related('species')
-        if species.descriptions and not questions_qs.exists():
-            questions = _create_text_questions_for_species(species)
+            language=lang,
+        ).select_related('species').prefetch_related('species__translations')
+        if species.get_descriptions(lang) and not questions_qs.exists():
+            questions = _create_text_questions_for_species(species, language=lang)
         else:
             questions = questions_qs.all()
 
@@ -267,11 +314,13 @@ class QuizCreateView(generics.CreateAPIView):
         explicit_mode, species_type, _ = _parse_quiz_options(
             self.request, is_post=self.request.method == 'POST'
         )
+        lang = get_request_language(self.request)
         _create_quiz_for_user(
             self.request.user,
             serializer,
             mode=explicit_mode or Quiz.MODE_MIXED,
             species_type=species_type,
+            language=lang,
         )
 
     def get(self, request, *args, **kwargs):
@@ -287,20 +336,26 @@ class QuizGetOrCreateView(generics.RetrieveAPIView, generics.CreateAPIView):
         explicit_mode, species_type, _ = _parse_quiz_options(
             self.request, is_post=self.request.method == 'POST'
         )
+        lang = get_request_language(self.request)
         _create_quiz_for_user(
             self.request.user,
             serializer,
             mode=explicit_mode or Quiz.MODE_MIXED,
             species_type=species_type,
+            language=lang,
         )
 
     def retrieve(self, request, *args, **kwargs):
         explicit_mode, species_type, force_new = _parse_quiz_options(
             request, is_post=False
         )
+        lang = get_request_language(request)
         if not force_new:
             existing = _find_active_unfinished_quiz(
-                request.user, mode=explicit_mode, species_type=species_type
+                request.user,
+                mode=explicit_mode,
+                species_type=species_type,
+                language=lang,
             )
             if existing is not None:
                 serializer = self.get_serializer(existing)
@@ -312,11 +367,13 @@ class QuizGetOrCreateView(generics.RetrieveAPIView, generics.CreateAPIView):
             explicit_mode, species_type, force_new = _parse_quiz_options(
                 request, is_post=True
             )
+            lang = get_request_language(request)
             if not force_new:
                 existing = _find_active_unfinished_quiz(
                     request.user,
                     mode=explicit_mode or Quiz.MODE_MIXED,
                     species_type=species_type,
+                    language=lang,
                 )
                 if existing is not None:
                     serializer = self.get_serializer(existing)

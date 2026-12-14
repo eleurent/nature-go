@@ -243,3 +243,83 @@ class ProgressionNotificationTests(APITestCase):
         notif_types = {n['notification_type'] for n in resp.data['notifications']}
         self.assertIn(Notification.TYPE_LEVEL_UP, notif_types)
         self.assertIn(Notification.TYPE_QUIZ_COMPLETED, notif_types)
+
+    def test_french_naturalist_ranks_and_notifications(self):
+        from notifications.ranks import NATURALIST_TITLES_FR, get_naturalist_title
+        from notifications.services import (
+            check_observation_milestones,
+            notify_badge_unlocked,
+            notify_quiz_completed,
+        )
+        from observation.models import SpeciesTranslation
+
+        self.assertEqual(len(NATURALIST_TITLES_FR), 10)
+        self.assertEqual(get_naturalist_title(0, language='fr'), 'Éclaireur')
+        self.assertEqual(get_naturalist_title(1, language='fr'), 'Éclaireur')
+        self.assertEqual(get_naturalist_title(2, language='fr'), 'Aide de terrain')
+        self.assertEqual(get_naturalist_title(7, language='fr'), 'Maître de conférences')
+        self.assertEqual(get_naturalist_title(10, language='fr'), 'Professeur émérite')
+        self.assertEqual(get_naturalist_title(15, language='fr'), 'Professeur émérite')
+        self.assertEqual(get_naturalist_title(1, language='en'), 'Scout')
+
+        self.profile.language = 'fr'
+        self.profile.save(update_fields=['language'])
+
+        lvl_notif = notify_level_up(self.user, 1, 2)
+        self.assertEqual(lvl_notif.title, 'Nouveau rang : Aide de terrain')
+        self.assertIn('Éclaireur', lvl_notif.message)
+        self.assertIn('Aide de terrain', lvl_notif.message)
+
+        badge_notif = notify_badge_unlocked(
+            user=self.user,
+            poster_id='birds_pigeons',
+            poster_name='Pigeons et tourterelles',
+            old_level=None,
+            new_level='Bronze',
+            seen_count=1,
+            total_count=3,
+        )
+        self.assertIn('badge débloqué', badge_notif.title)
+        self.assertIn('bronze', badge_notif.message)
+
+        SpeciesTranslation.objects.create(
+            species=self.pigeon,
+            language='fr',
+            common_names=['Pigeon biset'],
+        )
+        bird_notif = notify_new_species(self.user, self.pigeon, rarity='Common')
+        self.assertEqual(bird_notif.title, 'Nouvelle espèce : Pigeon biset')
+        self.assertIn('un oiseau commun', bird_notif.message)
+
+        daisy = Species.objects.create(
+            type=Species.PLANT_TYPE,
+            scientificNameWithoutAuthor='Bellis perennis',
+            commonNames=['Common Daisy'],
+            genus='Bellis',
+            family='Asteraceae',
+        )
+        SpeciesTranslation.objects.create(
+            species=daisy,
+            language='fr',
+            common_names=['Pâquerette'],
+        )
+        plant_notif = notify_new_species(self.user, daisy, rarity='Uncommon')
+        self.assertEqual(plant_notif.title, 'Nouvelle espèce : Pâquerette')
+        self.assertIn('une plante peu commune', plant_notif.message)
+        self.assertIn("l'avez ajoutée", plant_notif.message)
+
+        quiz = Quiz.objects.create(user=self.user)
+        quiz_notif = notify_quiz_completed(self.user, quiz, xp_total=25, correct_count=4, total_count=5)
+        self.assertEqual(quiz_notif.title, 'Examen terminé (4/5)')
+        self.assertIn('+25 XP', quiz_notif.message)
+
+        Observation.objects.create(
+            user=self.user,
+            species=self.pigeon,
+            type=Species.BIRD_TYPE,
+            organ='whole',
+            image=SimpleUploadedFile('p.jpg', b'img', content_type='image/jpeg'),
+        )
+        milestones = check_observation_milestones(self.user)
+        self.assertEqual(len(milestones), 1)
+        self.assertEqual(milestones[0].title, 'Palier atteint : Premier spécimen')

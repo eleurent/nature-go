@@ -4,6 +4,7 @@ from typing import Optional
 
 from django.db.models.functions import Lower
 
+from nature_go.i18n import DEFAULT_LANGUAGE, normalize_language
 from observation.models import Species
 from poster.posters import POSTERS
 
@@ -18,6 +19,18 @@ VISUAL_QUESTION_PROMPTS = {
     MultipleChoiceQuestion.QUESTION_TYPE_VISUAL_PHOTO: (
         'Which species is shown in this photo?'
     ),
+}
+
+VISUAL_QUESTION_PROMPTS_BY_LANG = {
+    'en': VISUAL_QUESTION_PROMPTS,
+    'fr': {
+        MultipleChoiceQuestion.QUESTION_TYPE_VISUAL_PLATE: (
+            'Quelle est cette espèce ?'
+        ),
+        MultipleChoiceQuestion.QUESTION_TYPE_VISUAL_PHOTO: (
+            'Quelle espèce apparaît sur cette photo ?'
+        ),
+    },
 }
 
 
@@ -57,8 +70,8 @@ def get_poster_indexes() -> tuple[dict[str, tuple[str, ...]], dict[str, frozense
     return sci_to_posters, species_by_poster
 
 
-def _species_label(species: Species) -> str:
-    return str(species).strip()
+def _species_label(species: Species, language: str = DEFAULT_LANGUAGE) -> str:
+    return species.get_display_name(language).strip()
 
 
 def _pick_from_queryset(
@@ -68,6 +81,7 @@ def _pick_from_queryset(
     exclude_ids: set[int],
     used_labels: set[str],
     prefer_common_names: bool = False,
+    language: str = DEFAULT_LANGUAGE,
 ) -> list[Species]:
     if needed <= 0:
         return []
@@ -100,19 +114,20 @@ def _pick_from_queryset(
     if not sampled_ids:
         return []
 
-    by_id = {
-        sp.id: sp
-        for sp in Species.objects.filter(id__in=sampled_ids).only(
-            'id', 'type', 'scientificNameWithoutAuthor', 'commonNames', 'genus', 'family'
-        )
-    }
+    lang = normalize_language(language)
+    fetch_qs = Species.objects.filter(id__in=sampled_ids).only(
+        'id', 'type', 'scientificNameWithoutAuthor', 'commonNames', 'genus', 'family'
+    )
+    if lang != DEFAULT_LANGUAGE:
+        fetch_qs = fetch_qs.prefetch_related('translations')
+    by_id = {sp.id: sp for sp in fetch_qs}
 
     picked: list[Species] = []
     for sp_id in sampled_ids:
         sp = by_id.get(sp_id)
         if sp is None:
             continue
-        label = _species_label(sp)
+        label = _species_label(sp, lang)
         label_key = label.lower()
         if not label_key or label_key in used_labels:
             continue
@@ -127,6 +142,7 @@ def _pick_from_queryset(
 def select_distractors(
     species: Species,
     count: int = 3,
+    language: str = DEFAULT_LANGUAGE,
 ) -> tuple[list[Species], str]:
     """Select up to `count` distractors from the full Species catalog using a
     4-tier taxonomic/thematic fallback and return `(distractors, difficulty)`.
@@ -137,8 +153,9 @@ def select_distractors(
       3. Same thematic POSTERS group -> Medium (10 XP)
       4. Same type fallback (preferring non-empty commonNames) -> Easy (5 XP)
     """
+    lang = normalize_language(language)
     exclude_ids = {species.id}
-    used_labels = {_species_label(species).lower()}
+    used_labels = {_species_label(species, lang).lower()}
     picked: list[Species] = []
     tiers_used: list[int] = []
 
@@ -152,6 +169,7 @@ def select_distractors(
             needed=count - len(picked),
             exclude_ids=exclude_ids,
             used_labels=used_labels,
+            language=lang,
         )
         picked.extend(t1)
         tiers_used.extend([1] * len(t1))
@@ -164,6 +182,7 @@ def select_distractors(
             needed=count - len(picked),
             exclude_ids=exclude_ids,
             used_labels=used_labels,
+            language=lang,
         )
         picked.extend(t2)
         tiers_used.extend([2] * len(t2))
@@ -192,6 +211,7 @@ def select_distractors(
                 needed=count - len(picked),
                 exclude_ids=exclude_ids,
                 used_labels=used_labels,
+                language=lang,
             )
             picked.extend(t3_thematic)
             tiers_used.extend([3] * len(t3_thematic))
@@ -207,6 +227,7 @@ def select_distractors(
                     needed=count - len(picked),
                     exclude_ids=exclude_ids,
                     used_labels=used_labels,
+                    language=lang,
                 )
                 picked.extend(t3_broad)
                 tiers_used.extend([3] * len(t3_broad))
@@ -219,6 +240,7 @@ def select_distractors(
             exclude_ids=exclude_ids,
             used_labels=used_labels,
             prefer_common_names=True,
+            language=lang,
         )
         picked.extend(t4)
         tiers_used.extend([4] * len(t4))
@@ -247,31 +269,36 @@ def mint_visual_question(
     species: Species,
     question_type: str,
     source_observation=None,
+    language: str = DEFAULT_LANGUAGE,
 ) -> Optional[MultipleChoiceQuestion]:
     """Mint a fresh per-user visual MultipleChoiceQuestion with freshly shuffled choices."""
     if question_type not in VISUAL_QUESTION_PROMPTS:
         raise ValueError(f'Unsupported visual question_type: {question_type}')
 
-    distractors, difficulty = select_distractors(species, count=3)
+    lang = normalize_language(language)
+    distractors, difficulty = select_distractors(species, count=3, language=lang)
     if not distractors:
         return None
 
-    correct_label = _species_label(species)
+    correct_label = _species_label(species, lang)
     choice_entries = [(correct_label, True)] + [
-        (_species_label(d), False) for d in distractors
+        (_species_label(d, lang), False) for d in distractors
     ]
     random.shuffle(choice_entries)
 
     choices = [label for label, _ in choice_entries]
     correct_index = next(idx for idx, (_, is_target) in enumerate(choice_entries) if is_target)
 
+    prompts = VISUAL_QUESTION_PROMPTS_BY_LANG.get(lang, VISUAL_QUESTION_PROMPTS)
+
     return MultipleChoiceQuestion.objects.create(
         species=species,
-        question=VISUAL_QUESTION_PROMPTS[question_type],
+        question=prompts[question_type],
         choices=choices,
         correct_choice=correct_index,
         question_type=question_type,
         difficulty=difficulty,
+        language=lang,
         source_observation=source_observation,
         owner=user,
     )

@@ -1,6 +1,7 @@
 """Views for the poster feature."""
 
 import logging
+from nature_go.i18n import get_request_language
 from observation.models import (
     Observation,
     RARITY_RANK,
@@ -8,7 +9,12 @@ from observation.models import (
     UserSpeciesIllustration,
     normalize_rarity,
 )
-from poster.posters import POSTERS, get_poster
+from poster.posters import (
+    POSTERS,
+    get_poster,
+    get_poster_description,
+    get_poster_name,
+)
 from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -44,6 +50,7 @@ class PosterListView(APIView):
   def get(self, request):
     posters = []
     user = request.user
+    lang = get_request_language(request)
 
     # Get all scientific names of species the user has observed grouped by type (once)
     observed_by_type = {}
@@ -74,7 +81,8 @@ class PosterListView(APIView):
 
       posters.append({
           "id": poster_id,
-          "name": poster["name"],
+          "name": get_poster_name(poster, lang),
+          "description": get_poster_description(poster, lang),
           "icon": poster.get("icon", "🐦"),
           "type": poster_type,
           "seen_count": seen_count,
@@ -101,6 +109,7 @@ class PosterDataView(APIView):
           status=status.HTTP_404_NOT_FOUND,
       )
 
+    lang = get_request_language(request)
     core_species = poster["species"]
     poster_type = poster.get("type", "bird")
 
@@ -144,7 +153,7 @@ class PosterDataView(APIView):
         for s in Species.objects.filter(
             scientificNameWithoutAuthor__in=all_needed_names,
             type=species_model_type,
-        )
+        ).prefetch_related("translations")
     }
 
     # Bulk-fetch the user's personal illustrations for species in this poster
@@ -185,7 +194,7 @@ class PosterDataView(APIView):
 
         poster_species.append({
             "id": species.id,
-            "name": str(species),
+            "name": species.get_display_name(lang),
             "scientific_name": species.scientificNameWithoutAuthor,
             "body_length_cm": species.body_length_cm,
             "illustration_url": illustration_url,
@@ -241,7 +250,7 @@ class PosterDataView(APIView):
 
         poster_species.append({
             "id": species.id,
-            "name": str(species),
+            "name": species.get_display_name(lang),
             "scientific_name": species.scientificNameWithoutAuthor,
             "body_length_cm": species.body_length_cm,
             "illustration_url": illustration_url,
@@ -271,7 +280,8 @@ class PosterDataView(APIView):
 
     return Response({
         "poster_id": poster_id,
-        "poster_name": poster["name"],
+        "poster_name": get_poster_name(poster, lang),
+        "poster_description": get_poster_description(poster, lang),
         "level": calculate_level(seen_count, len(core_species)),
         "seen_count": seen_count,
         "total_count": total_count,

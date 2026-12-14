@@ -12,6 +12,9 @@ POSTERS = {
     # --- Birds: Regional ---
     "birds_us": {
         "name": "United States",
+        "name_fr": "États-Unis",
+        "description": "Iconic birds of North American parks, woodlands, and open country.",
+        "description_fr": "Oiseaux emblématiques des parcs, forêts et campagnes d'Amérique du Nord.",
         "type": "bird",
         "icon": "🇺🇸",
         "species": [
@@ -66,6 +69,9 @@ POSTERS = {
     },
     "birds_uk": {
         "name": "United Kingdom",
+        "name_fr": "Royaume-Uni",
+        "description": "Familiar birds of British gardens, hedgerows, and countryside.",
+        "description_fr": "Oiseaux familiers des jardins, haies et campagnes britanniques.",
         "type": "bird",
         "icon": "🇬🇧",
         "species": [
@@ -113,6 +119,9 @@ POSTERS = {
     },
     "birds_france": {
         "name": "France",
+        "name_fr": "France",
+        "description": "Common and distinctive birds observed across France.",
+        "description_fr": "Oiseaux communs et remarquables observables en France.",
         "type": "bird",
         "icon": "🇫🇷",
         "species": [
@@ -158,6 +167,9 @@ POSTERS = {
     # --- Birds: Types ---
     "birds_corvids": {
         "name": "Corvids",
+        "name_fr": "Corvidés",
+        "description": "Ravens, crows, magpies, jays, and choughs known for their keen wit.",
+        "description_fr": "Corbeaux, corneilles, pies, geais et chocards à l'intelligence vive.",
         "type": "bird",
         "icon": "🪶",
         "species": [
@@ -191,6 +203,9 @@ POSTERS = {
     },
     "birds_owls": {
         "name": "Owls",
+        "name_fr": "Chouettes et hiboux",
+        "description": "Nocturnal raptors with silent flight and piercing gaze.",
+        "description_fr": "Rapaces nocturnes au vol silencieux et au regard perçant.",
         "type": "bird",
         "icon": "🦉",
         "species": [
@@ -222,6 +237,9 @@ POSTERS = {
     },
     "birds_waterfowl": {
         "name": "Waterfowl",
+        "name_fr": "Oiseaux d'eau",
+        "description": "Ducks, swans, and geese of lakes, rivers, and marshes.",
+        "description_fr": "Canards, cygnes, oies et fuligules des lacs, rivières et marais.",
         "type": "bird",
         "icon": "🦆",
         "species": [
@@ -261,6 +279,9 @@ POSTERS = {
     },
     "birds_raptors": {
         "name": "Raptors",
+        "name_fr": "Rapaces diurnes",
+        "description": "Buzzards, falcons, kites, eagles, and vultures soaring overhead.",
+        "description_fr": "Buses, faucons, milans, aigles et vautours qui planent dans le ciel.",
         "type": "bird",
         "icon": "🦅",
         "species": [
@@ -300,6 +321,9 @@ POSTERS = {
     },
     "birds_waders": {
         "name": "Waders & Herons",
+        "name_fr": "Échassiers et hérons",
+        "description": "Herons, egrets, storks, and shorebirds of wetlands and marshes.",
+        "description_fr": "Hérons, aigrettes, cigognes et limicoles des zones humides.",
         "type": "bird",
         "icon": "🦩",
         "species": [
@@ -342,6 +366,9 @@ POSTERS = {
     },
     "birds_songbirds": {
         "name": "Songbirds",
+        "name_fr": "Passereaux chanteurs",
+        "description": "Melodious songbirds of groves, meadows, and woodland edges.",
+        "description_fr": "Petits chanteurs des bosquets, prairies et sous-bois.",
         "type": "bird",
         "icon": "🎵",
         "species": [
@@ -383,6 +410,9 @@ POSTERS = {
     # --- Birds: NEW Type Posters ---
     "birds_seabirds": {
         "name": "Seabirds",
+        "name_fr": "Oiseaux marins",
+        "description": "Puffins, gannets, gulls, terns, and cormorants of open coasts.",
+        "description_fr": "Macareux, fous, goélands, sternes et cormorans du littoral.",
         "type": "bird",
         "icon": "🌊",
         "species": [
@@ -419,6 +449,9 @@ POSTERS = {
     },
     "birds_colorful": {
         "name": "Colorful Birds",
+        "name_fr": "Oiseaux colorés",
+        "description": "Vividly plumaged species from kingfishers to bee-eaters.",
+        "description_fr": "Espèces au plumage éclatant, du martin-pêcheur au guêpier.",
         "type": "bird",
         "icon": "🌈",
         "species": [
@@ -457,6 +490,9 @@ POSTERS = {
     },
     "birds_rails_grebes": {
         "name": "Rails & Grebes",
+        "name_fr": "Râles et grèbes",
+        "description": "Coots, moorhens, secretive rails, and diving grebes of reedbeds.",
+        "description_fr": "Foulques, gallinules, râles discrets et grèbes plongeurs des roselières.",
         "type": "bird",
         "icon": "🪿",
         "species": [
@@ -491,6 +527,9 @@ POSTERS = {
     },
     "birds_backyard": {
         "name": "Backyard Birds",
+        "name_fr": "Oiseaux des jardins",
+        "description": "Regular visitors to gardens, orchards, and bird tables.",
+        "description_fr": "Visiteurs habituels des jardins, vergers et mangeoires.",
         "type": "bird",
         "icon": "🏡",
         "species": [
@@ -531,6 +570,9 @@ POSTERS = {
     },
     "birds_woodland": {
         "name": "Woodland Birds",
+        "name_fr": "Oiseaux des forêts",
+        "description": "Woodpeckers, nuthatches, treecreepers, and forest dwellers.",
+        "description_fr": "Pics, sittelles, grimpereaux et hôtes des grands massifs boisés.",
         "type": "bird",
         "icon": "🌲",
         "species": [
@@ -571,6 +613,9 @@ POSTERS = {
     },
     "birds_pigeons": {
         "name": "Pigeons",
+        "name_fr": "Pigeons et tourterelles",
+        "description": "Pigeons and doves of towns, woods, and open farmland.",
+        "description_fr": "Pigeons bisets, colombins, ramiers et tourterelles des villes et campagnes.",
         "type": "bird",
         "icon": "🕊️",
         "species": [
@@ -608,6 +653,9 @@ POSTERS = {
     # --- Plants: Regional ---
     "plants_uk": {
         "name": "British Wildflowers",
+        "name_fr": "Fleurs sauvages britanniques",
+        "description": "Wild flora of British woodlands, meadows, and roadside verges.",
+        "description_fr": "Flore sauvage des sous-bois, prairies et talus britanniques.",
         "type": "plant",
         "icon": "🇬🇧",
         "species": [
@@ -645,6 +693,9 @@ POSTERS = {
     },
     "plants_france": {
         "name": "French Wildflowers",
+        "name_fr": "Fleurs sauvages de France",
+        "description": "Wildflowers and aromatic herbs of French garrigues, meadows, and hills.",
+        "description_fr": "Plantes sauvages et aromatiques des garrigues, prairies et montagnes françaises.",
         "type": "plant",
         "icon": "🇫🇷",
         "species": [
@@ -680,6 +731,9 @@ POSTERS = {
     },
     "plants_us": {
         "name": "American Wildflowers",
+        "name_fr": "Fleurs sauvages d'Amérique",
+        "description": "Native wildflowers of North American prairies, woods, and clearings.",
+        "description_fr": "Fleurs sauvages des prairies, bois et clairières nord-américaines.",
         "type": "plant",
         "icon": "🇺🇸",
         "species": [
@@ -716,6 +770,9 @@ POSTERS = {
     # --- Plants: Types ---
     "plants_orchids": {
         "name": "Orchids",
+        "name_fr": "Orchidées sauvages",
+        "description": "Wild terrestrial orchids with intricate, distinctive blooms.",
+        "description_fr": "Orchidées terrestres aux formes délicates et singulières.",
         "type": "plant",
         "icon": "🌸",
         "species": [
@@ -751,6 +808,9 @@ POSTERS = {
     },
     "plants_hedgerow": {
         "name": "Hedgerow & Shrubs",
+        "name_fr": "Haies et arbustes",
+        "description": "Shrubs, climbers, and woody plants of hedgerows and woodland margins.",
+        "description_fr": "Arbustes, lianes et petits ligneux des haies bocagères et lisières.",
         "type": "plant",
         "icon": "🌳",
         "species": [
@@ -786,6 +846,9 @@ POSTERS = {
     },
     "plants_lawn": {
         "name": "Lawn & Garden",
+        "name_fr": "Pelouses et jardins",
+        "description": "Everyday flowering herbs of lawns, paths, and garden beds.",
+        "description_fr": "Petites plantes herbacées familières des pelouses, chemins et jardins.",
         "type": "plant",
         "icon": "🌿",
         "species": [
@@ -824,6 +887,9 @@ POSTERS = {
     # ============================================================
     "insects_butterflies": {
         "name": "Butterflies & Moths",
+        "name_fr": "Papillons de jour et de nuit",
+        "description": "Bright meadow butterflies and striking nocturnal moths.",
+        "description_fr": "Lépidoptères colorés des prairies fleuries et grands papillons nocturnes.",
         "type": "insect",
         "icon": "🦋",
         "species": [
@@ -863,6 +929,9 @@ POSTERS = {
     },
     "insects_pollinators": {
         "name": "Bees, Wasps & Hoverflies",
+        "name_fr": "Abeilles, guêpes et syrphes",
+        "description": "Bees, bumblebees, wasps, and flower-visiting hoverflies.",
+        "description_fr": "Pollinisateurs butineurs, bourdons, guêpes et syrphes des fleurs.",
         "type": "insect",
         "icon": "🐝",
         "species": [
@@ -898,6 +967,9 @@ POSTERS = {
     },
     "insects_beetles": {
         "name": "Beetles",
+        "name_fr": "Coléoptères",
+        "description": "Ladybirds, chafers, stag beetles, and ground beetles.",
+        "description_fr": "Coccinelles, cétoines, lucanes et carabes aux élytres remarquables.",
         "type": "insect",
         "icon": "🪲",
         "species": [
@@ -935,6 +1007,9 @@ POSTERS = {
     },
     "insects_dragonflies": {
         "name": "Dragonflies",
+        "name_fr": "Libellules et demoiselles",
+        "description": "Agile dragonflies and damselflies patrolling ponds and streams.",
+        "description_fr": "Odonates agiles qui patrouillent au-dessus des mares et rivières.",
         "type": "insect",
         "icon": "✨",
         "species": [
@@ -967,6 +1042,9 @@ POSTERS = {
     },
     "insects_garden": {
         "name": "Garden Bugs",
+        "name_fr": "Insectes du jardin",
+        "description": "Shield bugs, grasshoppers, mantises, ants, and cicadas of sunny beds.",
+        "description_fr": "Punaises, sauterelles, mantes, fourmis et cigales des herbes et massifs.",
         "type": "insect",
         "icon": "🦗",
         "species": [
@@ -1002,6 +1080,9 @@ POSTERS = {
     },
     "insects_spiders": {
         "name": "Spiders & Crawlers",
+        "name_fr": "Araignées et arthropodes",
+        "description": "Orb-weavers, jumping spiders, harvestmen, woodlice, and millipedes.",
+        "description_fr": "Araignées tisseuses, faucheux, cloportes et mille-pattes discrets.",
         "type": "insect",
         "icon": "🕷️",
         "species": [
@@ -1035,12 +1116,31 @@ POSTERS = {
 }
 
 
-def get_poster_list():
+def get_poster_name(poster: dict, language: str = "en") -> str:
+  """Return the localized poster name for the requested language."""
+  from nature_go.i18n import normalize_language
+
+  if normalize_language(language) == "fr":
+    return poster.get("name_fr") or poster["name"]
+  return poster["name"]
+
+
+def get_poster_description(poster: dict, language: str = "en") -> str:
+  """Return the localized poster description for the requested language."""
+  from nature_go.i18n import normalize_language
+
+  if normalize_language(language) == "fr":
+    return poster.get("description_fr") or poster.get("description", "")
+  return poster.get("description", "")
+
+
+def get_poster_list(language: str = "en"):
   """Return list of all posters with basic info."""
   return [
       {
           "id": poster_id,
-          "name": poster["name"],
+          "name": get_poster_name(poster, language),
+          "description": get_poster_description(poster, language),
           "icon": poster.get("icon", "🐦"),
       }
       for poster_id, poster in POSTERS.items()

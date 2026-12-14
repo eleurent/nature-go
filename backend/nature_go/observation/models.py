@@ -4,6 +4,8 @@ from django.utils import timezone
 from dataclasses import dataclass
 import typing as tp
 
+from nature_go.i18n import DEFAULT_LANGUAGE, LANGUAGE_CHOICES, normalize_language
+
 
 RARITY_COMMON = 'Common'
 RARITY_UNCOMMON = 'Uncommon'
@@ -69,6 +71,60 @@ class Species(models.Model):
     def __str__(self):
         return self.commonNames[0] if self.commonNames else self.scientificNameWithoutAuthor
 
+    def _get_translation(self, lang: str = DEFAULT_LANGUAGE):
+        normalized = normalize_language(lang)
+        if normalized == DEFAULT_LANGUAGE:
+            return None
+        prefetched = getattr(self, '_prefetched_objects_cache', None)
+        if prefetched and 'translations' in prefetched:
+            for tr in prefetched['translations']:
+                if tr.language == normalized:
+                    return tr
+            return None
+        if not self.pk:
+            return None
+        return self.translations.filter(language=normalized).first()
+
+    def get_common_names(self, lang: str = DEFAULT_LANGUAGE) -> list[str]:
+        normalized = normalize_language(lang)
+        if normalized != DEFAULT_LANGUAGE:
+            tr = self._get_translation(normalized)
+            if tr and tr.common_names:
+                names = [
+                    n.strip()
+                    for n in tr.common_names
+                    if isinstance(n, str) and n.strip()
+                ]
+                if names:
+                    return names
+        return [
+            n.strip()
+            for n in (self.commonNames or [])
+            if isinstance(n, str) and n.strip()
+        ]
+
+    def get_display_name(self, lang: str = DEFAULT_LANGUAGE) -> str:
+        names = self.get_common_names(lang)
+        return names[0] if names else self.scientificNameWithoutAuthor
+
+    def get_descriptions(self, lang: str = DEFAULT_LANGUAGE) -> list[str]:
+        normalized = normalize_language(lang)
+        if normalized == DEFAULT_LANGUAGE:
+            return list(self.descriptions or [])
+        tr = self._get_translation(normalized)
+        if tr and tr.descriptions:
+            return list(tr.descriptions)
+        return []
+
+    def get_audio_description(self, lang: str = DEFAULT_LANGUAGE):
+        normalized = normalize_language(lang)
+        if normalized == DEFAULT_LANGUAGE:
+            return self.audio_description if bool(self.audio_description) else None
+        tr = self._get_translation(normalized)
+        if tr and bool(tr.audio_description):
+            return tr.audio_description
+        return None
+
     @property
     def rarity(self):
         rgpt = self.rarity_gpt
@@ -118,6 +174,35 @@ class Species(models.Model):
         verbose_name_plural = 'Species'
 
 
+class SpeciesTranslation(models.Model):
+    species = models.ForeignKey(
+        Species,
+        on_delete=models.CASCADE,
+        related_name='translations',
+    )
+    language = models.CharField(max_length=8, choices=LANGUAGE_CHOICES)
+    common_names = models.JSONField(default=list, blank=True)
+    descriptions = models.JSONField(default=list, blank=True)
+    audio_description = models.FileField(
+        upload_to='species/audio/',
+        blank=True,
+        null=True,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['species', 'language'],
+                name='unique_species_language_translation',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.species} [{self.language}]'
+
+
 class RegionalRarity(models.Model):
     species = models.ForeignKey(
         Species,
@@ -132,6 +217,7 @@ class RegionalRarity(models.Model):
     is_vagrant = models.BooleanField(default=False)
     rarity = models.CharField(max_length=16, choices=RARITY_CHOICES)
     reason = models.CharField(max_length=280, blank=True, default='')
+    reason_translations = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -143,6 +229,16 @@ class RegionalRarity(models.Model):
                 name='unique_species_region_season_rarity',
             ),
         ]
+
+    def get_reason(self, lang: str = DEFAULT_LANGUAGE) -> str:
+        normalized = normalize_language(lang)
+        if normalized != DEFAULT_LANGUAGE:
+            translations = self.reason_translations or {}
+            if isinstance(translations, dict):
+                translated = translations.get(normalized)
+                if isinstance(translated, str) and translated.strip():
+                    return translated.strip()
+        return self.reason or ''
 
     def __str__(self):
         return f'{self.species} ({self.region_key}, {self.season}): {self.rarity}'
@@ -188,6 +284,19 @@ class Observation(models.Model):
         if self.species is not None:
             return self.species.rarity
         return RARITY_COMMON
+
+    def get_rarity_reason(self, lang: str = DEFAULT_LANGUAGE) -> str:
+        normalized = normalize_language(lang)
+        if self.regional_rarity_id and self.regional_rarity:
+            if normalized != DEFAULT_LANGUAGE:
+                translations = self.regional_rarity.reason_translations or {}
+                if isinstance(translations, dict):
+                    translated = translations.get(normalized)
+                    if isinstance(translated, str) and translated.strip():
+                        return translated.strip()
+            elif self.regional_rarity.reason:
+                return self.regional_rarity.reason
+        return self.rarity_reason or ''
 
     def __str__(self):
         return f'{self.species} observed by {self.user}'

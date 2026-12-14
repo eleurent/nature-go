@@ -823,3 +823,281 @@ class SketchPromptAndRarityPromptTests(TestCase):
         self.assertEqual(captured["schema"], RarityRatingResponse)
 
 
+class BilingualGenerationTests(TestCase):
+    def setUp(self):
+        self._tmp_media = tempfile.TemporaryDirectory()
+        self._media_override = override_settings(MEDIA_ROOT=self._tmp_media.name)
+        self._media_override.enable()
+
+    def tearDown(self):
+        self._media_override.disable()
+        self._tmp_media.cleanup()
+
+    @patch("generation.utils.requests.get")
+    @patch("generation.utils.wikipedia.set_lang")
+    @patch("generation.utils.wikipedia.page")
+    def test_wikipedia_lookup_fr_tries_french_then_falls_back_to_english(
+        self, mock_page, mock_set_lang, mock_get
+    ):
+        import wikipedia
+        from generation import utils as gen_utils
+
+        fr_page = MagicMock(
+            url="https://fr.wikipedia.org/wiki/Erithacus_rubecula",
+            content="Le Rouge-gorge familier est un passereau.",
+        )
+        en_page = MagicMock(
+            url="https://en.wikipedia.org/wiki/Erithacus_rubecula",
+            content="The European robin is a small insectivorous passerine.",
+        )
+
+        # Case 1: French page found on first try
+        mock_page.return_value = fr_page
+        mock_get.return_value = MagicMock(
+            text='<table class="infobox_v2"><tr><th>Classification</th><td>Règne Animalia</td></tr></table>'
+        )
+        content = gen_utils.get_wikipedia_species_page(
+            "European Robin", "Erithacus rubecula", language="fr"
+        )
+        self.assertEqual(content, fr_page.content)
+        self.assertEqual(mock_set_lang.call_args_list[0].args, ("fr",))
+        self.assertEqual(mock_set_lang.call_args_list[-1].args, ("en",))
+
+        # Case 2: French page missing -> falls back cleanly to English Wikipedia
+        mock_set_lang.reset_mock()
+        call_langs = []
+
+        def fake_set_lang(lang):
+            call_langs.append(lang)
+
+        def fake_page(query, auto_suggest=False):
+            if call_langs and call_langs[-1] == "fr":
+                raise wikipedia.exceptions.PageError(query)
+            return en_page
+
+        mock_set_lang.side_effect = fake_set_lang
+        mock_page.side_effect = fake_page
+        mock_get.return_value = MagicMock(
+            text='<table class="infobox"><a href="/wiki/Taxonomy">Scientific classification</a></table>'
+        )
+
+        fallback_content = gen_utils.get_wikipedia_species_page(
+            "European Robin", "Erithacus rubecula", language="fr"
+        )
+        self.assertEqual(fallback_content, en_page.content)
+        self.assertIn("fr", call_langs)
+        self.assertIn("en", call_langs)
+        self.assertEqual(call_langs[-1], "en")
+
+    @patch("generation.description_generation.utils.get_wikipedia_species_page", return_value="")
+    def test_generate_descriptions_fr_uses_french_prompt_and_returns_common_name(
+        self, _mock_wiki
+    ):
+        import json
+        from generation.description_generation import (
+            LocalizedDescriptionResponse,
+            extract_localized_common_name,
+            generate_descriptions,
+        )
+
+        species = Species(
+            type=Species.BIRD_TYPE,
+            scientificNameWithoutAuthor="Erithacus rubecula",
+            commonNames=["European Robin"],
+            genus="Erithacus",
+            family="Muscicapidae",
+        )
+        captured = {}
+
+        def fake_generate_text(contents, response_schema=None):
+            captured["prompt"] = contents[0]
+            captured["schema"] = response_schema
+            return json.dumps({
+                "common_name": "Rouge-gorge familier",
+                "paragraphs": [
+                    "Aujourd'hui, j'ai remarqué son plastron roux près du sentier.",
+                    "Son chant cristallin résonne même au cœur de l'hiver.",
+                    "Il suit volontiers le jardinier pour saisir quelques vers.",
+                ],
+            })
+
+        descriptions, raw = generate_descriptions(
+            fake_generate_text, species, language="fr"
+        )
+        self.assertEqual(captured["schema"], LocalizedDescriptionResponse)
+        self.assertIn("français naturel", captured["prompt"])
+        self.assertIn("ornithologue", captured["prompt"])
+        self.assertEqual(len(descriptions), 3)
+        self.assertTrue(descriptions[0].startswith("[DATE], j'ai remarqué"))
+        self.assertEqual(extract_localized_common_name(raw), "Rouge-gorge familier")
+
+    def test_question_prompt_fr_few_shot_json_blocks_and_generation(self):
+        import json
+        import re
+        from generation.prompts import question_prompt
+        from generation.question_generation import generate_questions
+
+        blocks = re.findall(
+            r"```json\s*(.*?)\s*```", question_prompt.question_prompt_few_shot_fr, re.S
+        )
+        self.assertEqual(len(blocks), 2)
+        for block in blocks:
+            parsed = json.loads(block)
+            self.assertEqual(len(parsed), 3)
+            for item in parsed:
+                self.assertIn(item["difficulty"], ("Easy", "Medium", "Hard"))
+                self.assertTrue(0 <= item["correct_choice"] < len(item["choices"]))
+
+        species = Species(
+            type=Species.PLANT_TYPE,
+            scientificNameWithoutAuthor="Bellis perennis",
+            commonNames=["Common Daisy"],
+            genus="Bellis",
+            family="Asteraceae",
+        )
+        captured = {}
+
+        def fake_generate_text(contents, response_schema=None):
+            captured["prompt"] = contents[0]
+            return json.dumps([
+                {
+                    "question": "Où pousse le plus souvent la pâquerette ?",
+                    "choices": ["Dans les pelouses", "En haute mer", "Dans les grottes"],
+                    "correct_choice": 0,
+                    "paragraph_index": 0,
+                    "difficulty": "Easy",
+                }
+            ])
+
+        questions, _ = generate_questions(
+            fake_generate_text,
+            species,
+            material="[Paragraph 0]\nLa pâquerette fleurit dans les pelouses.",
+            language="fr",
+        )
+        self.assertIn("français naturel", captured["prompt"])
+        self.assertEqual(len(questions), 1)
+        self.assertEqual(questions[0]["question"], "Où pousse le plus souvent la pâquerette ?")
+
+    @patch("generation.audio_description_generation.gemini.generate_audio")
+    def test_generate_audio_description_fr_isolates_from_english(self, mock_gen_audio):
+        from generation.audio_description_generation import (
+            NATURALIST_STYLE_DIRECTION_FR,
+            generate_audio_description,
+        )
+        from observation.models import SpeciesTranslation
+
+        species = Species.objects.create(
+            type=Species.BIRD_TYPE,
+            scientificNameWithoutAuthor="Alcedo atthis",
+            commonNames=["Common Kingfisher"],
+            genus="Alcedo",
+            family="Alcedinidae",
+            descriptions=["English kingfisher note."],
+        )
+        translation = SpeciesTranslation.objects.create(
+            species=species,
+            language="fr",
+            common_names=["Martin-pêcheur d'Europe"],
+            descriptions=["Le [DATE], un éclair turquoise a rasé la rivière."],
+        )
+        mock_gen_audio.return_value = (b"ID3-fr-bytes", ".mp3")
+
+        ok = generate_audio_description(species, language="fr")
+        self.assertTrue(ok)
+        call_args = mock_gen_audio.call_args
+        self.assertEqual(call_args.kwargs["style"], NATURALIST_STYLE_DIRECTION_FR)
+        self.assertIn("Martin-pêcheur d'Europe (Alcedo atthis)", call_args.args[0])
+        self.assertNotIn("[DATE]", call_args.args[0])
+
+        translation.refresh_from_db()
+        species.refresh_from_db()
+        self.assertTrue(translation.audio_description.name.endswith("_fr.mp3"))
+        self.assertFalse(bool(species.audio_description))
+
+    def test_rate_observation_rarity_fr_fresh_and_cached_translation(self):
+        import json
+        from django.contrib.auth import get_user_model
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from generation.rarity_generation import (
+            BilingualRarityRatingResponse,
+            TranslatedRarityReasonResponse,
+            rate_observation_rarity,
+        )
+        from observation.models import Observation, RegionalRarity
+
+        User = get_user_model()
+        user = User.objects.create_user(username="rarity_fr_user", password="StrongPassword123!")
+        species = Species.objects.create(
+            type=Species.BIRD_TYPE,
+            scientificNameWithoutAuthor="Upupa epops",
+            commonNames=["Eurasian Hoopoe"],
+            genus="Upupa",
+            family="Upupidae",
+        )
+        obs = Observation.objects.create(
+            user=user,
+            species=species,
+            type=Species.BIRD_TYPE,
+            organ="whole",
+            image=SimpleUploadedFile("h.jpg", b"img", content_type="image/jpeg"),
+            location={"latitude": 48.85, "longitude": 2.35},
+        )
+
+        # Case 1: Fresh rating in FR populates both EN reason and FR translation
+        schemas = []
+
+        def fake_bilingual(prompt, response_schema=None):
+            schemas.append(response_schema)
+            return json.dumps({
+                "local_scarcity": 3.5,
+                "encounter_difficulty": 3.5,
+                "charisma": 5.0,
+                "is_vagrant": False,
+                "reason": "A striking crested migrant seldom encountered this far north.",
+                "reason_fr": "Un migrateur huppé spectaculaire, peu courant si haut vers le nord.",
+            })
+
+        rate_observation_rarity(obs, generate_text_fn=fake_bilingual, language="fr")
+        obs.refresh_from_db()
+        self.assertEqual(schemas[0], BilingualRarityRatingResponse)
+        self.assertEqual(
+            obs.regional_rarity.reason,
+            "A striking crested migrant seldom encountered this far north.",
+        )
+        self.assertEqual(
+            obs.get_rarity_reason("fr"),
+            "Un migrateur huppé spectaculaire, peu courant si haut vers le nord.",
+        )
+        self.assertEqual(
+            obs.get_rarity_reason("en"),
+            "A striking crested migrant seldom encountered this far north.",
+        )
+
+        # Case 2: Existing English-only RegionalRarity gets FR translation without overwriting EN
+        rr = obs.regional_rarity
+        rr.reason_translations = {}
+        rr.save(update_fields=["reason_translations"])
+
+        schemas.clear()
+
+        def fake_translate(prompt, response_schema=None):
+            schemas.append(response_schema)
+            return json.dumps({
+                "reason": "Un oiseau huppé remarquable, rarement observé dans le nord.",
+            })
+
+        rate_observation_rarity(obs, generate_text_fn=fake_translate, language="fr")
+        rr.refresh_from_db()
+        self.assertEqual(schemas[0], TranslatedRarityReasonResponse)
+        self.assertEqual(
+            rr.reason,
+            "A striking crested migrant seldom encountered this far north.",
+        )
+        self.assertEqual(
+            rr.reason_translations.get("fr"),
+            "Un oiseau huppé remarquable, rarement observé dans le nord.",
+        )
+
+
+
