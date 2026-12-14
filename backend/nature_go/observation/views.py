@@ -1,7 +1,9 @@
 import ast
+import json
 import logging
 from django.db import transaction
-from django.db.models import Count, Min, Prefetch, Q
+from django.db.models import Count, F, Min, Prefetch, Q
+from drf_extra_fields.fields import Base64ImageField
 from generation.audio_description_generation import generate_audio_description
 from generation.description_generation import generate_descriptions
 from generation.gemini import generate_image, generate_text
@@ -11,16 +13,227 @@ from generation.illustration_generation import (
 )
 from generation.rarity_generation import rate_observation_rarity
 from identification import gemini, plantnet
-from observation.models import Observation, Species, UserSpeciesIllustration
+from observation.models import (
+    Observation,
+    ObservationPhoto,
+    Species,
+    UserSpeciesIllustration,
+)
 from observation.permissions import IsAdminOrReadOnly, IsOwner
-from observation.serializers import ObservationSerializer, SpeciesListSerializer, SpeciesSerializer, serialize_identification_response
+from observation.serializers import (
+    ObservationSerializer,
+    SpeciesListSerializer,
+    SpeciesSearchSerializer,
+    SpeciesSerializer,
+    sanitize_observation_image,
+    serialize_identification_response,
+)
 from rest_framework import filters, generics, pagination, permissions, status
 from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.views import APIView
 from user_profile.signals import xp_gained
 
 logger = logging.getLogger(__name__)
+
+MAX_EXTRA_PHOTOS = 4
+VALID_ORGANS = frozenset(choice[0] for choice in Observation.ORGAN_CHOICES)
+VALID_SPECIES_TYPES = frozenset(choice[0] for choice in Species.SPECIES_TYPE_CHOICES)
+
+
+def _normalize_organ(raw_organ, field_name='organ'):
+  if raw_organ in (None, ''):
+    return Observation.WHOLE_ORGAN
+  cleaned = str(raw_organ).strip().lower()
+  if cleaned in ('', 'auto'):
+    return Observation.WHOLE_ORGAN
+  if cleaned not in VALID_ORGANS:
+    raise serializers.ValidationError(
+        {field_name: [f'Invalid organ "{raw_organ}".']}
+    )
+  return cleaned
+
+
+def _parse_extra_photos(request):
+  """Extract, validate, and sanitize up to MAX_EXTRA_PHOTOS extra images + organs."""
+  if hasattr(request.data, 'getlist'):
+    raw_images = [
+        item for item in request.data.getlist('extra_images')
+        if item not in (None, '')
+    ]
+    if not raw_images and hasattr(request.FILES, 'getlist'):
+      raw_images = [
+          item for item in request.FILES.getlist('extra_images')
+          if item not in (None, '')
+      ]
+    if (
+        len(raw_images) == 1
+        and isinstance(raw_images[0], str)
+        and raw_images[0].strip().startswith('[')
+    ):
+      try:
+        parsed_images = json.loads(raw_images[0])
+      except json.JSONDecodeError as exc:
+        raise serializers.ValidationError(
+            {'extra_images': ['Invalid JSON array for extra_images.']}
+        ) from exc
+      if not isinstance(parsed_images, list):
+        raise serializers.ValidationError(
+            {'extra_images': ['Expected a list of images.']}
+        )
+      raw_images = [item for item in parsed_images if item not in (None, '')]
+  else:
+    raw = request.data.get('extra_images')
+    if raw in (None, ''):
+      raw_images = []
+    elif isinstance(raw, list):
+      raw_images = [item for item in raw if item not in (None, '')]
+    else:
+      raise serializers.ValidationError(
+          {'extra_images': ['Expected a list of images.']}
+      )
+
+  if not raw_images:
+    return []
+
+  if len(raw_images) > MAX_EXTRA_PHOTOS:
+    raise serializers.ValidationError({
+        'extra_images': [
+            f'At most {MAX_EXTRA_PHOTOS} extra photos are allowed (5 photos'
+            ' total).'
+        ]
+    })
+
+  if hasattr(request.data, 'getlist'):
+    raw_organs = request.data.getlist('extra_organs')
+    if (
+        len(raw_organs) == 1
+        and isinstance(raw_organs[0], str)
+        and raw_organs[0].strip().startswith('[')
+    ):
+      try:
+        parsed_organs = json.loads(raw_organs[0])
+      except json.JSONDecodeError as exc:
+        raise serializers.ValidationError(
+            {'extra_organs': ['Invalid JSON array for extra_organs.']}
+        ) from exc
+      if not isinstance(parsed_organs, list):
+        raise serializers.ValidationError(
+            {'extra_organs': ['Expected a list of organs.']}
+        )
+      raw_organs = parsed_organs
+  else:
+    raw_organs_val = request.data.get('extra_organs')
+    if raw_organs_val in (None, ''):
+      raw_organs = []
+    elif isinstance(raw_organs_val, str) and raw_organs_val.strip().startswith(
+        '['
+    ):
+      try:
+        parsed_organs = json.loads(raw_organs_val)
+      except json.JSONDecodeError as exc:
+        raise serializers.ValidationError(
+            {'extra_organs': ['Invalid JSON array for extra_organs.']}
+        ) from exc
+      if not isinstance(parsed_organs, list):
+        raise serializers.ValidationError(
+            {'extra_organs': ['Expected a list of organs.']}
+        )
+      raw_organs = parsed_organs
+    elif isinstance(raw_organs_val, list):
+      raw_organs = raw_organs_val
+    else:
+      raise serializers.ValidationError(
+          {'extra_organs': ['Expected a list of organs.']}
+      )
+
+  base64_field = Base64ImageField()
+  sanitized_pairs = []
+  for idx, raw_item in enumerate(raw_images):
+    organ = _normalize_organ(
+        raw_organs[idx] if idx < len(raw_organs) else None,
+        field_name='extra_organs',
+    )
+    if isinstance(raw_item, str):
+      try:
+        file_obj = base64_field.to_internal_value(raw_item)
+      except serializers.ValidationError as exc:
+        raise serializers.ValidationError({'extra_images': exc.detail}) from exc
+    else:
+      file_obj = raw_item
+
+    try:
+      sanitized_file = sanitize_observation_image(file_obj)
+    except serializers.ValidationError as exc:
+      raise serializers.ValidationError({'extra_images': exc.detail}) from exc
+    sanitized_pairs.append((sanitized_file, organ))
+
+  return sanitized_pairs
+
+
+def _run_identification_for_observation(
+    observation,
+    request,
+    species_type=None,
+    organ=None,
+):
+  """Run PlantNet or Gemini identification using primary + extra photos."""
+  target_type = species_type or observation.type
+  target_organ = organ or observation.organ
+  extra_photos = list(observation.extra_photos.all())
+
+  if target_type == Species.PLANT_TYPE:
+    extra_images = [
+        (photo.image.path, photo.organ)
+        for photo in extra_photos
+        if photo.image
+    ]
+    if extra_images:
+      response = plantnet.plantnet_identify(
+          image_path=observation.image.path,
+          organ=target_organ,
+          extra_images=extra_images,
+      )
+    else:
+      response = plantnet.plantnet_identify(
+          image_path=observation.image.path,
+          organ=target_organ,
+      )
+  elif target_type == Species.BIRD_TYPE:
+    extra_paths = [photo.image.path for photo in extra_photos if photo.image]
+    if extra_paths:
+      response = gemini.gemini_identify_few_shot(
+          image_path=observation.image.path,
+          location=observation.location,
+          observed_at=observation.datetime,
+          extra_image_paths=extra_paths,
+      )
+    else:
+      response = gemini.gemini_identify_few_shot(
+          image_path=observation.image.path,
+          location=observation.location,
+          observed_at=observation.datetime,
+      )
+  elif target_type == Species.INSECT_TYPE:
+    extra_paths = [photo.image.path for photo in extra_photos if photo.image]
+    if extra_paths:
+      response = gemini.gemini_identify_insect(
+          image_path=observation.image.path,
+          location=observation.location,
+          observed_at=observation.datetime,
+          extra_image_paths=extra_paths,
+      )
+    else:
+      response = gemini.gemini_identify_insect(
+          image_path=observation.image.path,
+          location=observation.location,
+          observed_at=observation.datetime,
+      )
+  else:
+    raise ValueError(f'Unsupported observation type: {target_type}')
+
+  return serialize_identification_response(response, request=request)
 
 
 def _prefetch_user_illustrations(queryset, user):
@@ -281,8 +494,102 @@ class SpeciesObservationsList(generics.ListAPIView):
     return (
         Observation.objects.filter(user=user, species=species_id)
         .select_related('species', 'regional_rarity')
+        .prefetch_related('extra_photos')
         .order_by('-datetime')
     )
+
+
+class SpeciesSearch(APIView):
+  """Authenticated lightweight species search by common or scientific name."""
+
+  permission_classes = [permissions.IsAuthenticated]
+  MAX_RESULTS = 20
+
+  def get(self, request, *args, **kwargs):
+    query = (request.query_params.get('q') or '').strip()
+    species_type = (request.query_params.get('type') or '').strip().lower()
+
+    if species_type and species_type not in VALID_SPECIES_TYPES:
+      return Response(
+          {'error': 'Invalid species type.'},
+          status=status.HTTP_400_BAD_REQUEST,
+      )
+
+    if not query:
+      return Response([], status=status.HTTP_200_OK)
+
+    base_qs = Species.objects.all()
+    if species_type:
+      base_qs = base_qs.filter(type=species_type)
+
+    # Pull prefix matches first plus a bounded substring pool ordered by popularity.
+    prefix_candidates = list(
+        base_qs.filter(scientificNameWithoutAuthor__istartswith=query)
+        .order_by(F('number_of_occurrences').desc(nulls_last=True), 'id')[:60]
+    )
+    substring_candidates = list(
+        base_qs.filter(
+            Q(scientificNameWithoutAuthor__icontains=query)
+            | Q(commonNames__icontains=query)
+        )
+        .order_by(F('number_of_occurrences').desc(nulls_last=True), 'id')[:200]
+    )
+
+    seen_ids = set()
+    query_lower = query.lower()
+    matched = []
+    for species in prefix_candidates + substring_candidates:
+      if species.id in seen_ids:
+        continue
+      seen_ids.add(species.id)
+      sci_lower = (species.scientificNameWithoutAuthor or '').lower()
+      common_names = [
+          cn.strip()
+          for cn in (species.commonNames or [])
+          if isinstance(cn, str) and cn.strip()
+      ]
+      common_lowers = [cn.lower() for cn in common_names]
+      sci_match = query_lower in sci_lower
+      common_match = any(query_lower in cn for cn in common_lowers)
+      if not (sci_match or common_match):
+        continue
+
+      exact_match = (sci_lower == query_lower) or any(
+          cn == query_lower for cn in common_lowers
+      )
+      common_prefix = any(cn.startswith(query_lower) for cn in common_lowers)
+      sci_prefix = sci_lower.startswith(query_lower)
+      has_common = bool(common_names)
+      sort_key = (
+          0 if exact_match else 1,
+          0 if common_prefix else 1,
+          0 if sci_prefix else 1,
+          0 if has_common else 1,
+          0 if common_match else 1,
+          -(species.number_of_occurrences or 0),
+          (common_names[0] if common_names else species.scientificNameWithoutAuthor).lower(),
+      )
+      matched.append((sort_key, species))
+
+    matched.sort(key=lambda item: item[0])
+    top_species = [species for _, species in matched[: self.MAX_RESULTS]]
+
+    user_illustrations_by_species_id = {
+        ui.species_id: ui
+        for ui in UserSpeciesIllustration.objects.filter(
+            user=request.user,
+            species_id__in=[s.id for s in top_species],
+        )
+    }
+    serializer = SpeciesSearchSerializer(
+        top_species,
+        many=True,
+        context={
+            'request': request,
+            'user_illustrations_by_species_id': user_illustrations_by_species_id,
+        },
+    )
+    return Response(serializer.data, status=status.HTTP_200_OK)
 
 
 class ObservationListCreate(generics.ListCreateAPIView):
@@ -296,9 +603,11 @@ class ObservationListCreate(generics.ListCreateAPIView):
 
   def get_queryset(self):
     user = self.request.user
-    return Observation.objects.filter(
-        user=user, species__isnull=False
-    ).select_related('species', 'regional_rarity')
+    return (
+        Observation.objects.filter(user=user, species__isnull=False)
+        .select_related('species', 'regional_rarity')
+        .prefetch_related('extra_photos')
+    )
 
   def create(self, request, *args, **kwargs):
     serializer = ObservationSerializer(
@@ -306,44 +615,34 @@ class ObservationListCreate(generics.ListCreateAPIView):
     )
     try:
       serializer.is_valid(raise_exception=True)
+      parsed_extra_photos = _parse_extra_photos(request)
     except serializers.ValidationError as e:
       logger.error(e)
       raise e
+
     # Save the serializer first so we can access the image
     observation = serializer.save(user=self.request.user)
+    created_extra_photos = []
 
-    # Run identification service
+    # Save optional extra photos and run identification service
     try:
-      if observation.type == Species.PLANT_TYPE:
-        response = plantnet.plantnet_identify(
-            image_path=observation.image.path, organ=observation.organ
+      for sanitized_file, extra_organ in parsed_extra_photos:
+        created_extra_photos.append(
+            ObservationPhoto.objects.create(
+                observation=observation,
+                image=sanitized_file,
+                organ=extra_organ,
+            )
         )
-        observation.identification_response = serialize_identification_response(
-            response, request=request
-        )
-        observation.save()
-      elif observation.type == Species.BIRD_TYPE:
-        response = gemini.gemini_identify_few_shot(
-            image_path=observation.image.path,
-            location=observation.location,
-            observed_at=observation.datetime,
-        )
-        observation.identification_response = serialize_identification_response(
-            response, request=request
-        )
-        observation.save()
-      elif observation.type == Species.INSECT_TYPE:
-        response = gemini.gemini_identify_insect(
-            image_path=observation.image.path,
-            location=observation.location,
-            observed_at=observation.datetime,
-        )
-        observation.identification_response = serialize_identification_response(
-            response, request=request
-        )
-        observation.save()
-    except Exception as e:
+      observation.identification_response = _run_identification_for_observation(
+          observation, request=request
+      )
+      observation.save(update_fields=['identification_response'])
+    except Exception:
       logger.exception('Identification failed for observation %s', observation.pk)
+      for extra_photo in created_extra_photos:
+        if extra_photo.image:
+          extra_photo.image.delete(save=False)
       if observation.image:
         observation.image.delete(save=False)
       observation.delete()
@@ -352,6 +651,11 @@ class ObservationListCreate(generics.ListCreateAPIView):
           status=status.HTTP_502_BAD_GATEWAY,
       )
 
+    observation = (
+        Observation.objects.select_related('species', 'regional_rarity')
+        .prefetch_related('extra_photos')
+        .get(pk=observation.pk)
+    )
     serializer = ObservationSerializer(
         instance=observation, context={'request': request}
     )
@@ -591,6 +895,205 @@ class ObservationUpdate(generics.RetrieveUpdateAPIView):
     return achievements, created_notifications
 
 
+class ObservationCorrect(generics.GenericAPIView):
+  """Allow the owner of an observation to re-identify or reassign its species in place."""
+
+  serializer_class = ObservationSerializer
+  permission_classes = [permissions.IsAuthenticated, IsOwner]
+  throttle_scope = 'ai_generation'
+
+  def get_queryset(self):
+    return (
+        Observation.objects.filter(user=self.request.user)
+        .select_related('species', 'regional_rarity')
+        .prefetch_related('extra_photos')
+    )
+
+  def _is_reidentify_request(self):
+    raw = self.request.data.get('reidentify', False)
+    if isinstance(raw, bool):
+      return raw
+    if isinstance(raw, str):
+      return raw.strip().lower() in ('true', '1', 'yes')
+    return bool(raw)
+
+  def get_throttles(self):
+    if self.request.method == 'POST' and self._is_reidentify_request():
+      return [ScopedRateThrottle()]
+    return []
+
+  def post(self, request, *args, **kwargs):
+    observation = self.get_object()
+
+    if self._is_reidentify_request():
+      return self._handle_reidentify(request, observation)
+    return self._handle_assign_species(request, observation)
+
+  def _handle_reidentify(self, request, observation):
+    raw_type = request.data.get('type')
+    if raw_type not in (None, ''):
+      target_type = str(raw_type).strip().lower()
+      if target_type not in VALID_SPECIES_TYPES:
+        return Response(
+            {'error': 'Invalid species type.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    else:
+      target_type = observation.type
+
+    raw_organ = request.data.get('organ')
+    if raw_organ not in (None, ''):
+      try:
+        target_organ = _normalize_organ(raw_organ, field_name='organ')
+      except serializers.ValidationError:
+        return Response(
+            {'error': 'Invalid organ.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    else:
+      target_organ = observation.organ
+
+    if not observation.image:
+      return Response(
+          {'error': 'Observation has no image to identify.'},
+          status=status.HTTP_400_BAD_REQUEST,
+      )
+
+    try:
+      id_response = _run_identification_for_observation(
+          observation,
+          request=request,
+          species_type=target_type,
+          organ=target_organ,
+      )
+    except Exception:
+      logger.exception(
+          'Re-identification failed for observation %s', observation.pk
+      )
+      return Response(
+          {'error': 'Species identification failed. Please try again.'},
+          status=status.HTTP_502_BAD_GATEWAY,
+      )
+
+    observation.type = target_type
+    observation.organ = target_organ
+    observation.identification_response = id_response
+    observation.save(update_fields=['type', 'organ', 'identification_response'])
+
+    serializer = ObservationSerializer(
+        instance=observation, context={'request': request}
+    )
+    return Response(serializer.data, status=status.HTTP_200_OK)
+
+  def _handle_assign_species(self, request, observation):
+    raw_candidate_index = request.data.get('candidate_index')
+    raw_species_id = request.data.get('species_id')
+    has_candidate = raw_candidate_index is not None
+    has_species_id = raw_species_id is not None
+
+    if has_candidate == has_species_id:
+      return Response(
+          {'error': 'Provide either candidate_index or species_id.'},
+          status=status.HTTP_400_BAD_REQUEST,
+      )
+
+    with transaction.atomic():
+      instance = (
+          Observation.objects.select_for_update()
+          .select_related('species', 'regional_rarity')
+          .get(pk=observation.pk, user=request.user)
+      )
+
+      if has_candidate:
+        if isinstance(raw_candidate_index, bool):
+          return Response(
+              {'error': 'Invalid species candidate index.'},
+              status=status.HTTP_400_BAD_REQUEST,
+          )
+        try:
+          idx = int(raw_candidate_index)
+        except (TypeError, ValueError):
+          return Response(
+              {'error': 'Invalid species candidate index.'},
+              status=status.HTTP_400_BAD_REQUEST,
+          )
+        results = (instance.identification_response or {}).get('results', [])
+        if idx < 0 or idx >= len(results):
+          return Response(
+              {'error': 'Species candidate index out of range.'},
+              status=status.HTTP_400_BAD_REQUEST,
+          )
+        try:
+          species_id = results[idx]['species']['id']
+          target_species = Species.objects.get(pk=species_id)
+        except (KeyError, TypeError, Species.DoesNotExist):
+          return Response(
+              {'error': 'Selected species does not exist.'},
+              status=status.HTTP_400_BAD_REQUEST,
+          )
+      else:
+        if isinstance(raw_species_id, bool):
+          return Response(
+              {'error': 'Invalid species_id.'},
+              status=status.HTTP_400_BAD_REQUEST,
+          )
+        try:
+          species_id = int(raw_species_id)
+        except (TypeError, ValueError):
+          return Response(
+              {'error': 'Invalid species_id.'},
+              status=status.HTTP_400_BAD_REQUEST,
+          )
+        try:
+          target_species = Species.objects.get(pk=species_id)
+        except Species.DoesNotExist:
+          return Response(
+              {'error': 'Selected species does not exist.'},
+              status=status.HTTP_400_BAD_REQUEST,
+          )
+
+      old_species = instance.species
+      instance.species = target_species
+      instance.type = target_species.type
+      instance.save(update_fields=['species', 'type'])
+
+      rate_observation_rarity(instance)
+
+      if old_species is not None and old_species.id != target_species.id:
+        has_other_obs_of_old_species = Observation.objects.filter(
+            user=request.user, species=old_species
+        ).exists()
+        if not has_other_obs_of_old_species:
+          illustrations_to_remove = list(
+              UserSpeciesIllustration.objects.filter(
+                  user=request.user, species=old_species
+              )
+          )
+        else:
+          illustrations_to_remove = list(
+              UserSpeciesIllustration.objects.filter(
+                  user=request.user,
+                  species=old_species,
+                  source_observation=instance,
+              )
+          )
+        for user_illustration in illustrations_to_remove:
+          illustration_field = user_illustration.illustration
+          user_illustration.delete()
+          if illustration_field:
+            illustration_field.delete(save=False)
+
+    refreshed = (
+        Observation.objects.select_related('species', 'regional_rarity')
+        .prefetch_related('extra_photos')
+        .get(pk=observation.pk)
+    )
+    serializer = ObservationSerializer(
+        instance=refreshed, context={'request': request}
+    )
+    return Response(serializer.data, status=status.HTTP_200_OK)
+
+
 class ObservationDelete(generics.DestroyAPIView):
   """Allows the owner of an observation to delete it."""
 
@@ -602,9 +1105,14 @@ class ObservationDelete(generics.DestroyAPIView):
     user = instance.user
     species = instance.species
     image_field = instance.image
+    extra_image_fields = [
+        photo.image for photo in instance.extra_photos.all() if photo.image
+    ]
     super().perform_destroy(instance)
     if image_field:
       image_field.delete(save=False)
+    for extra_image_field in extra_image_fields:
+      extra_image_field.delete(save=False)
     if species is not None and not Observation.objects.filter(
         user=user, species=species
     ).exists():

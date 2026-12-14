@@ -24,6 +24,7 @@ _client_lock = threading.Lock()
 client = None
 
 MAX_IDENTIFICATION_IMAGE_DIM = 1536
+MAX_GEMINI_EXTRA_IMAGES = 4
 
 _MONTH_NAMES = (
     '',
@@ -60,6 +61,19 @@ def _load_image_for_gemini(image_path: str) -> PIL.Image.Image:
             image = raw_img.copy()
         image.thumbnail((MAX_IDENTIFICATION_IMAGE_DIM, MAX_IDENTIFICATION_IMAGE_DIM))
     return image
+
+
+def _load_images_for_gemini(
+    image_path: str,
+    extra_image_paths: tp.Optional[tp.Sequence[str]] = None,
+) -> list[PIL.Image.Image]:
+    """Load the primary image plus up to MAX_GEMINI_EXTRA_IMAGES additional angle images."""
+    images = [_load_image_for_gemini(image_path)]
+    if extra_image_paths:
+        for extra_path in list(extra_image_paths)[:MAX_GEMINI_EXTRA_IMAGES]:
+            if extra_path:
+                images.append(_load_image_for_gemini(extra_path))
+    return images
 
 
 def _parse_numeric_coordinates(location: tp.Any) -> tp.Optional[tp.Tuple[float, float]]:
@@ -522,6 +536,7 @@ def gemini_identify_few_shot(
     location: tp.Any,
     model_id: str = 'gemini-4-hydrogen',
     observed_at: tp.Optional[tp.Any] = None,
+    extra_image_paths: tp.Optional[tp.Sequence[str]] = None,
 ) -> IdentificationResponse:
     """Identify a bird species through the Gemini API.
 
@@ -530,13 +545,14 @@ def gemini_identify_few_shot(
         location (dict | Any): gps coordinates to include as metadata
         model_id (str): Gemini model identifier
         observed_at (datetime | date | str | None): optional observation timestamp for season/month context
+        extra_image_paths (Sequence[str] | None): optional additional angle image paths (up to 4)
 
     Returns:
         IdentificationResponse: identification response for the input image
     """
-    image = _load_image_for_gemini(image_path)
+    images = _load_images_for_gemini(image_path, extra_image_paths=extra_image_paths)
     metadata = _format_metadata(location, observed_at=observed_at)
-    contents = (PROMPT_PREFIX, metadata, image)
+    contents = (PROMPT_PREFIX, metadata, *images)
 
     response = _get_client().models.generate_content(
         model=model_id,
@@ -594,11 +610,12 @@ def gemini_identify_insect(
     model_id: str = 'gemini-4-hydrogen',
     use_gbif: bool = True,
     observed_at: tp.Optional[tp.Any] = None,
+    extra_image_paths: tp.Optional[tp.Sequence[str]] = None,
 ) -> IdentificationResponse:
     """Identify an insect or terrestrial arthropod via Gemini, creating new Species on-the-fly."""
-    image = _load_image_for_gemini(image_path)
+    images = _load_images_for_gemini(image_path, extra_image_paths=extra_image_paths)
     metadata = _format_metadata(location, observed_at=observed_at)
-    contents = (INSECT_PROMPT_PREFIX, metadata, image)
+    contents = (INSECT_PROMPT_PREFIX, metadata, *images)
 
     response = _get_client().models.generate_content(
         model=model_id,

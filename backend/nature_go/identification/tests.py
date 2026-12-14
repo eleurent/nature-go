@@ -183,6 +183,39 @@ class BirdGeminiIdentificationTests(TestCase):
         self.assertEqual(mock_client_cls.call_count, 1)
         self.assertTrue(all(r is created_client for r in results))
 
+    @patch('identification.gemini.genai.Client')
+    def test_bird_id_supports_up_to_4_extra_angle_images(self, mock_client_cls):
+        mock_response = MagicMock()
+        mock_response.text = json.dumps([
+            {
+                'commonName': 'Common kingfisher',
+                'scientificName': 'Alcedo atthis',
+                'confidence': 0.92,
+            }
+        ])
+        mock_client = MagicMock()
+        mock_client.models.generate_content.return_value = mock_response
+        mock_client_cls.return_value = mock_client
+
+        extra_paths = [_create_temp_image(size=(2000, 1000)) for _ in range(5)]
+        try:
+            result = gemini.gemini_identify_few_shot(
+                image_path=self.image_path,
+                location={'latitude': 48.8566, 'longitude': 2.3522},
+                observed_at=datetime(2026, 4, 15, tzinfo=timezone.utc),
+                extra_image_paths=extra_paths,
+            )
+            self.assertEqual(len(result.candidates), 1)
+            contents = mock_client.models.generate_content.call_args.kwargs['contents']
+            # 2 text entries (prompt + metadata) + 1 primary + 4 capped extras = 7
+            self.assertEqual(len(contents), 7)
+            for sent_img in contents[2:]:
+                self.assertLessEqual(max(sent_img.size), 1536)
+        finally:
+            for p in extra_paths:
+                if os.path.exists(p):
+                    os.remove(p)
+
 
 class InsectGeminiHardeningTests(TestCase):
     def setUp(self):
@@ -450,6 +483,31 @@ class InsectGeminiHardeningTests(TestCase):
         )
         mock_count.assert_not_called()
 
+    @patch('identification.gemini.gbif.match_arthropod_species', return_value=None)
+    @patch('identification.gemini.genai.Client')
+    def test_insect_id_supports_extra_angle_images(self, mock_client_cls, _mock_gbif):
+        mock_client = MagicMock()
+        mock_client.models.generate_content.return_value = MagicMock(text='[]')
+        mock_client_cls.return_value = mock_client
+
+        extra_paths = [_create_temp_image(size=(1800, 1800)) for _ in range(2)]
+        try:
+            result = gemini.gemini_identify_insect(
+                image_path=self.image_path,
+                location={'latitude': 48.8, 'longitude': 2.3},
+                extra_image_paths=extra_paths,
+            )
+            self.assertEqual(result.candidates, [])
+            contents = mock_client.models.generate_content.call_args.kwargs['contents']
+            # prompt + metadata + primary + 2 extras = 5
+            self.assertEqual(len(contents), 5)
+            for sent_img in contents[2:]:
+                self.assertLessEqual(max(sent_img.size), 1536)
+        finally:
+            for p in extra_paths:
+                if os.path.exists(p):
+                    os.remove(p)
+
 
 class PlantNetIdentificationTests(TestCase):
     def test_parse_plantnet_is_non_destructive_for_curated_species(self):
@@ -551,3 +609,45 @@ class PlantNetIdentificationTests(TestCase):
             response.candidates[0].species.scientificNameWithoutAuthor,
             'Campanula rotundifolia',
         )
+
+    @patch('identification.plantnet.requests.post')
+    def test_plantnet_identify_multi_photo_multi_organ_and_caps_at_4_extras(self, mock_post):
+        captured_files = []
+
+        def fake_post(url, files=None, data=None, params=None, timeout=None):
+            captured_files.extend(files or [])
+            mock_resp = MagicMock()
+            mock_resp.json.return_value = {'results': []}
+            return mock_resp
+
+        mock_post.side_effect = fake_post
+        paths = [_create_temp_image(size=(64, 64)) for _ in range(6)]
+        try:
+            plantnet.plantnet_identify(
+                paths[0],
+                'flower',
+                extra_images=[
+                    (paths[1], 'leaf'),
+                    (paths[2], 'whole'),
+                    (paths[3], 'bark'),
+                    (paths[4], 'fruit'),
+                    (paths[5], 'leaf'),  # 5th extra should be capped
+                ],
+            )
+            mock_post.assert_called_once()
+            call_kwargs = mock_post.call_args.kwargs
+            self.assertEqual(
+                call_kwargs['data'],
+                {'organs': ['flower', 'leaf', 'auto', 'bark', 'fruit']},
+            )
+            self.assertEqual(len(captured_files), 5)
+            self.assertEqual(
+                [entry[1][0] for entry in captured_files],
+                [os.path.basename(p) for p in paths[:5]],
+            )
+            for _, (_, fh) in captured_files:
+                self.assertTrue(fh.closed)
+        finally:
+            for p in paths:
+                if os.path.exists(p):
+                    os.remove(p)

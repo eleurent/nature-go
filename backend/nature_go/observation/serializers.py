@@ -1,13 +1,14 @@
 from io import BytesIO
 import os
 
-from django.core.files.base import ContentFile
+from django.core.files.base import ContentFile, File as DjangoFile
 from PIL import Image, ImageOps, features as pil_features
 from rest_framework import serializers
 from drf_extra_fields.fields import Base64ImageField
 
 from observation.models import (
     Observation,
+    ObservationPhoto,
     RARITY_RANK,
     Species,
     UserSpeciesIllustration,
@@ -63,10 +64,27 @@ def sanitize_observation_image(image_file, max_dim=MAX_OBSERVATION_IMAGE_DIM):
     return ContentFile(buffer.getvalue(), name=f'{base_name}{ext}')
 
 
+class FlexibleImageField(Base64ImageField):
+    """Accepts either an uploaded image File or a base64/data-URL string."""
+
+    def to_internal_value(self, data):
+        if isinstance(data, DjangoFile):
+            return serializers.ImageField.to_internal_value(self, data)
+        return super().to_internal_value(data)
+
+
+class ObservationPhotoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ObservationPhoto
+        fields = ['id', 'image', 'organ']
+        read_only_fields = ['id', 'image', 'organ']
+
+
 class ObservationSerializer(serializers.ModelSerializer):
     user = serializers.ReadOnlyField(source='user.username')
     identification_response = serializers.ReadOnlyField()
-    image = Base64ImageField(required=False)
+    image = FlexibleImageField(required=False)
+    extra_photos = ObservationPhotoSerializer(many=True, read_only=True)
     species_display_name = serializers.SerializerMethodField()
     rarity = serializers.SerializerMethodField()
     rarity_reason = serializers.ReadOnlyField()
@@ -78,6 +96,7 @@ class ObservationSerializer(serializers.ModelSerializer):
             'id',
             'user',
             'image',
+            'extra_photos',
             'type',
             'organ',
             'species',
@@ -236,6 +255,18 @@ class SpeciesListSerializer(SpeciesSmallSerializer):
         if best_obs is not None:
             return normalize_rarity(best_obs.rarity)
         return obj.rarity
+
+
+class SpeciesSearchSerializer(SpeciesSmallSerializer):
+    class Meta:
+        model = Species
+        fields = [
+            'id',
+            'commonNames',
+            'scientificNameWithoutAuthor',
+            'type',
+            'illustration_url',
+        ]
 
 
 class SpeciesSerializer(SpeciesSmallSerializer):

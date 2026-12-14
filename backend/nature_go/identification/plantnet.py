@@ -1,12 +1,15 @@
+import contextlib
 import json
 import logging
 import os
+import typing as tp
 import requests
 from observation.models import Species, IdentificationCandidate, IdentificationResponse
 
 logger = logging.getLogger(__name__)
 
 PLANTNET_API_KEY = os.environ.get('PLANTNET_API_KEY', None)
+MAX_PLANTNET_EXTRA_IMAGES = 4
 
 
 def parse_plantnet(plantnet_response: dict) -> IdentificationResponse:
@@ -74,13 +77,23 @@ def parse_plantnet(plantnet_response: dict) -> IdentificationResponse:
     return IdentificationResponse(candidates=candidates)
 
 
-def plantnet_identify(image_path: str, organ: str, mock: bool = False):
+def _map_plantnet_organ(organ: tp.Optional[str]) -> str:
+    return 'auto' if organ in ('whole', 'auto', '', None) else organ
+
+
+def plantnet_identify(
+    image_path: str,
+    organ: str,
+    mock: bool = False,
+    extra_images: tp.Optional[tp.Sequence[tp.Tuple[str, str]]] = None,
+):
     """Identify a plant through the PlantNet API.
 
     Args:
         image_path (str): path to an image file
         organ (str): organ depicted in the image, in [leaf, flower, fruit, bark, auto, whole]
         mock (bool, optional): Mock API call, for testing. Defaults to False.
+        extra_images (Sequence[Tuple[str, str]], optional): Up to 4 additional (image_path, organ) pairs.
 
     Returns:
         IdentificationResponse: PlantNet API identification candidates
@@ -93,13 +106,21 @@ def plantnet_identify(image_path: str, organ: str, mock: bool = False):
         'lang': 'en',
         'api-key': PLANTNET_API_KEY
     }
-    plantnet_organ = 'auto' if organ in ('whole', 'auto', '', None) else organ
-    data = {'organs': [plantnet_organ]}
-    filename = os.path.basename(image_path)
+    image_entries = [(image_path, _map_plantnet_organ(organ))]
+    if extra_images:
+        for extra_path, extra_organ in list(extra_images)[:MAX_PLANTNET_EXTRA_IMAGES]:
+            if extra_path:
+                image_entries.append((extra_path, _map_plantnet_organ(extra_organ)))
+
+    data = {'organs': [entry_organ for _, entry_organ in image_entries]}
     try:
-        with open(image_path, 'rb') as image_data:
+        with contextlib.ExitStack() as stack:
             files = [
-                ('images', (filename, image_data))
+                (
+                    'images',
+                    (os.path.basename(entry_path), stack.enter_context(open(entry_path, 'rb'))),
+                )
+                for entry_path, _ in image_entries
             ]
             response = requests.post(url, files=files, data=data, params=params, timeout=30)
         response.raise_for_status()
