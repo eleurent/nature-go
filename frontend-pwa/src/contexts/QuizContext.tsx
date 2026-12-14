@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useReducer, useMemo, ReactNode } from 'react';
+import axios from 'axios';
 import { api, endpoints } from '@/lib/api';
 import { GameNotification } from '@/contexts/NotificationContext';
 import { Achievements } from '@/lib/AchievementModal';
@@ -198,6 +199,12 @@ export function QuizProvider({ children }: { children: ReactNode }) {
           const response = await api.get(endpoints.quiz.random);
           dispatch({ type: 'SET_QUIZ', quiz: response.data });
         } catch (error) {
+          // Backend returns 400 when user has no observed species with quiz questions yet;
+          // treat that as a clean empty state rather than a network/server error.
+          if (axios.isAxiosError(error) && error.response?.status === 400) {
+            dispatch({ type: 'CLEAR' });
+            return;
+          }
           console.error('Failed to fetch quiz', error);
           dispatch({
             type: 'FETCH_ERROR',

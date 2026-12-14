@@ -155,10 +155,20 @@ function PosterDetailContent() {
   const [posterError, setPosterError] = useState<string | null>(null);
   const [posterList, setPosterList] = useState<PosterListItem[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [generationTick, setGenerationTick] = useState(0);
   const canvasRef = useRef<HTMLDivElement>(null);
+  const mountedRef = useRef(true);
+  const isGeneratingRef = useRef(false);
   const activePosterIdRef = useRef<string>('');
   const attemptedSpeciesIdsRef = useRef<Set<number>>(new Set());
   const [canvasWidth, setCanvasWidth] = useState(340);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const posterId = searchParams.get('id') || '';
 
@@ -243,9 +253,10 @@ function PosterDetailContent() {
     }
   };
 
-  // Generate missing illustrations sequentially with a per-species attempt guard to prevent infinite loops
+  // Generate missing illustrations sequentially with a ref re-entrancy lock and per-species
+  // attempt guard (avoids effect cleanup cancelling the in-flight POST or infinite retry loops).
   useEffect(() => {
-    if (!posterData || isGenerating) return;
+    if (!posterData || isGeneratingRef.current) return;
     if (posterData.poster_id !== activePosterIdRef.current) return;
 
     const missingSpecies = posterData.species.find(
@@ -256,14 +267,13 @@ function PosterDetailContent() {
     const targetSpeciesId = missingSpecies.id;
     const targetPosterId = posterData.poster_id;
     attemptedSpeciesIdsRef.current.add(targetSpeciesId);
-
-    let cancelled = false;
+    isGeneratingRef.current = true;
     setIsGenerating(true);
 
     api
       .post(endpoints.species.generateIllustration(targetSpeciesId), {}, { timeout: 60000 })
       .then(() => {
-        if (!cancelled && activePosterIdRef.current === targetPosterId) {
+        if (mountedRef.current && activePosterIdRef.current === targetPosterId) {
           return fetchPosterData(targetPosterId);
         }
       })
@@ -271,15 +281,13 @@ function PosterDetailContent() {
         console.error('Failed to generate illustration:', error);
       })
       .finally(() => {
-        if (!cancelled) {
+        isGeneratingRef.current = false;
+        if (mountedRef.current) {
           setIsGenerating(false);
+          setGenerationTick((t) => t + 1);
         }
       });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [posterData, isGenerating, fetchPosterData]);
+  }, [posterData, generationTick, fetchPosterData]);
 
   const { placed, height: canvasHeight, captionWidth } = useMemo(
     () => layoutPosterSpecimens(posterData?.species || [], canvasWidth),
