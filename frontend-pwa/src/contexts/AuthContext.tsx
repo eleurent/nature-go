@@ -4,6 +4,7 @@ import axios from 'axios';
 import React, { createContext, useContext, useReducer, useEffect, useMemo, ReactNode } from 'react';
 import { api, endpoints, setAuthToken, setOnUnauthorized } from '@/lib/api';
 import { storage } from '@/lib/storage';
+import { clearAllSpecimens } from '@/lib/specimenQueue';
 
 interface AuthState {
   isLoading: boolean;
@@ -98,6 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         api.post(endpoints.auth.logout).catch(() => {});
         setAuthToken(null);
         storage.remove('userToken');
+        clearAllSpecimens().catch(() => {});
         if (typeof window !== 'undefined' && 'caches' in window) {
           caches
             .keys()

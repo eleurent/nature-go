@@ -3,12 +3,16 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
+import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 import { useObservation } from '@/contexts/ObservationContext';
+import { useSpecimenQueue } from '@/contexts/SpecimenQueueContext';
 import { useNotifications } from '@/contexts/NotificationContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { api, endpoints } from '@/lib/api';
+import { clearActiveDraft, normalizeSpecimenOrgan } from '@/lib/specimenQueue';
 import AchievementModal, { Achievements } from '@/lib/AchievementModal';
 import TopBar from '@/components/ui/TopBar';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
@@ -40,11 +44,18 @@ export default function ObservationSelectPage() {
   const router = useRouter();
   const { authState } = useAuth();
   const { observationState, observationMethods } = useObservation();
+  const { enqueueSpecimen, updateSpecimen, removeSpecimen, isAvailable } =
+    useSpecimenQueue();
   const { enqueueNotifications, markAsRead } = useNotifications();
   const { profileMethods } = useUserProfile();
-  const [isLoading, setIsLoading] = useState(true);
+  const isOnline = useOnlineStatus();
+
+  const [isLoading, setIsLoading] = useState(!observationState.data);
   const [isConfirming, setIsConfirming] = useState(false);
   const [identifyError, setIdentifyError] = useState<string | null>(null);
+  const [isNetworkFailure, setIsNetworkFailure] = useState(false);
+  const [isSavingToSatchel, setIsSavingToSatchel] = useState(false);
+  const [satchelSaveError, setSatchelSaveError] = useState<string | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [lastSelectedIndex, setLastSelectedIndex] = useState<number | null>(null);
   const [xpModalVisible, setXpModalVisible] = useState(false);
@@ -56,6 +67,8 @@ export default function ObservationSelectPage() {
     try {
       setIsLoading(true);
       setIdentifyError(null);
+      setIsNetworkFailure(false);
+      setSatchelSaveError(null);
       setConfirmError(null);
 
       const formData = new FormData();
@@ -78,9 +91,25 @@ export default function ObservationSelectPage() {
       });
 
       observationMethods.setObservationData(response.data);
+
+      // If this came from a queued item, persist the server draft so it stays ready if interrupted
+      if (observationState.queueId && response.data?.id) {
+        updateSpecimen(observationState.queueId, {
+          status: 'ready',
+          errorMessage: undefined,
+          serverObservationId: response.data.id,
+          identificationResponse: response.data,
+        }).catch(() => {});
+      }
     } catch (err) {
       console.error('Failed to identify species:', err);
-      setIdentifyError('Could not identify this photo. Please try again.');
+      const networkErr = !axios.isAxiosError(err) || !err.response;
+      setIsNetworkFailure(networkErr);
+      setIdentifyError(
+        networkErr
+          ? 'Connection lost before identification completed. Save this specimen to your Field Satchel and identify it when back online.'
+          : 'Could not identify this photo. Please try again.'
+      );
     } finally {
       setIsLoading(false);
     }
@@ -90,7 +119,9 @@ export default function ObservationSelectPage() {
     observationState.organ,
     observationState.location,
     observationState.datetime,
+    observationState.queueId,
     observationMethods,
+    updateSpecimen,
   ]);
 
   useEffect(() => {
@@ -101,11 +132,14 @@ export default function ObservationSelectPage() {
       return;
     }
 
+    if (!observationState.draftHydrated) return;
+
     if (!observationState.image) {
       router.replace('/camera');
       return;
     }
 
+    // Already populated (e.g. from a 'ready' Field Satchel specimen) — skip POST
     if (observationState.data) {
       setIsLoading(false);
       return;
@@ -115,7 +149,59 @@ export default function ObservationSelectPage() {
     if (hasSubmittedRef.current) return;
     hasSubmittedRef.current = true;
     sendObservation();
-  }, [authState.isLoading, authState.userToken, observationState.image, observationState.data, router, sendObservation]);
+  }, [
+    authState.isLoading,
+    authState.userToken,
+    observationState.draftHydrated,
+    observationState.image,
+    observationState.data,
+    router,
+    sendObservation,
+  ]);
+
+  const handleSaveToSatchel = async () => {
+    if (!observationState.image || isSavingToSatchel) return;
+    setSatchelSaveError(null);
+    setIsSavingToSatchel(true);
+
+    try {
+      const normalizedOrgan =
+        observationState.type === 'plant'
+          ? normalizeSpecimenOrgan(observationState.organ)
+          : 'whole';
+      const datetime = observationState.datetime || new Date().toISOString();
+
+      if (observationState.queueId) {
+        await updateSpecimen(observationState.queueId, {
+          type: observationState.type,
+          organ: normalizedOrgan,
+          location: observationState.location,
+          datetime,
+          status: 'pending',
+          errorMessage: undefined,
+        });
+      } else {
+        await enqueueSpecimen({
+          imageBase64: observationState.image,
+          type: observationState.type,
+          organ: normalizedOrgan,
+          datetime,
+          location: observationState.location,
+        });
+      }
+
+      navigatingAwayRef.current = true;
+      observationMethods.clearObservation();
+      router.replace('/queue');
+    } catch (err) {
+      setSatchelSaveError(
+        err instanceof Error
+          ? err.message
+          : 'Could not save specimen to your Field Satchel.'
+      );
+      setIsSavingToSatchel(false);
+    }
+  };
 
   const finishAndNavigate = useCallback(
     (data?: typeof observationState.data) => {
@@ -133,7 +219,9 @@ export default function ObservationSelectPage() {
       observationMethods.clearObservation();
 
       if (speciesId) {
-        router.replace(`/species/detail?id=${speciesId}&type=${speciesType || 'bird'}&fromObservation=true`);
+        router.replace(
+          `/species/detail?id=${speciesId}&type=${speciesType || 'bird'}&fromObservation=true`
+        );
       } else {
         router.replace('/home');
       }
@@ -157,6 +245,12 @@ export default function ObservationSelectPage() {
         formData,
         { headers: { 'Content-Type': 'multipart/form-data' } }
       );
+
+      // Remove from Field Satchel (IDB only — preserve confirmed server observation) & clear active draft
+      if (observationState.queueId) {
+        removeSpecimen(observationState.queueId).catch(() => {});
+      }
+      clearActiveDraft().catch(() => {});
 
       if (response.data?.notifications?.length) {
         enqueueNotifications(response.data.notifications, { showToast: false });
@@ -197,6 +291,14 @@ export default function ObservationSelectPage() {
 
   if (authState.isLoading || !authState.userToken) return null;
 
+  if (!observationState.draftHydrated) {
+    return (
+      <div className="page-background min-h-screen flex items-center justify-center p-6">
+        <LoadingSpinner size="lg" label="Opening specimen..." />
+      </div>
+    );
+  }
+
   const rawResults = observationState.data?.identification_response?.results;
   const hasResults = Array.isArray(rawResults);
   const candidates = hasResults
@@ -219,12 +321,15 @@ export default function ObservationSelectPage() {
     ? observationState.data?.achievements
     : undefined;
 
+  const showSaveToSatchelOption = (isNetworkFailure || !isOnline) && isAvailable;
+
   return (
     <div className="page-background min-h-screen pb-12">
       <TopBar
         onBack={() => {
+          const fromQueue = Boolean(observationState.queueId);
           observationMethods.clearObservation();
-          router.replace('/camera');
+          router.replace(fromQueue ? '/queue' : '/camera');
         }}
         title="Identification"
       />
@@ -249,14 +354,38 @@ export default function ObservationSelectPage() {
           </div>
         ) : identifyError ? (
           <div className="folio-card rounded-xl p-7 text-center">
-            <p className="font-garamond text-lg text-madder mb-5">{identifyError}</p>
-            <button
-              type="button"
-              onClick={() => sendObservation()}
-              className="btn-primary text-base py-2.5 px-7"
-            >
-              Try again
-            </button>
+            <p className="font-garamond text-lg text-madder mb-5 leading-relaxed">
+              {identifyError}
+            </p>
+            {satchelSaveError && (
+              <p className="font-garamond text-sm text-madder mb-4">
+                {satchelSaveError}
+              </p>
+            )}
+            <div className="flex flex-col gap-2.5">
+              {showSaveToSatchelOption && (
+                <button
+                  type="button"
+                  onClick={handleSaveToSatchel}
+                  disabled={isSavingToSatchel}
+                  className="btn-primary text-base py-2.5 px-7 w-full"
+                >
+                  {isSavingToSatchel ? 'Saving...' : 'Save to Field Satchel'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => sendObservation()}
+                disabled={isSavingToSatchel}
+                className={
+                  showSaveToSatchelOption
+                    ? 'btn-secondary text-base py-2.5 px-7 w-full'
+                    : 'btn-primary text-base py-2.5 px-7'
+                }
+              >
+                Try again
+              </button>
+            </div>
           </div>
         ) : emptyResults ? (
           <div className="folio-card rounded-xl p-7 text-center">
@@ -269,12 +398,13 @@ export default function ObservationSelectPage() {
             <button
               type="button"
               onClick={() => {
+                const fromQueue = Boolean(observationState.queueId);
                 observationMethods.clearObservation();
-                router.replace('/camera');
+                router.replace(fromQueue ? '/queue' : '/camera');
               }}
               className="btn-primary text-base py-2.5 px-7"
             >
-              Try again
+              {observationState.queueId ? 'Back to Field Satchel' : 'Try again'}
             </button>
           </div>
         ) : (

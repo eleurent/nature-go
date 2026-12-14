@@ -1,23 +1,34 @@
 'use client';
 
-import { useRef, useState, useEffect, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRef, useState, useEffect, useCallback, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 import { useObservation } from '@/contexts/ObservationContext';
 import { useLocation } from '@/contexts/LocationContext';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { extractExifData } from '@/lib/exif';
+import { saveActiveDraft, SpecimenType } from '@/lib/specimenQueue';
 import { ArrowLeftIcon } from '@/components/ui/ArchivalIcons';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { SPRING_TACTILE } from '@/lib/motion';
 
 const MAX_IMAGE_DIM = 1600;
 
-export default function CameraPage() {
+function parseTypeParam(raw: string | null): SpecimenType | null {
+  if (raw === 'bird' || raw === 'plant' || raw === 'insect') {
+    return raw;
+  }
+  return null;
+}
+
+function CameraPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { authState } = useAuth();
   const { observationMethods } = useObservation();
   const { locationState, requestLocation } = useLocation();
+  const isOnline = useOnlineStatus();
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -29,6 +40,9 @@ export default function CameraPage() {
   const [isVideoReady, setIsVideoReady] = useState(false);
   const [isProcessingGallery, setIsProcessingGallery] = useState(false);
   const [galleryError, setGalleryError] = useState<string | null>(null);
+
+  const requestedType = parseTypeParam(searchParams.get('type'));
+  const resolvedType: SpecimenType = requestedType ?? 'bird';
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
@@ -88,6 +102,9 @@ export default function CameraPage() {
       return;
     }
     observationMethods.clearObservation();
+    if (requestedType) {
+      observationMethods.setObservationTypeOrOrgan(requestedType);
+    }
     requestLocation();
     startCamera('environment');
 
@@ -96,7 +113,16 @@ export default function CameraPage() {
       streamRequestIdRef.current += 1;
       stopCamera();
     };
-  }, [authState.isLoading, authState.userToken, router, observationMethods, requestLocation, startCamera, stopCamera]);
+  }, [
+    authState.isLoading,
+    authState.userToken,
+    requestedType,
+    router,
+    observationMethods,
+    requestLocation,
+    startCamera,
+    stopCamera,
+  ]);
 
   const capturePhoto = useCallback(async () => {
     const video = videoRef.current;
@@ -120,19 +146,32 @@ export default function CameraPage() {
 
     ctx.drawImage(video, 0, 0, width, height);
     const base64 = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
+    const datetime = new Date().toISOString();
+    const capturedLocation = locationState.location
+      ? {
+          latitude: locationState.location.latitude,
+          longitude: locationState.location.longitude,
+        }
+      : null;
 
+    observationMethods.setObservationTypeOrOrgan(resolvedType);
     observationMethods.setObservationImage(base64);
-    observationMethods.setObservationDatetime(new Date().toISOString());
+    observationMethods.setObservationDatetime(datetime);
 
-    if (locationState.location) {
-      observationMethods.setObservationLocation({
-        latitude: locationState.location.latitude,
-        longitude: locationState.location.longitude,
-      });
+    if (capturedLocation) {
+      observationMethods.setObservationLocation(capturedLocation);
     }
 
+    await saveActiveDraft({
+      imageBase64: base64,
+      type: resolvedType,
+      organ: resolvedType === 'plant' ? 'auto' : 'whole',
+      datetime,
+      location: capturedLocation,
+    });
+
     router.push('/observation/confirm');
-  }, [observationMethods, router, locationState.location]);
+  }, [observationMethods, router, locationState.location, resolvedType]);
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.target;
@@ -165,7 +204,7 @@ export default function CameraPage() {
         setIsProcessingGallery(false);
         setGalleryError('This image format could not be decoded. Please try a JPEG or PNG photo.');
       };
-      img.onload = () => {
+      img.onload = async () => {
         if (!mountedRef.current) return;
         try {
           let { width, height } = img;
@@ -184,16 +223,29 @@ export default function CameraPage() {
             base64 = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
           }
 
+          const datetime = exifData.datetime || new Date().toISOString();
+          const capturedLocation = exifData.location ?? null;
+
+          observationMethods.setObservationTypeOrOrgan(resolvedType);
           observationMethods.setObservationImage(base64);
-          observationMethods.setObservationDatetime(
-            exifData.datetime || new Date().toISOString()
-          );
-          if (exifData.location) {
-            observationMethods.setObservationLocation(exifData.location);
+          observationMethods.setObservationDatetime(datetime);
+          if (capturedLocation) {
+            observationMethods.setObservationLocation(capturedLocation);
           }
+
+          await saveActiveDraft({
+            imageBase64: base64,
+            type: resolvedType,
+            organ: resolvedType === 'plant' ? 'auto' : 'whole',
+            datetime,
+            location: capturedLocation,
+          });
+
+          if (!mountedRef.current) return;
           setIsProcessingGallery(false);
           router.push('/observation/confirm');
         } catch {
+          if (!mountedRef.current) return;
           setIsProcessingGallery(false);
           setGalleryError('Could not process this image. Please try another photo.');
         }
@@ -217,6 +269,17 @@ export default function CameraPage() {
         <ArrowLeftIcon size={15} />
         <span>Back</span>
       </button>
+
+      {!isOnline && (
+        <div
+          role="status"
+          className="absolute right-4 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-ink/70 backdrop-blur-md border border-ochre-light/45 text-vellum-tint font-garamond text-xs tracking-wide"
+          style={{ top: 'max(env(safe-area-inset-top, 16px), 16px)' }}
+        >
+          <span className="w-2 h-2 rounded-full bg-[#d49a3a]" aria-hidden="true" />
+          <span>Offline · saves to satchel</span>
+        </div>
+      )}
 
       {galleryError && (
         <div
@@ -354,5 +417,13 @@ export default function CameraPage() {
         className="hidden"
       />
     </div>
+  );
+}
+
+export default function CameraPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#15110d]" />}>
+      <CameraPageContent />
+    </Suspense>
   );
 }

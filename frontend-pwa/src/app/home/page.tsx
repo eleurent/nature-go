@@ -7,6 +7,8 @@ import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
+import { useSpecimenQueue } from '@/contexts/SpecimenQueueContext';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import NotificationBell from '@/components/NotificationBell';
 import RuleDivider from '@/components/ui/RuleDivider';
 import { EASE_FOLIO, SPRING_TACTILE } from '@/lib/motion';
@@ -27,11 +29,11 @@ function CategoryButton({ href, imageSrc, label, disabled, index }: CategoryButt
       transition={{ duration: 0.48, delay: 0.08 + index * 0.055, ease: EASE_FOLIO }}
       whileHover={disabled ? undefined : { y: -3, scale: 1.03 }}
       whileTap={disabled ? undefined : { scale: 0.94 }}
-      className={`group flex flex-col items-center justify-center w-28 text-center select-none ${
+      className={`group flex flex-col items-center justify-center w-24 sm:w-28 text-center select-none ${
         disabled ? 'cursor-not-allowed' : 'cursor-pointer'
       }`}
     >
-      <div className="relative w-[92px] h-[92px] flex items-center justify-center">
+      <div className="relative w-[82px] h-[82px] sm:w-[90px] sm:h-[90px] flex items-center justify-center">
         {!disabled && (
           <div
             className="absolute inset-0 rounded-full border border-ink/0 group-hover:border-ink/20 group-hover:bg-ink/[0.03] transition-all duration-300"
@@ -43,10 +45,10 @@ function CategoryButton({ href, imageSrc, label, disabled, index }: CategoryButt
           alt={label}
           width={88}
           height={88}
-          className="relative w-[86px] h-[86px] object-contain transition-transform duration-300 group-hover:scale-[1.05]"
+          className="relative w-[78px] h-[78px] sm:w-[86px] sm:h-[86px] object-contain transition-transform duration-300 group-hover:scale-[1.05]"
         />
       </div>
-      <span className="font-old-standard text-[13px] tracking-[0.14em] uppercase text-ink leading-tight mt-1.5 group-hover:text-oxblood transition-colors">
+      <span className="font-old-standard text-[12px] sm:text-[13px] tracking-[0.11em] sm:tracking-[0.14em] uppercase text-ink leading-tight mt-1.5 group-hover:text-oxblood transition-colors">
         {label}
       </span>
       {disabled && (
@@ -65,6 +67,8 @@ export default function HomePage() {
   const router = useRouter();
   const { authState } = useAuth();
   const { profileState, profileMethods } = useUserProfile();
+  const { pendingCount, readyCount } = useSpecimenQueue();
+  const isOnline = useOnlineStatus();
 
   useEffect(() => {
     if (authState.isLoading) return;
@@ -93,8 +97,11 @@ export default function HomePage() {
     { href: '/species?type=plant', imageSrc: '/images/botany.png', label: 'Botany' },
   ];
 
-  const radius = 116;
   const naturalistYear = new Date().getFullYear() - 200;
+  const hasQueuedSpecimens = pendingCount > 0 || readyCount > 0;
+  const satchelStatusParts: string[] = [];
+  if (readyCount > 0) satchelStatusParts.push(`${readyCount} ready`);
+  if (pendingCount > 0) satchelStatusParts.push(`${pendingCount} pending`);
 
   return (
     <div
@@ -105,7 +112,7 @@ export default function HomePage() {
       }}
     >
       {/* Engraved 18th-century book page frame directly on rag paper */}
-      <div className="folio-page-border flex-1 max-w-md w-full mx-auto flex flex-col justify-between gap-3 relative px-4 pt-5 pb-4">
+      <div className="folio-page-border flex-1 max-w-md w-full mx-auto flex flex-col justify-between gap-2.5 relative px-2.5 sm:px-4 pt-5 pb-4">
         {/* Corner registration ticks */}
         <span className="pointer-events-none absolute -top-[1px] -left-[1px] w-3 h-3 border-t border-l border-ink/45" aria-hidden="true" />
         <span className="pointer-events-none absolute -top-[1px] -right-[1px] w-3 h-3 border-t border-r border-ink/45" aria-hidden="true" />
@@ -131,22 +138,42 @@ export default function HomePage() {
             CONTENTS.
           </h1>
           <RuleDivider className="mt-3" width="sm" />
+
+          {hasQueuedSpecimens && (
+            <div className="mt-3 flex justify-center">
+              <Link
+                href="/queue"
+                className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-vellum/80 border border-ink/25 hover:border-oxblood/50 hover:bg-vellum-tint text-xs font-garamond text-ink shadow-pill transition-colors"
+              >
+                <span
+                  className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                    isOnline ? 'bg-verdigris' : 'bg-ochre'
+                  }`}
+                  title={isOnline ? 'Online' : 'Offline'}
+                  aria-hidden="true"
+                />
+                <span className="tracking-wide">
+                  Field Satchel · {satchelStatusParts.join(' · ')}
+                </span>
+              </Link>
+            </div>
+          )}
         </motion.header>
 
         {/* Centerpiece: 5 natural history disciplines */}
-        <main className="flex-1 flex items-center justify-center py-2 shrink-0">
-          <div className="relative w-[316px] h-[316px] sm:w-[326px] sm:h-[326px] shrink-0">
+        <main className="flex-1 flex items-center justify-center py-1 shrink-0">
+          <div className="relative w-[290px] h-[290px] sm:w-[316px] sm:h-[316px] shrink-0 [--wheel-radius:102px] sm:[--wheel-radius:110px]">
             {categories.map((cat, index) => {
               const angle = (2 * Math.PI * index) / categories.length - Math.PI / 2;
-              const x = radius * Math.cos(angle);
-              const y = radius * Math.sin(angle);
+              const cos = Math.cos(angle);
+              const sin = Math.sin(angle);
               return (
                 <div
                   key={cat.label}
                   className="absolute"
                   style={{
-                    left: `calc(50% + ${x}px)`,
-                    top: `calc(50% + ${y}px)`,
+                    left: `calc(50% + ${cos} * var(--wheel-radius))`,
+                    top: `calc(50% + ${sin} * var(--wheel-radius))`,
                     transform: 'translate(-50%, -50%)',
                   }}
                 >
