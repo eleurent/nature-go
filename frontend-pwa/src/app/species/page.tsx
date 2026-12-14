@@ -103,29 +103,31 @@ function SpeciesListContent() {
 
         {/* Minimalist book-index rarity filter */}
         {speciesList && availableRarities.length > 1 && (
-          <div className="flex items-center justify-center gap-4 border-b border-ink/12 mb-5 overflow-x-auto px-1">
-            {[{ key: 'all', label: 'All' }, ...availableRarities.map((r) => ({ key: r, label: getRarityTheme(r).label }))].map((tab) => {
-              const active = rarityFilter === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setRarityFilter(tab.key)}
-                  className={`relative pb-2.5 text-sm font-garamond transition-colors whitespace-nowrap ${
-                    active ? 'text-oxblood font-semibold' : 'text-ink-muted hover:text-ink'
-                  }`}
-                >
-                  {tab.label}
-                  {active && (
-                    <motion.span
-                      layoutId="speciesRarityUnderline"
-                      transition={SPRING_TACTILE}
-                      className="absolute left-0 right-0 -bottom-[1px] h-[1.5px] bg-oxblood"
-                    />
-                  )}
-                </button>
-              );
-            })}
+          <div className="border-b border-ink/15 mb-5 overflow-x-auto overflow-y-hidden no-scrollbar">
+            <div className="flex items-center justify-center gap-4 min-w-max mx-auto px-1">
+              {[{ key: 'all', label: 'All' }, ...availableRarities.map((r) => ({ key: r, label: getRarityTheme(r).label }))].map((tab) => {
+                const active = rarityFilter === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setRarityFilter(tab.key)}
+                    className={`relative pb-2.5 text-sm font-garamond transition-colors whitespace-nowrap ${
+                      active ? 'text-oxblood font-semibold' : 'text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    {tab.label}
+                    {active && (
+                      <motion.span
+                        layoutId="speciesRarityUnderline"
+                        transition={SPRING_TACTILE}
+                        className="absolute left-0 right-0 bottom-0 h-[1.5px] bg-oxblood"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
