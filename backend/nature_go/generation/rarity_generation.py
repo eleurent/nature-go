@@ -32,8 +32,9 @@ WEIGHT_CHARISMA = 0.25
 # Tier thresholds on the [1.0, 5.0] composite score
 UNCOMMON_THRESHOLD = 2.25
 RARE_THRESHOLD = 3.00
-LEGENDARY_THRESHOLD = 4.10
-LEGENDARY_MIN_SCARCITY = 4.0
+LEGENDARY_THRESHOLD = 3.70
+LEGENDARY_MIN_SCARCITY = 3.5
+VAGRANT_MIN_SCARCITY = 4.0
 
 
 def _clamp(value: float, low: float = 1.0, high: float = 5.0) -> float:
@@ -140,7 +141,7 @@ def compute_rarity_tier(
     scarcity = _clamp(float(local_scarcity))
     score = compute_rarity_score(scarcity, encounter_difficulty, charisma)
 
-    if is_vagrant and scarcity >= LEGENDARY_MIN_SCARCITY:
+    if is_vagrant and scarcity >= VAGRANT_MIN_SCARCITY:
         return RARITY_LEGENDARY
     if score >= LEGENDARY_THRESHOLD and scarcity >= LEGENDARY_MIN_SCARCITY:
         return RARITY_LEGENDARY

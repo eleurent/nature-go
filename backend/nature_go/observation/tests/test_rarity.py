@@ -78,6 +78,9 @@ class RarityScoringLogicTests(TestCase):
         self.assertEqual(compute_rarity_tier(2, 5, 5), RARITY_RARE)
         # Widespread ultra-charismatic species cannot reach Legendary without scarcity
         self.assertEqual(compute_rarity_tier(2, 5, 5, is_vagrant=False), RARITY_RARE)
+        self.assertEqual(compute_rarity_tier(3.0, 3.5, 5.0, is_vagrant=False), RARITY_RARE)
+        # Scarce iconic showstoppers (e.g. Golden Eagle, Hoopoe in northern France)
+        self.assertEqual(compute_rarity_tier(3.5, 3.0, 5.0, is_vagrant=False), RARITY_LEGENDARY)
         # Bearded Vulture
         self.assertEqual(compute_rarity_tier(5, 4, 5, is_vagrant=False), RARITY_LEGENDARY)
         # American Robin in Europe (vagrant)
