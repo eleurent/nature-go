@@ -2,7 +2,7 @@
 
 import logging
 from generation.species_data_generation import generate_bird_size
-from observation.models import Observation, Species
+from observation.models import Observation, Species, UserSpeciesIllustration
 from poster.posters import POSTERS, get_poster
 from rest_framework import permissions, status
 from rest_framework.response import Response
@@ -116,6 +116,15 @@ class PosterDataView(APIView):
         )
     }
 
+    # Bulk-fetch the user's personal illustrations for species in this poster
+    user_illustrations_by_species_id = {
+        ui.species_id: ui
+        for ui in UserSpeciesIllustration.objects.filter(
+            user=request.user,
+            species_id__in=[s.id for s in species_by_name.values()],
+        ).exclude(illustration="")
+    }
+
     # Only display core species in the poster
     poster_species = []
     for species_name in core_species:
@@ -129,8 +138,19 @@ class PosterDataView(APIView):
             species.save(update_fields=["body_length_cm"])
             logger.info("Generated size for %s: %scm", species, size)
 
+        is_seen = species.id in user_observed_species
+        user_illustration = (
+            user_illustrations_by_species_id.get(species.id)
+            if is_seen
+            else None
+        )
+
         illustration_url = None
-        if species.illustration_transparent:
+        if user_illustration and user_illustration.illustration:
+          illustration_url = request.build_absolute_uri(
+              user_illustration.illustration.url
+          )
+        elif species.illustration_transparent:
           illustration_url = request.build_absolute_uri(
               species.illustration_transparent.url
           )
@@ -145,8 +165,14 @@ class PosterDataView(APIView):
             "scientific_name": species.scientificNameWithoutAuthor,
             "body_length_cm": species.body_length_cm,
             "illustration_url": illustration_url,
-            "has_illustration": bool(species.illustration_transparent),
-            "is_seen": species.id in user_observed_species,
+            "has_illustration": bool(
+                (user_illustration and user_illustration.illustration)
+                or species.illustration_transparent
+            ),
+            "has_user_illustration": bool(
+                user_illustration and user_illustration.illustration
+            ),
+            "is_seen": is_seen,
             "is_bonus": False,
             "rarity": species.rarity,
         })
@@ -158,6 +184,7 @@ class PosterDataView(APIView):
             "body_length_cm": None,
             "illustration_url": None,
             "has_illustration": False,
+            "has_user_illustration": False,
             "is_seen": False,
             "is_bonus": False,
             "rarity": None,
@@ -168,8 +195,13 @@ class PosterDataView(APIView):
       species = species_by_name.get(species_name)
 
       if species:
+        user_illustration = user_illustrations_by_species_id.get(species.id)
         illustration_url = None
-        if species.illustration_transparent:
+        if user_illustration and user_illustration.illustration:
+          illustration_url = request.build_absolute_uri(
+              user_illustration.illustration.url
+          )
+        elif species.illustration_transparent:
           illustration_url = request.build_absolute_uri(
               species.illustration_transparent.url
           )
@@ -184,7 +216,13 @@ class PosterDataView(APIView):
             "scientific_name": species.scientificNameWithoutAuthor,
             "body_length_cm": species.body_length_cm,
             "illustration_url": illustration_url,
-            "has_illustration": bool(species.illustration_transparent),
+            "has_illustration": bool(
+                (user_illustration and user_illustration.illustration)
+                or species.illustration_transparent
+            ),
+            "has_user_illustration": bool(
+                user_illustration and user_illustration.illustration
+            ),
             "is_seen": True,
             "is_bonus": True,
             "rarity": species.rarity,

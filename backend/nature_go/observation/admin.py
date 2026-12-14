@@ -3,7 +3,7 @@ from django.core.paginator import Paginator
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import path
-from .models import Observation, Species
+from .models import Observation, Species, UserSpeciesIllustration
 
 
 class SpeciesAdmin(admin.ModelAdmin):
@@ -57,5 +57,12 @@ class ObservationAdmin(admin.ModelAdmin):
   list_filter = ['user']
 
 
+class UserSpeciesIllustrationAdmin(admin.ModelAdmin):
+  list_display = ('user', 'species', 'source_observation', 'updated_at')
+  list_filter = ['user']
+  search_fields = ('user__username', 'species__scientificNameWithoutAuthor', 'species__commonNames')
+
+
 admin.site.register(Species, SpeciesAdmin)
 admin.site.register(Observation, ObservationAdmin)
+admin.site.register(UserSpeciesIllustration, UserSpeciesIllustrationAdmin)

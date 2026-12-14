@@ -30,11 +30,21 @@ def generate_image(
     text: str,
     model_name: str = "gemini-nano-banana-3",
     transparent: bool = True,
+    reference_image_path: str | None = None,
 ) -> bytes | None:
   try:
     global client
     if client is None:
       client = genai.Client()
+
+    contents: list = [text]
+    if reference_image_path:
+      from PIL import Image, ImageOps
+
+      with Image.open(reference_image_path) as ref_img:
+        ref_img = ImageOps.exif_transpose(ref_img).convert("RGB")
+        ref_img.thumbnail((1536, 1536))
+      contents.append(ref_img)
 
     image_config_kwargs = {"aspect_ratio": "1:1"}
     if transparent:
@@ -42,7 +52,7 @@ def generate_image(
 
     response = client.models.generate_content(
         model=model_name,
-        contents=[text],
+        contents=contents,
         config=types.GenerateContentConfig(
             response_modalities=["IMAGE"],
             image_config=types.ImageConfig(**image_config_kwargs),

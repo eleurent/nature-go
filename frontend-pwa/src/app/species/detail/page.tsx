@@ -20,7 +20,7 @@ import TopBar from '@/components/ui/TopBar';
 import RuleDivider from '@/components/ui/RuleDivider';
 import RarityBadge from '@/components/ui/RarityBadge';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
-import { CloseIcon, MapPinIcon, PauseIcon, PlayIcon } from '@/components/ui/ArchivalIcons';
+import { CloseIcon, FeatherIcon, MapPinIcon, PauseIcon, PlayIcon } from '@/components/ui/ArchivalIcons';
 import { EASE_FOLIO, modalBackdrop, plateReveal, SPRING_TACTILE } from '@/lib/motion';
 
 const MapContainer = dynamic(
@@ -50,6 +50,8 @@ interface SpeciesDetails {
   scientificNameWithoutAuthor: string;
   illustration_url: string;
   illustration_transparent: string | null;
+  has_user_illustration?: boolean;
+  user_illustration_observation_id?: number | null;
   rarity: string;
   descriptions: string[];
   audio_description: string | null;
@@ -62,7 +64,11 @@ function SpeciesDetailContent() {
   const { settings } = useSettings();
   const [speciesDetails, setSpeciesDetails] = useState<SpeciesDetails | null>(null);
   const [observations, setObservations] = useState<Observation[]>([]);
+  const [hasLoadedData, setHasLoadedData] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isGeneratingSketch, setIsGeneratingSketch] = useState(false);
+  const [sketchingObservationId, setSketchingObservationId] = useState<number | null>(null);
+  const [sketchError, setSketchError] = useState<string | null>(null);
   const [hasTriedGenerating, setHasTriedGenerating] = useState(false);
   const [isGeneratingAudio, setIsGeneratingAudio] = useState(false);
   const [hasTriedGeneratingAudio, setHasTriedGeneratingAudio] = useState(false);
@@ -101,6 +107,7 @@ function SpeciesDetailContent() {
         ]);
         setSpeciesDetails(detailsRes.data);
         setObservations(obsRes.data);
+        setHasLoadedData(true);
       } catch (error) {
         console.error('Failed to fetch species details:', error);
       }
@@ -122,16 +129,23 @@ function SpeciesDetailContent() {
   }, [authState.isLoading, authState.userToken, speciesId, router]);
 
   useEffect(() => {
-    if (!speciesDetails || hasTriedGenerating) return;
+    if (!speciesDetails || !hasLoadedData || hasTriedGenerating) return;
 
     const shouldGenerateDescriptions = speciesDetails.descriptions && speciesDetails.descriptions.length === 0;
-    const shouldGenerateIllustration = !speciesDetails.illustration_transparent && !speciesDetails.illustration_url;
+    const shouldGenerateUserSketch = observations.length > 0 && !speciesDetails.has_user_illustration;
+    const shouldGenerateSharedIllustration =
+      observations.length === 0 && !speciesDetails.illustration_transparent && !speciesDetails.illustration_url;
 
-    if ((shouldGenerateDescriptions || shouldGenerateIllustration) && !isGenerating) {
+    if (shouldGenerateDescriptions || shouldGenerateUserSketch || shouldGenerateSharedIllustration) {
       setHasTriedGenerating(true);
-      generateContent(shouldGenerateDescriptions, shouldGenerateIllustration);
+      if (shouldGenerateDescriptions || shouldGenerateSharedIllustration) {
+        generateContent(shouldGenerateDescriptions, shouldGenerateSharedIllustration);
+      }
+      if (shouldGenerateUserSketch) {
+        generateUserSketch();
+      }
     }
-  }, [speciesDetails, isGenerating, hasTriedGenerating]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [speciesDetails, observations, hasLoadedData, hasTriedGenerating]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!speciesDetails || hasTriedGeneratingAudio) return;
@@ -159,13 +173,56 @@ function SpeciesDetailContent() {
   const generateAudioDescription = async () => {
     setIsGeneratingAudio(true);
     try {
-      await api.post(endpoints.species.generateAudioDescription(speciesId));
-      const response = await api.get(endpoints.species.detail(speciesId));
-      setSpeciesDetails(response.data);
+      const response = await api.post(endpoints.species.generateAudioDescription(speciesId));
+      setSpeciesDetails((prev) =>
+        prev
+          ? { ...prev, audio_description: response.data.audio_description ?? prev.audio_description }
+          : response.data
+      );
     } catch (error) {
       console.error('Failed to generate audio description:', error);
     } finally {
       setIsGeneratingAudio(false);
+    }
+  };
+
+  const generateUserSketch = async (observationId?: number, force = false) => {
+    setIsGeneratingSketch(true);
+    setSketchError(null);
+    if (observationId !== undefined) {
+      setSketchingObservationId(observationId);
+    }
+    try {
+      const payload: { observation_id?: number; force?: boolean } = {};
+      if (observationId !== undefined) payload.observation_id = observationId;
+      if (force) payload.force = true;
+
+      const response = await api.post(
+        endpoints.species.generateUserIllustration(speciesId),
+        payload,
+        { timeout: 60000 }
+      );
+      setSpeciesDetails((prev) =>
+        prev
+          ? {
+              ...prev,
+              illustration_url: response.data.illustration_url,
+              has_user_illustration: response.data.has_user_illustration,
+              user_illustration_observation_id: response.data.user_illustration_observation_id,
+            }
+          : response.data
+      );
+      if (observationId !== undefined) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    } catch (error) {
+      console.error('Failed to generate personal sketch:', error);
+      if (observationId !== undefined) {
+        setSketchError('Could not sketch from this photo right now. Please try again shortly.');
+      }
+    } finally {
+      setIsGeneratingSketch(false);
+      setSketchingObservationId(null);
     }
   };
 
@@ -174,16 +231,34 @@ function SpeciesDetailContent() {
     try {
       const promises: Promise<unknown>[] = [];
       if (generateDescriptions) {
-        promises.push(api.post(endpoints.species.generateDescriptions(speciesId)));
+        promises.push(
+          api.post(endpoints.species.generateDescriptions(speciesId)).then((res) => {
+            setSpeciesDetails((prev) =>
+              prev ? { ...prev, descriptions: res.data.descriptions ?? prev.descriptions } : res.data
+            );
+          })
+        );
       }
       if (generateIllustration) {
-        promises.push(api.post(endpoints.species.generateIllustration(speciesId)));
+        promises.push(
+          api.post(endpoints.species.generateIllustration(speciesId), {}, { timeout: 60000 }).then((res) => {
+            setSpeciesDetails((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    illustration_url: prev.has_user_illustration
+                      ? prev.illustration_url
+                      : res.data.illustration_url,
+                    illustration_transparent:
+                      res.data.illustration_transparent ?? prev.illustration_transparent,
+                  }
+                : res.data
+            );
+          })
+        );
       }
 
       await Promise.all(promises);
-
-      const response = await api.get(endpoints.species.detail(speciesId));
-      setSpeciesDetails(response.data);
     } catch (error) {
       console.error('Failed to generate content:', error);
     } finally {
@@ -267,18 +342,48 @@ function SpeciesDetailContent() {
             {speciesDetails.illustration_url ? (
               <div className="w-full aspect-[4/3] max-h-[330px] relative">
                 <Image
+                  key={speciesDetails.illustration_url}
                   src={getImageUrl(speciesDetails.illustration_url)}
                   alt={speciesDetails.display_name}
                   fill
-                  className="object-contain drop-shadow-[0_10px_18px_rgba(36,25,17,0.14)]"
+                  className={`object-contain drop-shadow-[0_10px_18px_rgba(36,25,17,0.14)] transition-opacity duration-500 ${
+                    isGeneratingSketch ? 'opacity-50' : 'opacity-100'
+                  }`}
                   priority
                 />
+                {isGeneratingSketch && (
+                  <div className="absolute inset-0 flex items-end justify-center pb-2 pointer-events-none">
+                    <span className="inline-flex items-center gap-2 px-3 py-1 rounded-[3px] bg-vellum-tint/92 border border-ink/20 shadow-sm text-xs font-garamond italic text-ink">
+                      <span className="w-3 h-3 rounded-full border border-oxblood border-t-transparent animate-spin" />
+                      Sketching from your observation...
+                    </span>
+                  </div>
+                )}
               </div>
-            ) : isGenerating ? (
+            ) : isGenerating || isGeneratingSketch ? (
               <div className="w-full aspect-[4/3] flex flex-col items-center justify-center">
-                <LoadingSpinner label="Sketching the specimen..." />
+                <LoadingSpinner
+                  label={
+                    isGeneratingSketch
+                      ? 'Sketching from your observation...'
+                      : 'Sketching the specimen...'
+                  }
+                />
               </div>
             ) : null}
+
+            {speciesDetails.has_user_illustration && !isGeneratingSketch && (
+              <p className="mt-2 text-center text-xs font-garamond italic text-ink-muted flex items-center justify-center gap-1.5">
+                <FeatherIcon size={12} className="text-oxblood/70" />
+                <span>Sketched from your field observation</span>
+              </p>
+            )}
+
+            {sketchError && (
+              <p className="mt-2 text-center text-xs font-garamond italic text-madder">
+                {sketchError}
+              </p>
+            )}
           </motion.div>
 
           {/* Classical plate caption block */}
@@ -469,6 +574,52 @@ function SpeciesDetailContent() {
                     <figcaption className="text-sm font-garamond italic text-center mt-2.5 text-ink-muted">
                       Recorded {formatObservationDate(obs.datetime)}
                     </figcaption>
+
+                    <div className="mt-2 flex items-center justify-center gap-2">
+                      {speciesDetails.user_illustration_observation_id === obs.id ? (
+                        <>
+                          <span className="inline-flex items-center gap-1 text-xs font-garamond italic text-verdigris">
+                            <FeatherIcon size={12} />
+                            <span>Current plate sketch</span>
+                          </span>
+                          <span className="text-ink/25" aria-hidden="true">·</span>
+                          <button
+                            type="button"
+                            onClick={() => generateUserSketch(obs.id, true)}
+                            disabled={isGeneratingSketch}
+                            className="inline-flex items-center gap-1.5 text-xs font-garamond text-oxblood hover:underline underline-offset-2 disabled:opacity-45 transition-opacity"
+                          >
+                            {sketchingObservationId === obs.id ? (
+                              <>
+                                <span className="w-2.5 h-2.5 rounded-full border border-oxblood border-t-transparent animate-spin" />
+                                <span>Sketching...</span>
+                              </>
+                            ) : (
+                              <span>Re-sketch</span>
+                            )}
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => generateUserSketch(obs.id, true)}
+                          disabled={isGeneratingSketch}
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[3px] border border-ink/22 bg-vellum-tint/70 text-xs font-garamond text-ink hover:border-oxblood hover:text-oxblood disabled:opacity-45 transition-colors"
+                        >
+                          {sketchingObservationId === obs.id ? (
+                            <>
+                              <span className="w-2.5 h-2.5 rounded-full border border-oxblood border-t-transparent animate-spin" />
+                              <span>Sketching...</span>
+                            </>
+                          ) : (
+                            <>
+                              <FeatherIcon size={12} />
+                              <span>Sketch from this photo</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
                   </figure>
                 ))}
               </div>
