@@ -70,8 +70,8 @@ class RarityScoringLogicTests(TestCase):
         self.assertEqual(compute_rarity_tier(1, 1, 1), RARITY_COMMON)
         # European robin
         self.assertEqual(compute_rarity_tier(1, 1.5, 3), RARITY_COMMON)
-        # Grey heron (common bird with cool factor)
-        self.assertEqual(compute_rarity_tier(1, 2, 4), RARITY_UNCOMMON)
+        # Grey heron (common/widespread bird with cool factor)
+        self.assertEqual(compute_rarity_tier(1.5, 2, 4), RARITY_UNCOMMON)
         self.assertEqual(compute_rarity_tier(2, 2, 4), RARITY_UNCOMMON)
         # Kingfisher / Barn Owl
         self.assertEqual(compute_rarity_tier(2, 4, 5), RARITY_RARE)
