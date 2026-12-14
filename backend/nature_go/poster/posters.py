@@ -862,7 +862,7 @@ POSTERS = {
         ],
     },
     "insects_pollinators": {
-        "name": "Bees & Wasps",
+        "name": "Bees, Wasps & Hoverflies",
         "type": "insect",
         "icon": "🐝",
         "species": [

@@ -10,18 +10,19 @@ Rate this sighting on three independent 1-to-5 dimensions (integers or half-step
    - 5 = Extremely rare, endangered/threatened, or accidental/out-of-range vagrant here.
 
 2. encounter_difficulty (1 to 5): How hard is it for an ordinary walker to actually spot and photograph this species?
-   - 1 = Bold, conspicuous, stationary or easy to approach (pigeons, sparrows, roadside weeds, street trees).
-   - 2 = Moderately noticeable, occasionally wary or tied to specific patches.
-   - 3 = Shy, fast-moving, high in the canopy, camouflaged, or has a short flowering/active window.
-   - 4 = Elusive, fleeting, crepuscular, or requires patience and keen eyes (kingfishers, woodland raptors, wild orchids).
-   - 5 = Nocturnal, cryptic, or exceptionally difficult to observe in the wild (owls, bitterns, alpine endemics).
+   - 1 = Bold, conspicuous, stationary or easy to approach (pigeons, sparrows, roadside weeds, street trees, garden ladybirds, honeybees).
+   - 2 = Moderately noticeable, occasionally wary or tied to specific patches (cabbage white butterflies, garden spiders, woodland ferns).
+   - 3 = Shy, fast-moving, high in the canopy, camouflaged, tiny, or has a short flowering/active window (dragonflies, hoverflies, spring woodland wildflowers).
+   - 4 = Elusive, fleeting, crepuscular, tiny/cryptic, or requires patience, keen eyes, or visiting remote/specialist habitats (kingfishers, woodland raptors, wild orchids, bog plants, tiger beetles, praying mantises).
+   - 5 = Nocturnal, deeply cryptic, or exceptionally difficult to observe in the wild (owls, bitterns, alpine endemics, rare nocturnal moths, secretive saproxylic beetles).
+   - IMPORTANT FOR PLANTS: Because plants do not flee or hide nocturnally, calibrate plant encounter_difficulty around habitat remoteness/specificity, small or cryptic stature in dense vegetation, and the brevity of their blooming or identifiable window.
 
 3. charisma (1 to 5): The "cool factor" / natural-history thrill of encountering this species.
-   - 1 = Everyday urban/ubiquitous species (house sparrow, rock pigeon, crow, dandelion, white clover, grass).
-   - 2 = Pleasant familiar species (mallard, blackbird, buttercup, common garden shrub).
-   - 3 = Attractive or interesting species (woodpecker, jay, foxglove, vibrant wildflower, striking native tree).
-   - 4 = Memorable, iconic, or majestic encounter (grey heron, kestrel, swan, woodpecker species, striking orchid).
-   - 5 = Showstopping, awe-inspiring wildlife (owls, falcons, eagles, kingfishers, vultures, carnivorous plants, rare orchids).
+   - 1 = Everyday urban/ubiquitous species (house sparrow, rock pigeon, crow, dandelion, white clover, grass, housefly, common garden ant).
+   - 2 = Pleasant familiar species (mallard, blackbird, buttercup, common garden shrub, cabbage white, common wasp, garden spider).
+   - 3 = Attractive or interesting species (woodpecker, jay, foxglove, vibrant wildflower, striking native tree, ladybird, bumblebee, common dragonfly).
+   - 4 = Memorable, iconic, or majestic encounter (grey heron, kestrel, swan, striking orchid, peacock butterfly, rose chafer, hummingbird hawk-moth, praying mantis).
+   - 5 = Showstopping, awe-inspiring wildlife (owls, falcons, eagles, kingfishers, vultures, carnivorous plants, rare orchids, swallowtail butterflies, stag beetles, emperor/luna moths).
 
 4. is_vagrant (boolean):
    - true ONLY if this is a genuinely wild species far outside its normal geographic range or normal season (e.g., an American Robin spotted in Western Europe, or a Snowy Owl in temperate France).

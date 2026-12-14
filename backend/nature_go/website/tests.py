@@ -16,6 +16,15 @@ class ServePwaTests(TestCase):
 
     with open(os.path.join(self.pwa_root, 'index.html'), 'w', encoding='utf-8') as f:
       f.write('<html>ROOT_INDEX</html>')
+    with open(os.path.join(self.pwa_root, 'sw.js'), 'w', encoding='utf-8') as f:
+      f.write('// service worker')
+    os.makedirs(os.path.join(self.pwa_root, '_next', 'static', 'chunks'), exist_ok=True)
+    with open(
+        os.path.join(self.pwa_root, '_next', 'static', 'chunks', 'app.js'),
+        'w',
+        encoding='utf-8',
+    ) as f:
+      f.write('console.log("app");')
 
     os.makedirs(os.path.join(self.pwa_root, 'species', 'detail'), exist_ok=True)
     with open(os.path.join(self.pwa_root, 'species', 'index.html'), 'w', encoding='utf-8') as f:
@@ -27,7 +36,10 @@ class ServePwaTests(TestCase):
     self._tmp_dir.cleanup()
 
   def _read_body(self, response):
-    return b''.join(response.streaming_content).decode('utf-8')
+    try:
+      return b''.join(response.streaming_content).decode('utf-8')
+    finally:
+      response.close()
 
   def test_directory_route_without_trailing_slash_serves_dir_index(self):
     with patch.object(website_views, 'PWA_ROOT', self.pwa_root):
@@ -57,6 +69,53 @@ class ServePwaTests(TestCase):
     with patch.object(website_views, 'PWA_ROOT', self.pwa_root):
       with self.assertRaises(Http404):
         website_views.serve_pwa(self.factory.get('/api/missing'), path='api/missing')
+      with self.assertRaises(Http404):
+        website_views.serve_pwa(self.factory.get('/api'), path='api')
+
+  def test_missing_static_assets_raise_404_instead_of_index_html(self):
+    with patch.object(website_views, 'PWA_ROOT', self.pwa_root):
+      for missing_asset in (
+          '_next/static/chunks/stale-chunk.js',
+          '_next/static/css/missing.css',
+          'images/missing-bg.webp',
+          'media/observation/image/missing.jpg',
+          'static/missing-file',
+          'icons/logo.svg',
+          'favicon.ico',
+          '_next/nonexistent-without-ext',
+      ):
+        with self.subTest(missing_asset=missing_asset):
+          with self.assertRaises(Http404):
+            website_views.serve_pwa(
+                self.factory.get('/' + missing_asset), path=missing_asset
+            )
+
+  def test_cache_control_no_cache_on_index_and_sw_only(self):
+    with patch.object(website_views, 'PWA_ROOT', self.pwa_root):
+      root_resp = website_views.serve_pwa(self.factory.get('/'), path='')
+      self.assertEqual(root_resp['Cache-Control'], 'no-cache')
+      self.assertIn('ROOT_INDEX', self._read_body(root_resp))
+
+      route_resp = website_views.serve_pwa(self.factory.get('/species'), path='species')
+      self.assertEqual(route_resp['Cache-Control'], 'no-cache')
+      self.assertIn('SPECIES_LIST', self._read_body(route_resp))
+
+      fallback_resp = website_views.serve_pwa(
+          self.factory.get('/client-route'), path='client-route'
+      )
+      self.assertEqual(fallback_resp['Cache-Control'], 'no-cache')
+      self.assertIn('ROOT_INDEX', self._read_body(fallback_resp))
+
+      sw_resp = website_views.serve_pwa(self.factory.get('/sw.js'), path='sw.js')
+      self.assertEqual(sw_resp['Cache-Control'], 'no-cache')
+      self.assertIn('service worker', self._read_body(sw_resp))
+
+      chunk_resp = website_views.serve_pwa(
+          self.factory.get('/_next/static/chunks/app.js'),
+          path='_next/static/chunks/app.js',
+      )
+      self.assertNotIn('Cache-Control', chunk_resp)
+      self.assertIn('console.log', self._read_body(chunk_resp))
 
   def test_path_traversal_rejected_without_existence_oracle(self):
     with tempfile.TemporaryDirectory() as parent_dir:

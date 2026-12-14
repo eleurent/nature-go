@@ -1,11 +1,12 @@
 import base64
 import json
 from io import BytesIO, StringIO
+import tempfile
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from PIL import Image
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -27,7 +28,7 @@ def _make_jpeg_base64() -> str:
 
 
 class GbifLookupTests(TestCase):
-    @patch('identification.gbif.requests.get')
+    @patch('identification.gbif._session.get')
     def test_match_arthropod_species_accepted(self, mock_get):
         mock_resp = MagicMock()
         mock_resp.json.return_value = {
@@ -47,7 +48,8 @@ class GbifLookupTests(TestCase):
         mock_get.return_value = mock_resp
 
         result = gbif.match_arthropod_species('Coccinella septempunctata')
-        self.assertIsNotNone(result)
+        self.assertTrue(result.is_matched)
+        self.assertEqual(result.match_status, gbif.MATCH_STATUS_MATCHED)
         self.assertEqual(result['canonical_name'], 'Coccinella septempunctata')
         self.assertEqual(result['authorship'], 'Linnaeus, 1758')
         self.assertEqual(result['genus'], 'Coccinella')
@@ -55,13 +57,14 @@ class GbifLookupTests(TestCase):
         self.assertEqual(result['gbif_id'], '4990188')
         self.assertFalse(result['is_synonym'])
 
-    @patch('identification.gbif.requests.get')
+    @patch('identification.gbif._session.get')
     def test_match_arthropod_species_synonym_resolves_canonical(self, mock_get):
         mock_resp = MagicMock()
         mock_resp.json.return_value = {
             'matchType': 'EXACT',
             'confidence': 98,
             'status': 'SYNONYM',
+            'synonym': True,
             'rank': 'SPECIES',
             'phylum': 'Arthropoda',
             'class': 'Insecta',
@@ -75,12 +78,12 @@ class GbifLookupTests(TestCase):
         mock_get.return_value = mock_resp
 
         result = gbif.match_arthropod_species('Inachis io')
-        self.assertIsNotNone(result)
+        self.assertTrue(result.is_matched)
         self.assertEqual(result['canonical_name'], 'Aglais io')
         self.assertEqual(result['gbif_id'], '5133088')
         self.assertTrue(result['is_synonym'])
 
-    @patch('identification.gbif.requests.get')
+    @patch('identification.gbif._session.get')
     def test_match_rejects_non_arthropod(self, mock_get):
         mock_resp = MagicMock()
         mock_resp.json.return_value = {
@@ -93,30 +96,37 @@ class GbifLookupTests(TestCase):
         }
         mock_get.return_value = mock_resp
 
-        self.assertIsNone(gbif.match_arthropod_species('Turdus merula'))
+        result = gbif.match_arthropod_species('Turdus merula')
+        self.assertEqual(result.match_status, gbif.MATCH_STATUS_REJECTED)
+        self.assertTrue(result.is_rejected)
+        self.assertFalse(result)
 
-    @patch('identification.gbif.requests.get')
+    @patch('identification.gbif._session.get')
     def test_match_handles_network_error_gracefully(self, mock_get):
         import requests
 
         mock_get.side_effect = requests.Timeout('timed out')
-        self.assertIsNone(gbif.match_arthropod_species('Araneus diadematus'))
+        result = gbif.match_arthropod_species('Araneus diadematus')
+        self.assertEqual(result.match_status, gbif.MATCH_STATUS_UNAVAILABLE)
+        self.assertTrue(result.is_unavailable)
+        self.assertFalse(result)
 
 
 class InsectOnTheFlyIdentificationTests(TestCase):
     @patch('identification.gemini.gbif.get_occurrence_count', return_value=125000)
     @patch('identification.gemini.gbif.match_arthropod_species')
     def test_creates_new_spider_species_on_the_fly_with_gbif(self, mock_match, mock_count):
-        mock_match.return_value = {
-            'canonical_name': 'Araneus diadematus',
-            'authorship': 'Clerck, 1757',
-            'genus': 'Araneus',
-            'family': 'Araneidae',
-            'gbif_id': '2160003',
-            'status': 'ACCEPTED',
-            'is_synonym': False,
-            'confidence': 99,
-        }
+        mock_match.return_value = gbif.GbifMatchResult(
+            match_status=gbif.MATCH_STATUS_MATCHED,
+            canonical_name='Araneus diadematus',
+            authorship='Clerck, 1757',
+            genus='Araneus',
+            family='Araneidae',
+            gbif_id='2160003',
+            status='ACCEPTED',
+            is_synonym=False,
+            confidence=99,
+        )
 
         species = gemini.get_or_create_insect_species({
             'commonName': 'European Garden Spider',
@@ -134,10 +144,10 @@ class InsectOnTheFlyIdentificationTests(TestCase):
         self.assertEqual(species.scientificNameAuthorship, 'Clerck, 1757')
         self.assertEqual(species.commonNames, ['European Garden Spider'])
         self.assertEqual(species.gbif_id, '2160003')
-        self.assertEqual(species.number_of_occurrences, 125000)
+        self.assertIsNone(species.number_of_occurrences)
         self.assertEqual(species.rarity, 'Common')
         self.assertEqual(species.body_length_cm, 1.5)
-        mock_count.assert_called_once_with('2160003')
+        mock_count.assert_not_called()
 
     @patch('identification.gemini.gbif.match_arthropod_species', return_value=None)
     def test_creates_species_falling_back_to_gemini_when_gbif_unavailable(self, mock_match):
@@ -267,10 +277,17 @@ class InsectOnTheFlyIdentificationTests(TestCase):
 
 class EntomologyApiAndPosterTests(APITestCase):
     def setUp(self):
+        self._tmp_media = tempfile.TemporaryDirectory()
+        self._media_override = override_settings(MEDIA_ROOT=self._tmp_media.name)
+        self._media_override.enable()
         self.user = User.objects.create_user(
             username='entomologist', password='StrongPassword123!'
         )
         self.client.force_authenticate(user=self.user)
+
+    def tearDown(self):
+        self._media_override.disable()
+        self._tmp_media.cleanup()
 
     @patch('observation.views.rate_observation_rarity')
     @patch('observation.views.gemini.gemini_identify_insect')
@@ -348,6 +365,15 @@ class EntomologyApiAndPosterTests(APITestCase):
 
 
 class EntomologyGenerationAndCsvCommandTests(TestCase):
+    def setUp(self):
+        self._tmp_media = tempfile.TemporaryDirectory()
+        self._media_override = override_settings(MEDIA_ROOT=self._tmp_media.name)
+        self._media_override.enable()
+
+    def tearDown(self):
+        self._media_override.disable()
+        self._tmp_media.cleanup()
+
     def test_description_and_illustration_generation_support_insects(self):
         insect = Species.objects.create(
             type=Species.INSECT_TYPE,

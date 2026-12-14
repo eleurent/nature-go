@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 from PIL import Image
 
-from identification import gemini, plantnet
+from identification import gbif, gemini, plantnet
 from observation.models import IdentificationResponse, Species
 
 
@@ -230,6 +230,225 @@ class InsectGeminiHardeningTests(TestCase):
         _, metadata_text, _ = mock_client.models.generate_content.call_args.kwargs['contents']
         self.assertIn('-33.8688, 151.2093', metadata_text)
         self.assertIn('July (winter)', metadata_text)
+
+    def test_normalize_binomial_rejects_uncertain_qualifiers_and_strips_subgenera(self):
+        self.assertEqual(gemini._normalize_binomial('Aglais (Inachis) io'), 'Aglais io')
+        self.assertEqual(gemini._normalize_binomial('Polygonia c-album'), 'Polygonia c-album')
+        self.assertEqual(gemini._normalize_binomial('alcedo atthis ispida'), 'Alcedo atthis')
+        for invalid in (
+            'Bombus sp.',
+            'Bombus sp',
+            'Araneus spp.',
+            'Araneus spp',
+            'Lasius cf. niger',
+            'Apis aff. mellifera',
+            'Eristalis nr. tenax',
+            'Singleword',
+            '',
+        ):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(gemini._normalize_binomial(invalid), '')
+
+    def test_gbif_session_sets_descriptive_user_agent(self):
+        ua = gbif._session.headers.get('User-Agent', '')
+        self.assertIn('NatureGO', ua)
+
+    @patch('identification.gbif._session.get')
+    def test_gbif_rejects_doubtful_and_avoids_subspecies_authorship_leak(self, mock_get):
+        # 1. DOUBTFUL status must return rejected
+        doubtful_resp = MagicMock()
+        doubtful_resp.json.return_value = {
+            'matchType': 'EXACT',
+            'confidence': 95,
+            'status': 'DOUBTFUL',
+            'rank': 'SPECIES',
+            'phylum': 'Arthropoda',
+            'species': 'Bombus dubious',
+            'canonicalName': 'Bombus dubious',
+            'speciesKey': 12345,
+        }
+        mock_get.return_value = doubtful_resp
+        res_doubtful = gbif.match_arthropod_species('Bombus dubious')
+        self.assertEqual(res_doubtful.match_status, gbif.MATCH_STATUS_REJECTED)
+        self.assertFalse(res_doubtful)
+
+        # 2. SUBSPECIES with ACCEPTED must NOT attach subspecies authorship onto species binomial
+        subsp_resp = MagicMock()
+        subsp_resp.json.return_value = {
+            'matchType': 'EXACT',
+            'confidence': 98,
+            'status': 'ACCEPTED',
+            'rank': 'SUBSPECIES',
+            'phylum': 'Arthropoda',
+            'genus': 'Papilio',
+            'family': 'Papilionidae',
+            'species': 'Papilio machaon',
+            'canonicalName': 'Papilio machaon gorganus',
+            'scientificName': 'Papilio machaon gorganus Fruhstorfer, 1922',
+            'speciesKey': 5142661,
+            'synonym': False,
+        }
+        mock_get.return_value = subsp_resp
+        res_subsp = gbif.match_arthropod_species('Papilio machaon gorganus')
+        self.assertTrue(res_subsp.is_matched)
+        self.assertEqual(res_subsp['canonical_name'], 'Papilio machaon')
+        self.assertEqual(res_subsp['authorship'], '')
+        self.assertFalse(res_subsp['is_synonym'])
+
+        # 3. Synonym flag via bool(data.get('synonym')) with HOMOTYPIC_SYNONYM status
+        syn_resp = MagicMock()
+        syn_resp.json.return_value = {
+            'matchType': 'EXACT',
+            'confidence': 98,
+            'status': 'HOMOTYPIC_SYNONYM',
+            'synonym': True,
+            'rank': 'SPECIES',
+            'phylum': 'Arthropoda',
+            'genus': 'Aglais',
+            'family': 'Nymphalidae',
+            'species': 'Aglais io',
+            'canonicalName': 'Inachis io',
+            'speciesKey': 5133088,
+        }
+        mock_get.return_value = syn_resp
+        res_syn = gbif.match_arthropod_species('Inachis io')
+        self.assertTrue(res_syn.is_matched)
+        self.assertTrue(res_syn['is_synonym'])
+
+    @patch('identification.gemini.gbif.match_arthropod_species')
+    def test_gbif_rejected_candidate_is_never_persisted_as_insect(self, mock_match):
+        mock_match.return_value = gbif.GbifMatchResult(
+            match_status=gbif.MATCH_STATUS_REJECTED,
+            reason='phylum=Chordata',
+        )
+        species = gemini.get_or_create_insect_species({
+            'commonName': 'Common Frog',
+            'scientificName': 'Rana temporaria',
+            'genus': 'Rana',
+            'family': 'Ranidae',
+            'rarityScore': 2.0,
+            'bodyLengthCm': 7.0,
+            'confidence': 0.9,
+        })
+        self.assertIsNone(species)
+        self.assertFalse(
+            Species.objects.filter(scientificNameWithoutAuthor='Rana temporaria').exists()
+        )
+
+    @patch('identification.gemini.gbif.match_arthropod_species')
+    def test_find_existing_insect_matches_by_gbif_id(self, mock_match):
+        existing = Species.objects.create(
+            type=Species.INSECT_TYPE,
+            scientificNameWithoutAuthor='Aglais urticae',
+            commonNames=['Small Tortoiseshell'],
+            genus='Aglais',
+            family='Nymphalidae',
+            gbif_id='5133090',
+        )
+        mock_match.return_value = gbif.GbifMatchResult(
+            match_status=gbif.MATCH_STATUS_MATCHED,
+            canonical_name='Nymphalis urticae',
+            genus='Nymphalis',
+            family='Nymphalidae',
+            gbif_id='5133090',
+            status='ACCEPTED',
+            is_synonym=False,
+            confidence=97,
+        )
+        found = gemini.get_or_create_insect_species({
+            'commonName': 'Small Tortoiseshell',
+            'scientificName': 'Nymphalis urticae',
+            'genus': 'Nymphalis',
+            'family': 'Nymphalidae',
+            'rarityScore': 2.0,
+            'bodyLengthCm': 4.5,
+            'confidence': 0.9,
+        })
+        self.assertEqual(found.id, existing.id)
+        self.assertEqual(Species.objects.filter(gbif_id='5133090').count(), 1)
+
+    @patch('identification.gemini.gbif.get_occurrence_count')
+    @patch('identification.gemini.gbif.match_arthropod_species')
+    @patch('identification.gemini.genai.Client')
+    def test_gemini_identify_insect_parallelizes_gbif_and_skips_rejected(
+        self, mock_client_cls, mock_match, mock_count
+    ):
+        mock_response = MagicMock()
+        mock_response.text = json.dumps([
+            {
+                'commonName': 'Peacock Butterfly',
+                'scientificName': 'Aglais (Inachis) io',
+                'genus': 'Aglais',
+                'family': 'Nymphalidae',
+                'rarityScore': 2.2,
+                'bodyLengthCm': 5.5,
+                'confidence': 0.85,
+            },
+            {
+                'commonName': 'Garden Spider',
+                'scientificName': 'Araneus diadematus',
+                'genus': 'Araneus',
+                'family': 'Araneidae',
+                'rarityScore': 2.0,
+                'bodyLengthCm': 1.5,
+                'confidence': 0.65,
+            },
+            {
+                'commonName': 'Hallucinated Bird',
+                'scientificName': 'Turdus merula',
+                'genus': 'Turdus',
+                'family': 'Turdidae',
+                'rarityScore': 1.5,
+                'bodyLengthCm': 25.0,
+                'confidence': 0.95,
+            },
+            {
+                'commonName': 'Unknown Bumblebee',
+                'scientificName': 'Bombus sp.',
+                'genus': 'Bombus',
+                'family': 'Apidae',
+                'rarityScore': 2.0,
+                'bodyLengthCm': 1.8,
+                'confidence': 0.5,
+            },
+        ])
+        mock_client = MagicMock()
+        mock_client.models.generate_content.return_value = mock_response
+        mock_client_cls.return_value = mock_client
+
+        def fake_gbif(name):
+            if name == 'Aglais io':
+                return gbif.GbifMatchResult(
+                    match_status=gbif.MATCH_STATUS_MATCHED,
+                    canonical_name='Aglais io',
+                    genus='Aglais',
+                    family='Nymphalidae',
+                    gbif_id='5133088',
+                    status='ACCEPTED',
+                    confidence=99,
+                )
+            if name == 'Araneus diadematus':
+                return gbif.GbifMatchResult(
+                    match_status=gbif.MATCH_STATUS_UNAVAILABLE,
+                    reason='timeout',
+                )
+            return gbif.GbifMatchResult(
+                match_status=gbif.MATCH_STATUS_REJECTED,
+                reason='phylum=Chordata',
+            )
+
+        mock_match.side_effect = fake_gbif
+
+        result = gemini.gemini_identify_insect(
+            image_path=self.image_path,
+            location={'latitude': 48.8, 'longitude': 2.3},
+        )
+        sci_names = [c.species.scientificNameWithoutAuthor for c in result.candidates]
+        self.assertEqual(sci_names, ['Aglais io', 'Araneus diadematus'])
+        self.assertFalse(
+            Species.objects.filter(scientificNameWithoutAuthor='Turdus merula').exists()
+        )
+        mock_count.assert_not_called()
 
 
 class PlantNetIdentificationTests(TestCase):

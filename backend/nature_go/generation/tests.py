@@ -715,3 +715,111 @@ class AudioDescriptionAndSpeciesSizeTests(TestCase):
         self.assertIsNone(generate_bird_size("Test Bird"))
         self.assertIsNone(generate_insect_size("Test Insect"))
 
+
+class SketchPromptAndRarityPromptTests(TestCase):
+    def setUp(self):
+        self._tmp_media = tempfile.TemporaryDirectory()
+        self._media_override = override_settings(MEDIA_ROOT=self._tmp_media.name)
+        self._media_override.enable()
+        self.user = User.objects.create_user(username="sketch_prompt_user", password="StrongPassword123!")
+
+    def tearDown(self):
+        self._media_override.disable()
+        self._tmp_media.cleanup()
+
+    def test_user_anchored_prompt_v3_parameterizes_by_species_type(self):
+        bird = Species.objects.create(
+            type=Species.BIRD_TYPE,
+            scientificNameWithoutAuthor="Erithacus rubecula",
+            commonNames=["European Robin"],
+            genus="Erithacus",
+            family="Muscicapidae",
+        )
+        plant = Species.objects.create(
+            type=Species.PLANT_TYPE,
+            scientificNameWithoutAuthor="Ophrys apifera",
+            commonNames=["Bee Orchid"],
+            genus="Ophrys",
+            family="Orchidaceae",
+        )
+        insect = Species.objects.create(
+            type=Species.INSECT_TYPE,
+            scientificNameWithoutAuthor="Aglais io",
+            commonNames=["Peacock Butterfly"],
+            genus="Aglais",
+            family="Nymphalidae",
+        )
+
+        prompts = {}
+        for sp in (bird, plant, insect):
+            Observation.objects.create(
+                user=self.user,
+                species=sp,
+                type=sp.type,
+                organ="whole",
+                image=SimpleUploadedFile(f"{sp.type}.jpg", _make_jpeg_bytes(), content_type="image/jpeg"),
+            )
+            mock_gen = MagicMock(return_value=_make_transparent_png_bytes())
+            generate_user_illustration(mock_gen, self.user, sp)
+            prompts[sp.type] = mock_gen.call_args.args[0]
+
+        self.assertIn("plumage reference", prompts[Species.BIRD_TYPE])
+        self.assertIn("feathers", prompts[Species.BIRD_TYPE])
+        self.assertIn("perch", prompts[Species.BIRD_TYPE])
+
+        self.assertNotIn("plumage", prompts[Species.PLANT_TYPE])
+        self.assertNotIn("feathers", prompts[Species.PLANT_TYPE])
+        self.assertIn("foliage and petals reference", prompts[Species.PLANT_TYPE])
+        self.assertIn("leaves", prompts[Species.PLANT_TYPE])
+        self.assertIn("stem", prompts[Species.PLANT_TYPE])
+
+        self.assertNotIn("plumage", prompts[Species.INSECT_TYPE])
+        self.assertNotIn("feathers", prompts[Species.INSECT_TYPE])
+        self.assertIn("wings and markings reference", prompts[Species.INSECT_TYPE])
+        self.assertIn("chitin and antennae", prompts[Species.INSECT_TYPE])
+        self.assertIn("twig or leaf", prompts[Species.INSECT_TYPE])
+
+    def test_rarity_prompt_calibration_anchors_and_schema(self):
+        import json
+        from generation.prompts.rarity_prompt import OBSERVATION_RARITY_PROMPT
+        from generation.rarity_generation import (
+            RarityRatingResponse,
+            get_or_create_regional_rarity,
+        )
+
+        # No duplicate woodpecker entries across charisma levels
+        self.assertEqual(OBSERVATION_RARITY_PROMPT.lower().count("woodpecker"), 1)
+        # Includes insect anchors & plant habitat/bloom guidance
+        self.assertIn("IMPORTANT FOR PLANTS", OBSERVATION_RARITY_PROMPT)
+        self.assertIn("blooming", OBSERVATION_RARITY_PROMPT.lower())
+        self.assertIn("stag beetles", OBSERVATION_RARITY_PROMPT.lower())
+        self.assertIn("praying mantis", OBSERVATION_RARITY_PROMPT.lower())
+
+        species = Species.objects.create(
+            type=Species.INSECT_TYPE,
+            scientificNameWithoutAuthor="Lucanus cervus",
+            commonNames=["European Stag Beetle"],
+            genus="Lucanus",
+            family="Lucanidae",
+        )
+        captured = {}
+
+        def fake_generate_text(contents, response_schema=None):
+            captured["schema"] = response_schema
+            return json.dumps({
+                "local_scarcity": 3.5,
+                "encounter_difficulty": 4.0,
+                "charisma": 5.0,
+                "is_vagrant": False,
+                "reason": "An iconic twilight woodland beetle.",
+            })
+
+        rr = get_or_create_regional_rarity(
+            species,
+            location={"latitude": 48.85, "longitude": 2.35},
+            generate_text_fn=fake_generate_text,
+        )
+        self.assertIsNotNone(rr)
+        self.assertEqual(captured["schema"], RarityRatingResponse)
+
+

@@ -93,7 +93,7 @@ class Command(BaseCommand):
 
             if options['enrich_gbif']:
                 match = gbif.match_arthropod_species(sci_name)
-                if match:
+                if match and match.is_matched:
                     if not gbif_id and match.get('gbif_id'):
                         gbif_id = match['gbif_id']
                     if not authorship and match.get('authorship'):

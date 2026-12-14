@@ -317,3 +317,134 @@ class GenerateUserIllustrationsCommandTests(TestCase):
 
         call_command('generate_user_illustrations', '--user', 'sketcher', '--limit', '1')
         self.assertEqual(mock_gen.call_count, 1)
+
+    def test_first_seen_ordering_is_scoped_per_user(self):
+        from datetime import datetime, timezone
+
+        user_b = User.objects.create_user(username='sketcher_b', password='password')
+        img_buf = BytesIO()
+        Image.new('RGB', (32, 32), color=(40, 50, 60)).save(img_buf, format='JPEG')
+
+        # Make bird older globally via user A, but NEWER for user B than plant
+        self.bird_obs.datetime = datetime(2020, 1, 1, tzinfo=timezone.utc)
+        self.bird_obs.save(update_fields=['datetime'])
+        self.plant_obs.datetime = datetime(2025, 1, 1, tzinfo=timezone.utc)
+        self.plant_obs.save(update_fields=['datetime'])
+
+        Observation.objects.create(
+            user=user_b,
+            species=self.plant,
+            type=Species.PLANT_TYPE,
+            organ='flower',
+            image=ContentFile(img_buf.getvalue(), name='b_plant.jpg'),
+            datetime=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        )
+        Observation.objects.create(
+            user=user_b,
+            species=self.bird,
+            type=Species.BIRD_TYPE,
+            organ='whole',
+            image=ContentFile(img_buf.getvalue(), name='b_bird.jpg'),
+            datetime=datetime(2026, 6, 1, tzinfo=timezone.utc),
+        )
+
+        out = StringIO()
+        call_command(
+            'generate_user_illustrations',
+            '--user',
+            'sketcher_b',
+            '--dry-run',
+            stdout=out,
+        )
+        output = out.getvalue()
+        # For user B, bird (2026-06) was seen more recently than plant (2026-01)
+        self.assertLess(output.index('Eurasian Jackdaw'), output.index('Common Daisy'))
+
+    def test_all_users_limit_caps_dry_run_and_stops_skipped_counting(self):
+        user_b = User.objects.create_user(username='sketcher_b2', password='password')
+        img_buf = BytesIO()
+        Image.new('RGB', (32, 32), color=(40, 50, 60)).save(img_buf, format='JPEG')
+        obs_b = Observation.objects.create(
+            user=user_b,
+            species=self.bird,
+            type=Species.BIRD_TYPE,
+            organ='whole',
+            image=ContentFile(img_buf.getvalue(), name='b2_bird.jpg'),
+        )
+        png_buf = BytesIO()
+        Image.new('RGBA', (16, 16), color=(0, 0, 0, 0)).save(png_buf, format='PNG')
+        existing_b = UserSpeciesIllustration.objects.create(
+            user=user_b,
+            species=self.bird,
+            source_observation=obs_b,
+        )
+        existing_b.illustration.save('b2_existing.png', ContentFile(png_buf.getvalue()), save=True)
+        Observation.objects.create(
+            user=user_b,
+            species=self.plant,
+            type=Species.PLANT_TYPE,
+            organ='flower',
+            image=ContentFile(img_buf.getvalue(), name='b2_plant.jpg'),
+        )
+
+        # --all-users --limit 2 --dry-run must list at most 2 items total across users
+        out_dry = StringIO()
+        call_command(
+            'generate_user_illustrations',
+            '--all-users',
+            '--limit',
+            '2',
+            '--dry-run',
+            stdout=out_dry,
+        )
+        self.assertEqual(out_dry.getvalue().count('[DRY RUN]'), 2)
+
+        # Without --dry-run, once limit=2 is reached on user 1, user 2's existing item must NOT inflate Skipped
+        out_real = StringIO()
+        with patch(
+            'observation.management.commands.generate_user_illustrations.generate_user_illustration'
+        ) as mock_gen:
+            mock_ui = MagicMock()
+            mock_ui.illustration.name = 'gen.png'
+            mock_gen.return_value = mock_ui
+            call_command(
+                'generate_user_illustrations',
+                '--all-users',
+                '--limit',
+                '2',
+                stdout=out_real,
+            )
+        self.assertEqual(mock_gen.call_count, 2)
+        self.assertIn('Generated: 2', out_real.getvalue())
+        self.assertIn('Skipped:   0', out_real.getvalue())
+
+    @patch('observation.management.commands.generate_user_illustrations.generate_image')
+    def test_workers_writes_on_main_thread_and_survives_single_failure(self, mock_gen_img):
+        png_buf = BytesIO()
+        Image.new('RGBA', (16, 16), color=(20, 80, 120, 255)).save(png_buf, format='PNG')
+        png_bytes = png_buf.getvalue()
+
+        def fake_gen(prompt_text, reference_image_path=None):
+            if 'Bellis perennis' in prompt_text:
+                raise RuntimeError('Simulated image API failure')
+            return png_bytes
+
+        mock_gen_img.side_effect = fake_gen
+
+        out = StringIO()
+        call_command(
+            'generate_user_illustrations',
+            '--user',
+            'sketcher',
+            '--workers',
+            '2',
+            stdout=out,
+        )
+        self.assertTrue(
+            UserSpeciesIllustration.objects.filter(user=self.user, species=self.bird).exists()
+        )
+        self.assertFalse(
+            UserSpeciesIllustration.objects.filter(user=self.user, species=self.plant).exists()
+        )
+        self.assertIn('Generated: 1', out.getvalue())
+        self.assertIn('Failed:    1', out.getvalue())

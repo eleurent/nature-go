@@ -114,3 +114,29 @@ class PosterAPITests(APITestCase):
     def test_unknown_poster_returns_404(self):
         resp = self.client.get('/api/poster/does_not_exist/')
         self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_pollinators_poster_title_and_list_type_isolation(self):
+        self.assertEqual(POSTERS['insects_pollinators']['name'], 'Bees, Wasps & Hoverflies')
+
+        # Create a plant with a bird poster's scientific name to ensure PosterListView isolates by type
+        fake_plant = Species.objects.create(
+            type=Species.PLANT_TYPE,
+            scientificNameWithoutAuthor='Columba livia',
+            commonNames=['Misclassified Plant'],
+            genus='Columba',
+            family='Testaceae',
+        )
+        Observation.objects.create(
+            user=self.user,
+            species=fake_plant,
+            type=Species.PLANT_TYPE,
+            organ='whole',
+            image=SimpleUploadedFile('p.jpg', b'img', content_type='image/jpeg'),
+        )
+
+        list_resp = self.client.get('/api/poster/')
+        self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
+        pigeons_entry = next(p for p in list_resp.data if p['id'] == 'birds_pigeons')
+        self.assertEqual(pigeons_entry['seen_count'], 0)
+        pollinators_entry = next(p for p in list_resp.data if p['id'] == 'insects_pollinators')
+        self.assertEqual(pollinators_entry['name'], 'Bees, Wasps & Hoverflies')

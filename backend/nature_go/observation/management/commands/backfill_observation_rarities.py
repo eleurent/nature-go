@@ -7,9 +7,13 @@ from django.core.management.base import BaseCommand, CommandError
 
 from generation.rarity_generation import (
     bucket_location,
+    build_rarity_prompt,
     compute_rarity_tier,
+    fetch_rarity_scores,
     get_or_create_regional_rarity,
     get_season,
+    parse_coordinates,
+    save_regional_rarity,
 )
 from observation.models import (
     Observation,
@@ -116,16 +120,21 @@ class Command(BaseCommand):
         limit = options["limit"]
         workers = max(1, options["workers"] or 1)
 
+        if username and all_users:
+            raise CommandError("Use either --user or --all-users, not both.")
+
         if recompute_only:
-            self._handle_recompute_only(dry_run=dry_run, species_type=species_type)
+            self._handle_recompute_only(
+                dry_run=dry_run,
+                species_type=species_type,
+                username=username,
+            )
             return
 
         if not username and not all_users:
             raise CommandError(
                 "Specify --user <username>, --all-users, or --recompute-only."
             )
-        if username and all_users:
-            raise CommandError("Use either --user or --all-users, not both.")
 
         obs_qs = Observation.objects.filter(species__isnull=False).select_related(
             "species", "regional_rarity", "user"
@@ -160,14 +169,16 @@ class Command(BaseCommand):
             if not force and obs.rarity and obs.regional_rarity_id is not None:
                 skipped_existing += 1
                 continue
+            coords = parse_coordinates(obs.location)
             region_key, bucket_coords = bucket_location(obs.location)
-            lat = bucket_coords[0] if bucket_coords is not None else None
+            lat = coords[0] if coords is not None else None
             season = get_season(obs.datetime, latitude=lat)
             key = (obs.species_id, region_key, season)
             if key not in buckets:
                 buckets[key] = {
                     "species": obs.species,
                     "location": obs.location,
+                    "bucket_coords": bucket_coords,
                     "datetime": obs.datetime,
                     "region_key": region_key,
                     "season": season,
@@ -200,25 +211,8 @@ class Command(BaseCommand):
         failed_buckets = 0
         updated_observations = 0
 
-        def _score_bucket(entry):
-            rr = get_or_create_regional_rarity(
-                species=entry["species"],
-                location=entry["location"],
-                dt=entry["datetime"],
-                force=force,
-            )
-            return entry, rr
-
-        if workers > 1 and len(bucket_items) > 1:
-            with ThreadPoolExecutor(max_workers=workers) as executor:
-                futures = [
-                    executor.submit(_score_bucket, entry) for _, entry in bucket_items
-                ]
-                results = [future.result() for future in as_completed(futures)]
-        else:
-            results = [_score_bucket(entry) for _, entry in bucket_items]
-
-        for entry, rr in results:
+        def _apply_bucket_result(entry, rr):
+            nonlocal scored_buckets, failed_buckets, updated_observations
             if rr is None:
                 failed_buckets += 1
                 self.stderr.write(
@@ -227,7 +221,7 @@ class Command(BaseCommand):
                         f"({entry['region_key']}, {entry['season']})"
                     )
                 )
-                continue
+                return
 
             scored_buckets += 1
             obs_ids = [o.id for o in entry["observations"]]
@@ -241,6 +235,77 @@ class Command(BaseCommand):
                 obs.rarity_reason = rr.reason
                 obs.regional_rarity = rr
             updated_observations += len(obs_ids)
+
+        if workers > 1 and len(bucket_items) > 1:
+            # Resolve DB cache and build prompts sequentially on the main thread;
+            # run only Gemini HTTP calls in worker threads; write SQLite on main thread.
+            to_fetch = []
+            for _, entry in bucket_items:
+                if not force:
+                    cached = RegionalRarity.objects.filter(
+                        species=entry["species"],
+                        region_key=entry["region_key"],
+                        season=entry["season"],
+                    ).first()
+                    if cached is not None:
+                        _apply_bucket_result(entry, cached)
+                        continue
+                prompt = build_rarity_prompt(
+                    entry["species"],
+                    entry["bucket_coords"],
+                    entry["season"],
+                )
+                label = f"{entry['species']} ({entry['region_key']}, {entry['season']})"
+                to_fetch.append((entry, prompt, label))
+
+            if to_fetch:
+                with ThreadPoolExecutor(max_workers=workers) as executor:
+                    future_to_entry = {
+                        executor.submit(fetch_rarity_scores, prompt, None, label): entry
+                        for entry, prompt, label in to_fetch
+                    }
+                    for future in as_completed(future_to_entry):
+                        entry = future_to_entry[future]
+                        try:
+                            parsed = future.result()
+                        except Exception as exc:
+                            failed_buckets += 1
+                            self.stderr.write(
+                                self.style.WARNING(
+                                    f"Error scoring {entry['species']} "
+                                    f"({entry['region_key']}, {entry['season']}): {exc}"
+                                )
+                            )
+                            continue
+                        if parsed is None:
+                            _apply_bucket_result(entry, None)
+                            continue
+                        rr = save_regional_rarity(
+                            species=entry["species"],
+                            region_key=entry["region_key"],
+                            season=entry["season"],
+                            parsed=parsed,
+                        )
+                        _apply_bucket_result(entry, rr)
+        else:
+            for _, entry in bucket_items:
+                try:
+                    rr = get_or_create_regional_rarity(
+                        species=entry["species"],
+                        location=entry["location"],
+                        dt=entry["datetime"],
+                        force=force,
+                    )
+                except Exception as exc:
+                    failed_buckets += 1
+                    self.stderr.write(
+                        self.style.WARNING(
+                            f"Error scoring {entry['species']} "
+                            f"({entry['region_key']}, {entry['season']}): {exc}"
+                        )
+                    )
+                    continue
+                _apply_bucket_result(entry, rr)
 
         after_obs_counts = Counter(obs.effective_rarity for obs in observations)
         after_species_counts = _species_distribution(observations)
@@ -260,8 +325,22 @@ class Command(BaseCommand):
             f"After  (species):      {_format_distribution(after_species_counts)}"
         )
 
-    def _handle_recompute_only(self, dry_run: bool, species_type: str | None):
+    def _handle_recompute_only(
+        self,
+        dry_run: bool,
+        species_type: str | None,
+        username: str | None = None,
+    ):
+        user = None
+        if username:
+            try:
+                user = User.objects.get(username=username)
+            except User.DoesNotExist as exc:
+                raise CommandError(f"User '{username}' does not exist.") from exc
+
         rr_qs = RegionalRarity.objects.select_related("species").all()
+        if user is not None:
+            rr_qs = rr_qs.filter(observations__user=user).distinct()
         if species_type:
             rr_qs = rr_qs.filter(species__type=species_type)
 
@@ -291,9 +370,12 @@ class Command(BaseCommand):
                     rr.rarity = new_tier
                     rr.save(update_fields=["rarity", "updated_at"])
             if not dry_run:
-                synced_obs += Observation.objects.filter(regional_rarity=rr).exclude(
+                obs_sync_qs = Observation.objects.filter(regional_rarity=rr)
+                if user is not None:
+                    obs_sync_qs = obs_sync_qs.filter(user=user)
+                synced_obs += obs_sync_qs.exclude(rarity=new_tier).update(
                     rarity=new_tier
-                ).update(rarity=new_tier)
+                )
 
         prefix = "[DRY RUN] " if dry_run else ""
         self.stdout.write(

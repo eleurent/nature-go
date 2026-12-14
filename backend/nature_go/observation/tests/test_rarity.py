@@ -1,13 +1,14 @@
 from datetime import datetime, timezone
 from io import StringIO
 import json
+import tempfile
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -46,6 +47,17 @@ class RarityScoringLogicTests(TestCase):
 
         plant_missing = Species(type=Species.PLANT_TYPE, scientificNameWithoutAuthor='Unseeded plantus', rarity_gpt=None)
         self.assertEqual(plant_missing.rarity, RARITY_COMMON)
+
+        insect_common = Species(type=Species.INSECT_TYPE, scientificNameWithoutAuthor='Coccinella septempunctata', rarity_gpt=2.6)
+        insect_uncommon = Species(type=Species.INSECT_TYPE, scientificNameWithoutAuthor='Argynnis paphia', rarity_gpt=3.3)
+        insect_rare = Species(type=Species.INSECT_TYPE, scientificNameWithoutAuthor='Mantis religiosa', rarity_gpt=3.4)
+        insect_rare_edge = Species(type=Species.INSECT_TYPE, scientificNameWithoutAuthor='Lucanus cervus', rarity_gpt=4.2)
+        insect_legendary = Species(type=Species.INSECT_TYPE, scientificNameWithoutAuthor='Parnassius apollo', rarity_gpt=4.3)
+        self.assertEqual(insect_common.rarity, RARITY_COMMON)
+        self.assertEqual(insect_uncommon.rarity, RARITY_UNCOMMON)
+        self.assertEqual(insect_rare.rarity, RARITY_RARE)
+        self.assertEqual(insect_rare_edge.rarity, RARITY_RARE)
+        self.assertEqual(insect_legendary.rarity, RARITY_LEGENDARY)
 
     def test_bucket_location_and_season(self):
         key, coords = bucket_location({'latitude': 48.8566, 'longitude': 2.3522})
@@ -95,10 +107,18 @@ class RarityScoringLogicTests(TestCase):
 
         self.assertIsNone(parse_rarity_response('not json'))
         self.assertIsNone(parse_rarity_response('{"local_scarcity": 2}'))
+        # NaN / Inf / booleans must be rejected before clamping
+        self.assertIsNone(parse_rarity_response('{"local_scarcity": "NaN", "encounter_difficulty": 2, "charisma": 2}'))
+        self.assertIsNone(parse_rarity_response('{"local_scarcity": "Infinity", "encounter_difficulty": 2, "charisma": 2}'))
+        self.assertIsNone(parse_rarity_response('{"local_scarcity": "-Infinity", "encounter_difficulty": 2, "charisma": 2}'))
+        self.assertIsNone(parse_rarity_response('{"local_scarcity": true, "encounter_difficulty": 2, "charisma": 2}'))
 
 
 class RegionalRarityCacheAndObservationTests(TestCase):
     def setUp(self):
+        self._tmp_media = tempfile.TemporaryDirectory()
+        self._media_override = override_settings(MEDIA_ROOT=self._tmp_media.name)
+        self._media_override.enable()
         self.user = User.objects.create_user(username='birder', password='StrongPassword123!')
         self.robin = Species.objects.create(
             type=Species.BIRD_TYPE,
@@ -108,6 +128,29 @@ class RegionalRarityCacheAndObservationTests(TestCase):
             family='Turdidae',
             rarity_gpt=1.0,
         )
+
+    def tearDown(self):
+        self._media_override.disable()
+        self._tmp_media.cleanup()
+
+    def test_equatorial_southern_hemisphere_uses_raw_latitude_for_season(self):
+        payload = json.dumps({
+            'local_scarcity': 3,
+            'encounter_difficulty': 2,
+            'charisma': 3,
+            'is_vagrant': False,
+            'reason': 'Southern hemisphere winter visitor.',
+        })
+        mock_llm = MagicMock(return_value=payload)
+        # -0.4 deg buckets to 0N_78W, but raw latitude is negative -> July is winter
+        rr = get_or_create_regional_rarity(
+            self.robin,
+            location={'latitude': -0.4, 'longitude': -78.5},
+            dt=datetime(2026, 7, 15, tzinfo=timezone.utc),
+            generate_text_fn=mock_llm,
+        )
+        self.assertIsNotNone(rr)
+        self.assertEqual(rr.season, 'winter')
 
     def test_regional_caching_reuses_same_bucket_and_separates_regions(self):
         paris_payload = json.dumps({
@@ -189,6 +232,9 @@ class RegionalRarityCacheAndObservationTests(TestCase):
 
 class ContextRarityAPITests(APITestCase):
     def setUp(self):
+        self._tmp_media = tempfile.TemporaryDirectory()
+        self._media_override = override_settings(MEDIA_ROOT=self._tmp_media.name)
+        self._media_override.enable()
         self.user = User.objects.create_user(username='naturalist', password='StrongPassword123!')
         self.client.force_authenticate(user=self.user)
         self.heron = Species.objects.create(
@@ -200,15 +246,40 @@ class ContextRarityAPITests(APITestCase):
             rarity_gpt=1.0,
         )
 
+    def tearDown(self):
+        self._media_override.disable()
+        self._tmp_media.cleanup()
+
     @patch('observation.views.rate_observation_rarity')
     def test_observation_update_rates_rarity_and_returns_reason(self, mock_rate):
         def _apply_rarity(obs):
+            rr = RegionalRarity.objects.create(
+                species=obs.species,
+                region_key='48N_2E',
+                season='spring',
+                local_scarcity=5.0,
+                encounter_difficulty=4.0,
+                charisma=4.0,
+                is_vagrant=True,
+                rarity=RARITY_UNCOMMON,
+                reason='A stately wetland hunter always rewarding to photograph.',
+            )
             obs.rarity = RARITY_UNCOMMON
-            obs.rarity_reason = 'A stately wetland hunter always rewarding to photograph.'
-            obs.save(update_fields=['rarity', 'rarity_reason'])
+            obs.rarity_reason = rr.reason
+            obs.regional_rarity = rr
+            obs.save(update_fields=['rarity', 'rarity_reason', 'regional_rarity'])
             return obs.rarity
 
         mock_rate.side_effect = _apply_rarity
+
+        other_bird = Species.objects.create(
+            type=Species.BIRD_TYPE,
+            scientificNameWithoutAuthor='Passer domesticus',
+            commonNames=['House Sparrow'],
+            genus='Passer',
+            family='Passeridae',
+            rarity_gpt=1.0,
+        )
 
         obs = Observation.objects.create(
             user=self.user,
@@ -217,7 +288,10 @@ class ContextRarityAPITests(APITestCase):
             organ='whole',
             location={'latitude': 48.85, 'longitude': 2.35},
             identification_response={
-                'results': [{'species': {'id': self.heron.id}, 'confidence': 0.98}]
+                'results': [
+                    {'species': {'id': self.heron.id}, 'confidence': 0.98},
+                    {'species': {'id': other_bird.id}, 'confidence': 0.02},
+                ]
             },
         )
 
@@ -233,12 +307,33 @@ class ContextRarityAPITests(APITestCase):
             'A stately wetland hunter always rewarding to photograph.',
         )
         self.assertEqual(resp.data['achievements']['species_rarity'], RARITY_UNCOMMON)
+        self.assertTrue(resp.data['achievements']['species_is_vagrant'])
         self.assertEqual(
             resp.data['achievements']['species_rarity_reason'],
             'A stately wetland hunter always rewarding to photograph.',
         )
         # 10 (Uncommon) + 50 (New) = 60
         self.assertEqual(resp.data['xp']['total'], 60)
+
+        # Attempting to re-confirm with a different species once XP is awarded must fail with 400
+        reconfirm_diff = self.client.patch(
+            f'/api/species/observation/{obs.id}/',
+            {'species': 1},
+            format='json',
+        )
+        self.assertEqual(reconfirm_diff.status_code, status.HTTP_400_BAD_REQUEST)
+        obs.refresh_from_db()
+        self.assertEqual(obs.species_id, self.heron.id)
+
+        # Idempotent re-confirm with the same species returns 200 without re-rating
+        mock_rate.reset_mock()
+        reconfirm_same = self.client.patch(
+            f'/api/species/observation/{obs.id}/',
+            {'species': 0},
+            format='json',
+        )
+        self.assertEqual(reconfirm_same.status_code, status.HTTP_200_OK)
+        mock_rate.assert_not_called()
 
     def test_species_endpoints_reflect_best_user_observation_rarity(self):
         Observation.objects.create(
@@ -272,6 +367,9 @@ class ContextRarityAPITests(APITestCase):
 
 class BackfillObservationRaritiesCommandTests(TestCase):
     def setUp(self):
+        self._tmp_media = tempfile.TemporaryDirectory()
+        self._media_override = override_settings(MEDIA_ROOT=self._tmp_media.name)
+        self._media_override.enable()
         self.user = User.objects.create_user(username='backfiller', password='StrongPassword123!')
         self.sparrow = Species.objects.create(
             type=Species.BIRD_TYPE,
@@ -300,6 +398,10 @@ class BackfillObservationRaritiesCommandTests(TestCase):
             location={'latitude': 48.7, 'longitude': 2.1},
             datetime=dt,
         )
+
+    def tearDown(self):
+        self._media_override.disable()
+        self._tmp_media.cleanup()
 
     def test_requires_selector(self):
         with self.assertRaises(CommandError):
@@ -354,3 +456,124 @@ class BackfillObservationRaritiesCommandTests(TestCase):
         self.obs1.refresh_from_db()
         self.assertEqual(rr.rarity, RARITY_UNCOMMON)
         self.assertEqual(self.obs1.rarity, RARITY_UNCOMMON)
+
+    def test_recompute_only_respects_user_flag(self):
+        other_user = User.objects.create_user(username='other_user', password='StrongPassword123!')
+        other_bird = Species.objects.create(
+            type=Species.BIRD_TYPE,
+            scientificNameWithoutAuthor='Erithacus rubecula',
+            commonNames=['European Robin'],
+            genus='Erithacus',
+            family='Muscicapidae',
+        )
+        rr_backfiller = RegionalRarity.objects.create(
+            species=self.sparrow,
+            region_key='48N_2E',
+            season='spring',
+            local_scarcity=2.0,
+            encounter_difficulty=2.0,
+            charisma=4.0,
+            is_vagrant=False,
+            rarity=RARITY_COMMON,
+            reason='Backfiller record.',
+        )
+        rr_other = RegionalRarity.objects.create(
+            species=other_bird,
+            region_key='48N_2E',
+            season='spring',
+            local_scarcity=2.0,
+            encounter_difficulty=2.0,
+            charisma=4.0,
+            is_vagrant=False,
+            rarity=RARITY_COMMON,
+            reason='Other record.',
+        )
+        self.obs1.regional_rarity = rr_backfiller
+        self.obs1.rarity = RARITY_COMMON
+        self.obs1.save(update_fields=['regional_rarity', 'rarity'])
+
+        other_obs = Observation.objects.create(
+            user=other_user,
+            species=other_bird,
+            type=Species.BIRD_TYPE,
+            organ='whole',
+            image=SimpleUploadedFile('o1.jpg', b'img', content_type='image/jpeg'),
+            regional_rarity=rr_other,
+            rarity=RARITY_COMMON,
+        )
+
+        out = StringIO()
+        call_command(
+            'backfill_observation_rarities',
+            '--recompute-only',
+            '--user',
+            'backfiller',
+            stdout=out,
+        )
+
+        rr_backfiller.refresh_from_db()
+        self.obs1.refresh_from_db()
+        rr_other.refresh_from_db()
+        other_obs.refresh_from_db()
+        self.assertEqual(rr_backfiller.rarity, RARITY_UNCOMMON)
+        self.assertEqual(self.obs1.rarity, RARITY_UNCOMMON)
+        self.assertEqual(rr_other.rarity, RARITY_COMMON)
+        self.assertEqual(other_obs.rarity, RARITY_COMMON)
+
+    @patch('observation.management.commands.backfill_observation_rarities.fetch_rarity_scores')
+    def test_workers_catches_per_future_exceptions_and_persists_completed_buckets(
+        self, mock_fetch
+    ):
+        eagle = Species.objects.create(
+            type=Species.BIRD_TYPE,
+            scientificNameWithoutAuthor='Aquila chrysaetos',
+            commonNames=['Golden Eagle'],
+            genus='Aquila',
+            family='Accipitridae',
+        )
+        obs_eagle = Observation.objects.create(
+            user=self.user,
+            species=eagle,
+            type=Species.BIRD_TYPE,
+            organ='whole',
+            image=SimpleUploadedFile('eagle.jpg', b'img', content_type='image/jpeg'),
+            location={'latitude': 46.0, 'longitude': 7.0},
+            datetime=datetime(2026, 7, 1, tzinfo=timezone.utc),
+        )
+
+        def fake_fetch(prompt, generate_text_fn=None, label=''):
+            if 'Aquila chrysaetos' in prompt:
+                raise RuntimeError('Simulated Gemini crash')
+            return {
+                'local_scarcity': 1.0,
+                'encounter_difficulty': 1.0,
+                'charisma': 1.0,
+                'is_vagrant': False,
+                'rarity': RARITY_COMMON,
+                'reason': 'Ubiquitous sparrow.',
+            }
+
+        mock_fetch.side_effect = fake_fetch
+
+        out = StringIO()
+        err = StringIO()
+        call_command(
+            'backfill_observation_rarities',
+            '--user',
+            'backfiller',
+            '--workers',
+            '2',
+            stdout=out,
+            stderr=err,
+        )
+
+        # Sparrow bucket must still be persisted even though Eagle threw an exception
+        self.obs1.refresh_from_db()
+        self.obs2.refresh_from_db()
+        obs_eagle.refresh_from_db()
+        self.assertEqual(self.obs1.rarity, RARITY_COMMON)
+        self.assertEqual(self.obs1.rarity_reason, 'Ubiquitous sparrow.')
+        self.assertEqual(self.obs2.rarity, RARITY_COMMON)
+        self.assertEqual(obs_eagle.rarity, '')
+        self.assertIn('scored_buckets=1', out.getvalue())
+        self.assertIn('failed_buckets=1', out.getvalue())

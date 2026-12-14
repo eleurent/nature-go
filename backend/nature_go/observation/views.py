@@ -324,7 +324,9 @@ class ObservationListCreate(generics.ListCreateAPIView):
         observation.save()
       elif observation.type == Species.BIRD_TYPE:
         response = gemini.gemini_identify_few_shot(
-            image_path=observation.image.path, location=observation.location
+            image_path=observation.image.path,
+            location=observation.location,
+            observed_at=observation.datetime,
         )
         observation.identification_response = serialize_identification_response(
             response, request=request
@@ -332,7 +334,9 @@ class ObservationListCreate(generics.ListCreateAPIView):
         observation.save()
       elif observation.type == Species.INSECT_TYPE:
         response = gemini.gemini_identify_insect(
-            image_path=observation.image.path, location=observation.location
+            image_path=observation.image.path,
+            location=observation.location,
+            observed_at=observation.datetime,
         )
         observation.identification_response = serialize_identification_response(
             response, request=request
@@ -391,12 +395,28 @@ class ObservationUpdate(generics.RetrieveUpdateAPIView):
         )
       try:
         species_id = results[idx]['species']['id']
-        instance.species = Species.objects.get(pk=species_id)
+        selected_species = Species.objects.get(pk=species_id)
       except (KeyError, TypeError, Species.DoesNotExist):
         return Response(
             {'error': 'Selected species does not exist.'},
             status=status.HTTP_400_BAD_REQUEST,
         )
+
+      if instance.xp and instance.species_id is not None:
+        if instance.species_id != selected_species.id:
+          return Response(
+              {
+                  'error': (
+                      'Cannot change species after observation has already been '
+                      'confirmed and awarded XP.'
+                  )
+              },
+              status=status.HTTP_400_BAD_REQUEST,
+          )
+        data = ObservationSerializer(instance, context={'request': request}).data
+        return Response(data)
+
+      instance.species = selected_species
       instance.save()
 
       if instance.species:
@@ -472,10 +492,16 @@ class ObservationUpdate(generics.RetrieveUpdateAPIView):
       elif species.illustration:
         illustration_url = request.build_absolute_uri(species.illustration.url)
       obs_rarity = instance.effective_rarity
+      is_vagrant = bool(
+          instance.regional_rarity_id
+          and instance.regional_rarity
+          and instance.regional_rarity.is_vagrant
+      )
       achievements['new_species'] = True
       achievements['species_name'] = str(species)
       achievements['species_illustration_url'] = illustration_url
       achievements['species_rarity'] = obs_rarity
+      achievements['species_is_vagrant'] = is_vagrant
       if instance.rarity_reason:
         achievements['species_rarity_reason'] = instance.rarity_reason
       notify_new_species(
