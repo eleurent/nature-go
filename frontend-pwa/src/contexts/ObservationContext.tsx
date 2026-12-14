@@ -1,14 +1,31 @@
 'use client';
 
-import React, { createContext, useContext, useReducer, useMemo, ReactNode } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useReducer,
+  useMemo,
+  useEffect,
+  useRef,
+  ReactNode,
+} from 'react';
 import { GameNotification } from '@/contexts/NotificationContext';
+import {
+  ACTIVE_DRAFT_ID,
+  blobToBase64,
+  clearActiveDraft,
+  getActiveDraft,
+  normalizeSpecimenOrgan,
+  saveActiveDraft,
+  updateSpecimenRecord,
+} from '@/lib/specimenQueue';
 
-interface Location {
+export interface ObservationLocation {
   latitude: number;
   longitude: number;
 }
 
-interface IdentificationResult {
+export interface IdentificationResult {
   species: {
     id: number;
     commonNames: string[];
@@ -17,7 +34,7 @@ interface IdentificationResult {
   confidence: number;
 }
 
-interface ObservationData {
+export interface ObservationData {
   id: number;
   type: string;
   species: number | null;
@@ -36,6 +53,7 @@ interface ObservationData {
     species_illustration_url?: string | null;
     species_rarity?: string;
     species_rarity_reason?: string;
+    species_is_vagrant?: boolean;
     level_up?: { old_level: number; new_level: number };
     poster_updates?: {
       poster_name: string;
@@ -57,23 +75,37 @@ interface ObservationData {
   };
 }
 
-type ObservationOrgan = 'whole' | 'leaf' | 'flower' | 'fruit' | 'bark' | 'auto';
+export type ObservationOrgan = 'whole' | 'leaf' | 'flower' | 'fruit' | 'bark' | 'auto';
 
-interface ObservationState {
+export interface ObservationState {
   image: string | null;
   datetime: string | null;
-  location: Location | null;
+  location: ObservationLocation | null;
   type: 'bird' | 'plant' | 'insect';
   organ: ObservationOrgan;
   data: ObservationData | null;
+  queueId: string | null;
+  draftHydrated: boolean;
+}
+
+export interface QueuedObservationPayload {
+  queueId: string | null;
+  image: string;
+  datetime: string | null;
+  location: ObservationLocation | null;
+  type: 'bird' | 'plant' | 'insect';
+  organ: ObservationOrgan;
+  data?: ObservationData | null;
 }
 
 interface ObservationMethods {
   setObservationImage: (image: string) => void;
   setObservationDatetime: (datetime: string) => void;
-  setObservationLocation: (location: Location) => void;
+  setObservationLocation: (location: ObservationLocation) => void;
   setObservationTypeOrOrgan: (typeOrOrgan: string) => void;
   setObservationData: (data: ObservationData) => void;
+  setObservationQueueId: (queueId: string | null) => void;
+  loadQueuedObservation: (payload: QueuedObservationPayload) => void;
   clearObservation: () => void;
 }
 
@@ -87,12 +119,19 @@ const ObservationContext = createContext<ObservationContextType | undefined>(und
 type ObservationAction =
   | { type: 'SET_IMAGE'; image: string }
   | { type: 'SET_DATETIME'; datetime: string }
-  | { type: 'SET_LOCATION'; location: Location }
+  | { type: 'SET_LOCATION'; location: ObservationLocation }
   | { type: 'SET_TYPE_OR_ORGAN'; typeOrOrgan: string }
   | { type: 'SET_DATA'; data: ObservationData }
+  | { type: 'SET_QUEUE_ID'; queueId: string | null }
+  | { type: 'LOAD_QUEUED'; payload: QueuedObservationPayload }
+  | { type: 'HYDRATE_DRAFT'; payload: QueuedObservationPayload }
+  | { type: 'MARK_DRAFT_HYDRATED' }
   | { type: 'CLEAR' };
 
-const observationReducer = (prevState: ObservationState, action: ObservationAction): ObservationState => {
+const observationReducer = (
+  prevState: ObservationState,
+  action: ObservationAction
+): ObservationState => {
   switch (action.type) {
     case 'SET_IMAGE':
       return { ...prevState, image: action.image };
@@ -101,7 +140,7 @@ const observationReducer = (prevState: ObservationState, action: ObservationActi
     case 'SET_LOCATION':
       return { ...prevState, location: action.location };
     case 'SET_TYPE_OR_ORGAN': {
-      const obsType =
+      const obsType: 'bird' | 'plant' | 'insect' =
         action.typeOrOrgan === 'bird'
           ? 'bird'
           : action.typeOrOrgan === 'insect'
@@ -110,23 +149,58 @@ const observationReducer = (prevState: ObservationState, action: ObservationActi
       const organ: ObservationOrgan =
         action.typeOrOrgan === 'bird' || action.typeOrOrgan === 'insect'
           ? 'whole'
-          : (action.typeOrOrgan as ObservationOrgan);
+          : action.typeOrOrgan === 'plant'
+            ? 'auto'
+            : (action.typeOrOrgan as ObservationOrgan);
       return {
         ...prevState,
-        type: obsType as 'bird' | 'plant' | 'insect',
+        type: obsType,
         organ,
       };
     }
     case 'SET_DATA':
       return { ...prevState, data: action.data };
+    case 'SET_QUEUE_ID':
+      return { ...prevState, queueId: action.queueId };
+    case 'LOAD_QUEUED':
+      return {
+        image: action.payload.image,
+        datetime: action.payload.datetime,
+        location: action.payload.location,
+        type: action.payload.type,
+        organ: action.payload.organ,
+        data: action.payload.data ?? null,
+        queueId: action.payload.queueId,
+        draftHydrated: true,
+      };
+    case 'HYDRATE_DRAFT':
+      if (prevState.image) {
+        return { ...prevState, draftHydrated: true };
+      }
+      return {
+        image: action.payload.image,
+        datetime: action.payload.datetime,
+        location: action.payload.location,
+        type: action.payload.type,
+        organ: action.payload.organ,
+        data: null,
+        queueId: null,
+        draftHydrated: true,
+      };
+    case 'MARK_DRAFT_HYDRATED':
+      return prevState.draftHydrated
+        ? prevState
+        : { ...prevState, draftHydrated: true };
     case 'CLEAR':
-      return { 
-        image: null, 
-        datetime: null, 
-        location: null, 
-        type: 'bird', 
+      return {
+        image: null,
+        datetime: null,
+        location: null,
+        type: 'bird',
         organ: 'whole',
-        data: null
+        data: null,
+        queueId: null,
+        draftHydrated: true,
       };
     default:
       return prevState;
@@ -140,20 +214,115 @@ const initialState: ObservationState = {
   type: 'bird',
   organ: 'whole',
   data: null,
+  queueId: null,
+  draftHydrated: false,
 };
 
 export function ObservationProvider({ children }: { children: ReactNode }) {
   const [observationState, dispatch] = useReducer(observationReducer, initialState);
+  const hasExplicitActionRef = useRef(false);
+
+  // Hydrate iOS-eviction active draft from IndexedDB on initial mount when memory is empty
+  useEffect(() => {
+    let cancelled = false;
+
+    const hydrateDraft = async () => {
+      try {
+        const draft = await getActiveDraft();
+        if (cancelled || hasExplicitActionRef.current) {
+          if (!cancelled) dispatch({ type: 'MARK_DRAFT_HYDRATED' });
+          return;
+        }
+        if (draft?.imageBlob) {
+          const base64 = await blobToBase64(draft.imageBlob);
+          if (cancelled || hasExplicitActionRef.current) {
+            if (!cancelled) dispatch({ type: 'MARK_DRAFT_HYDRATED' });
+            return;
+          }
+          dispatch({
+            type: 'HYDRATE_DRAFT',
+            payload: {
+              queueId: null,
+              image: base64,
+              datetime: draft.datetime || new Date().toISOString(),
+              location: draft.location,
+              type: draft.type,
+              organ:
+                draft.type === 'plant' && draft.organ === 'whole'
+                  ? 'auto'
+                  : draft.organ,
+              data: null,
+            },
+          });
+          return;
+        }
+      } catch {
+        // Non-fatal fallback when IDB is unavailable
+      }
+      if (!cancelled) {
+        dispatch({ type: 'MARK_DRAFT_HYDRATED' });
+      }
+    };
+
+    hydrateDraft();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Keep active-draft metadata in IDB updated while editing a fresh (non-queued) capture
+  useEffect(() => {
+    if (!observationState.image || observationState.queueId || observationState.data) {
+      return;
+    }
+
+    const syncDraftMetadata = async () => {
+      try {
+        const updated = await updateSpecimenRecord(ACTIVE_DRAFT_ID, {
+          type: observationState.type,
+          organ:
+            observationState.type === 'plant'
+              ? normalizeSpecimenOrgan(observationState.organ)
+              : 'whole',
+          datetime: observationState.datetime || new Date().toISOString(),
+          location: observationState.location,
+        });
+        if (!updated && observationState.image) {
+          await saveActiveDraft({
+            imageBase64: observationState.image,
+            type: observationState.type,
+            organ: observationState.organ,
+            datetime: observationState.datetime || new Date().toISOString(),
+            location: observationState.location,
+          });
+        }
+      } catch {
+        // Ignore IDB errors
+      }
+    };
+
+    syncDraftMetadata();
+  }, [
+    observationState.image,
+    observationState.queueId,
+    observationState.data,
+    observationState.type,
+    observationState.organ,
+    observationState.datetime,
+    observationState.location,
+  ]);
 
   const observationMethods = useMemo<ObservationMethods>(
     () => ({
       setObservationImage: (image: string) => {
+        hasExplicitActionRef.current = true;
         dispatch({ type: 'SET_IMAGE', image });
       },
       setObservationDatetime: (datetime: string) => {
         dispatch({ type: 'SET_DATETIME', datetime });
       },
-      setObservationLocation: (location: Location) => {
+      setObservationLocation: (location: ObservationLocation) => {
         dispatch({ type: 'SET_LOCATION', location });
       },
       setObservationTypeOrOrgan: (typeOrOrgan: string) => {
@@ -162,8 +331,17 @@ export function ObservationProvider({ children }: { children: ReactNode }) {
       setObservationData: (data: ObservationData) => {
         dispatch({ type: 'SET_DATA', data });
       },
+      setObservationQueueId: (queueId: string | null) => {
+        dispatch({ type: 'SET_QUEUE_ID', queueId });
+      },
+      loadQueuedObservation: (payload: QueuedObservationPayload) => {
+        hasExplicitActionRef.current = true;
+        dispatch({ type: 'LOAD_QUEUED', payload });
+      },
       clearObservation: () => {
+        hasExplicitActionRef.current = true;
         dispatch({ type: 'CLEAR' });
+        clearActiveDraft().catch(() => {});
       },
     }),
     []

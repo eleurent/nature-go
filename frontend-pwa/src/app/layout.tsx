@@ -3,6 +3,7 @@ import { EB_Garamond, Old_Standard_TT, Special_Elite } from 'next/font/google';
 import './globals.css';
 import { SettingsProvider } from '@/contexts/SettingsContext';
 import { AuthProvider } from '@/contexts/AuthContext';
+import { SpecimenQueueProvider } from '@/contexts/SpecimenQueueContext';
 import { UserProfileProvider } from '@/contexts/UserProfileContext';
 import { ObservationProvider } from '@/contexts/ObservationContext';
 import { QuizProvider } from '@/contexts/QuizContext';
@@ -76,18 +77,20 @@ export default function RootLayout({
         <MotionProvider>
           <SettingsProvider>
             <AuthProvider>
-              <NotificationProvider>
-                <LocationProvider>
-                  <UserProfileProvider>
-                    <ObservationProvider>
-                      <QuizProvider>
-                        <NotificationToast />
-                        {children}
-                      </QuizProvider>
-                    </ObservationProvider>
-                  </UserProfileProvider>
-                </LocationProvider>
-              </NotificationProvider>
+              <SpecimenQueueProvider>
+                <NotificationProvider>
+                  <LocationProvider>
+                    <UserProfileProvider>
+                      <ObservationProvider>
+                        <QuizProvider>
+                          <NotificationToast />
+                          {children}
+                        </QuizProvider>
+                      </ObservationProvider>
+                    </UserProfileProvider>
+                  </LocationProvider>
+                </NotificationProvider>
+              </SpecimenQueueProvider>
             </AuthProvider>
           </SettingsProvider>
         </MotionProvider>
