@@ -1,7 +1,13 @@
 'use client';
 
-import React, { ReactNode } from 'react';
-import { MotionConfig, type Variants, type Transition } from 'framer-motion';
+import React, { ReactNode, useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import {
+  MotionConfig,
+  PresenceContext,
+  type Variants,
+  type Transition,
+} from 'framer-motion';
 
 // Physical, unhurried ease inspired by turning heavy cotton rag folio pages
 export const EASE_FOLIO: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -76,6 +82,80 @@ export const modalCard: Variants = {
   },
 };
 
+const POPSTATE_PRESENCE: React.ContextType<typeof PresenceContext> = {
+  id: 'popstate-nav',
+  isPresent: true,
+  initial: false,
+  register: () => () => {},
+};
+
+const normalizePathname = (value: string | null | undefined): string => {
+  if (!value) return '/';
+  const trimmed = value.replace(/\/+$/, '');
+  return trimmed || '/';
+};
+
 export function MotionProvider({ children }: { children: ReactNode }) {
-  return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
+  const pathname = usePathname();
+  const [suppressInitial, setSuppressInitial] = useState(false);
+  const [popstateSeq, setPopstateSeq] = useState(0);
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
+  const popstateOriginPathRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      popstateOriginPathRef.current = normalizePathname(pathnameRef.current);
+      setSuppressInitial(true);
+      setPopstateSeq((seq) => seq + 1);
+    };
+
+    window.addEventListener('popstate', handlePopState, true);
+    return () => {
+      window.removeEventListener('popstate', handlePopState, true);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!suppressInitial) return;
+
+    const currentPath = normalizePathname(pathname);
+    const originPath = popstateOriginPathRef.current;
+    const targetPath =
+      typeof window !== 'undefined' ? normalizePathname(window.location.pathname) : currentPath;
+
+    let rafId: number | null = null;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+
+    const reset = () => {
+      popstateOriginPathRef.current = null;
+      setSuppressInitial(false);
+    };
+
+    if (originPath !== null && currentPath !== originPath) {
+      // Restored route committed; re-enable entrance animations on the next frame.
+      rafId = window.requestAnimationFrame(reset);
+    } else if (targetPath === currentPath) {
+      // Same-pathname popstate (e.g. query/hash change): briefly suppress remount animations.
+      timerId = setTimeout(() => {
+        rafId = window.requestAnimationFrame(reset);
+      }, 120);
+    } else {
+      // Route transition still in flight; fallback ensures suppression never sticks.
+      timerId = setTimeout(reset, 350);
+    }
+
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      if (timerId !== null) clearTimeout(timerId);
+    };
+  }, [suppressInitial, pathname, popstateSeq]);
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <PresenceContext.Provider value={suppressInitial ? POPSTATE_PRESENCE : null}>
+        {children}
+      </PresenceContext.Provider>
+    </MotionConfig>
+  );
 }

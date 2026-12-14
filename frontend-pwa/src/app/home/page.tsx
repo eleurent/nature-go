@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -14,28 +14,42 @@ import RuleDivider from '@/components/ui/RuleDivider';
 import { EASE_FOLIO, SPRING_TACTILE } from '@/lib/motion';
 import { useT } from '@/lib/i18n';
 
+let hasAnimatedHome = false;
+
 interface CategoryButtonProps {
   href: string;
   imageSrc: string;
   label: string;
   disabled?: boolean;
   index: number;
+  skipEntrance: boolean;
 }
 
-function CategoryButton({ href, imageSrc, label, disabled, index }: CategoryButtonProps) {
+function CategoryButton({
+  href,
+  imageSrc,
+  label,
+  disabled,
+  index,
+  skipEntrance,
+}: CategoryButtonProps) {
   const { t } = useT();
   const inner = (
     <motion.div
-      initial={{ opacity: 0, scale: 0.92 }}
+      initial={skipEntrance ? false : { opacity: 0, scale: 0.92 }}
       animate={{ opacity: disabled ? 0.34 : 1, scale: 1 }}
-      transition={{ duration: 0.48, delay: 0.08 + index * 0.055, ease: EASE_FOLIO }}
+      transition={
+        skipEntrance
+          ? SPRING_TACTILE
+          : { duration: 0.48, delay: 0.08 + index * 0.055, ease: EASE_FOLIO }
+      }
       whileHover={disabled ? undefined : { y: -3, scale: 1.03 }}
       whileTap={disabled ? undefined : { scale: 0.94 }}
-      className={`group flex flex-col items-center justify-center w-24 sm:w-28 text-center select-none ${
+      className={`group flex flex-col items-center justify-center w-[90px] sm:w-28 text-center select-none ${
         disabled ? 'cursor-not-allowed' : 'cursor-pointer'
       }`}
     >
-      <div className="relative w-[82px] h-[82px] sm:w-[90px] sm:h-[90px] flex items-center justify-center">
+      <div className="relative w-[74px] h-[74px] sm:w-[86px] sm:h-[86px] flex items-center justify-center">
         {!disabled && (
           <div
             className="absolute inset-0 rounded-full border border-ink/0 group-hover:border-ink/20 group-hover:bg-ink/[0.03] transition-all duration-300"
@@ -45,12 +59,13 @@ function CategoryButton({ href, imageSrc, label, disabled, index }: CategoryButt
         <Image
           src={imageSrc}
           alt={label}
-          width={88}
-          height={88}
-          className="relative w-[78px] h-[78px] sm:w-[86px] sm:h-[86px] object-contain transition-transform duration-300 group-hover:scale-[1.05]"
+          width={84}
+          height={84}
+          priority
+          className="relative w-[70px] h-[70px] sm:w-[82px] sm:h-[82px] object-contain transition-transform duration-300 group-hover:scale-[1.05]"
         />
       </div>
-      <span className="font-old-standard text-[12px] sm:text-[13px] tracking-[0.11em] sm:tracking-[0.14em] uppercase text-ink leading-tight mt-1.5 group-hover:text-oxblood transition-colors">
+      <span className="font-old-standard text-[11px] sm:text-[13px] tracking-[0.09em] sm:tracking-[0.14em] uppercase text-ink leading-tight mt-1.5 whitespace-nowrap group-hover:text-oxblood transition-colors">
         {label}
       </span>
       {disabled && (
@@ -72,6 +87,14 @@ export default function HomePage() {
   const { pendingCount, readyCount } = useSpecimenQueue();
   const isOnline = useOnlineStatus();
   const { t } = useT();
+  const skipEntrance = useRef(hasAnimatedHome).current;
+  const isAuthenticated = !authState.isLoading && Boolean(authState.userToken);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      hasAnimatedHome = true;
+    }
+  }, [isAuthenticated]);
 
   useEffect(() => {
     if (authState.isLoading) return;
@@ -136,7 +159,7 @@ export default function HomePage() {
 
           {/* Masthead */}
           <motion.header
-            initial={{ opacity: 0, y: -6 }}
+            initial={skipEntrance ? false : { opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.42, ease: EASE_FOLIO }}
             className="text-center pt-2 sm:pt-3 px-8"
@@ -172,7 +195,7 @@ export default function HomePage() {
 
           {/* Centerpiece: 5 natural history disciplines */}
           <main className="flex-1 flex items-center justify-center py-1 shrink-0">
-            <div className="relative w-[290px] h-[290px] sm:w-[316px] sm:h-[316px] shrink-0 [--wheel-radius:102px] sm:[--wheel-radius:110px]">
+            <div className="relative w-full max-w-[330px] h-[324px] sm:max-w-[360px] sm:h-[358px] shrink-0 [--wheel-radius:clamp(110px,30.5vw,120px)] sm:[--wheel-radius:128px]">
               {categories.map((cat, index) => {
                 const angle = (2 * Math.PI * index) / categories.length - Math.PI / 2;
                 const cos = Math.cos(angle);
@@ -183,11 +206,11 @@ export default function HomePage() {
                     className="absolute"
                     style={{
                       left: `calc(50% + ${cos} * var(--wheel-radius))`,
-                      top: `calc(50% + ${sin} * var(--wheel-radius))`,
+                      top: `calc(50% + ${sin + 0.095} * var(--wheel-radius))`,
                       transform: 'translate(-50%, -50%)',
                     }}
                   >
-                    <CategoryButton {...cat} index={index} />
+                    <CategoryButton {...cat} index={index} skipEntrance={skipEntrance} />
                   </div>
                 );
               })}
@@ -196,7 +219,7 @@ export default function HomePage() {
 
           {/* Bottom dock: hairline rule + symmetric 3-column bar */}
           <motion.footer
-            initial={{ opacity: 0, y: 10 }}
+            initial={skipEntrance ? false : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.44, delay: 0.16, ease: EASE_FOLIO }}
             className="pt-3 sm:pt-3.5 border-t border-ink/15 grid grid-cols-3 items-end"
@@ -215,6 +238,7 @@ export default function HomePage() {
                     alt={t('home.profile')}
                     width={64}
                     height={64}
+                    priority
                     className="w-[62px] h-[62px] object-contain drop-shadow-[0_2px_5px_rgba(36,25,17,0.18)]"
                   />
                 ) : (
@@ -247,6 +271,7 @@ export default function HomePage() {
                   alt={t('home.observeAlt')}
                   width={48}
                   height={48}
+                  priority
                   className="object-contain"
                 />
               </motion.div>
@@ -268,6 +293,7 @@ export default function HomePage() {
                   alt=""
                   width={24}
                   height={24}
+                  priority
                   className="object-contain opacity-90"
                 />
               </motion.div>

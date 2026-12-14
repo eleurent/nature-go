@@ -21,11 +21,9 @@ export default function CharacterSelectionPage() {
   const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [mounted, setMounted] = useState(false);
   const hadExistingAvatarRef = useRef<boolean | null>(null);
 
   useEffect(() => {
-    setMounted(true);
     if (authState.isLoading) return;
     if (!authState.userToken) {
       router.replace('/');
@@ -65,7 +63,7 @@ export default function CharacterSelectionPage() {
     }
   };
 
-  if (!mounted || authState.isLoading || !authState.userToken) {
+  if (authState.isLoading || !authState.userToken) {
     return null;
   }
 

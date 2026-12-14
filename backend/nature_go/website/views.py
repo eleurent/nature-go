@@ -6,7 +6,7 @@ from django.views.static import serve
 
 PWA_ROOT = '/var/www/nature-go/pwa'
 STATIC_ASSET_ROOTS = frozenset({'_next', 'images', 'media', 'static'})
-NO_CACHE_BASENAMES = frozenset({'index.html', 'sw.js'})
+NO_CACHE_BASENAMES = frozenset({'index.html', 'index.txt', 'sw.js'})
 
 
 def _safe_resolve(pwa_root, rel_path):
@@ -50,6 +50,16 @@ def serve_pwa(request, path=''):
   full_path = _safe_resolve(pwa_root, candidate_path)
   if os.path.isfile(full_path):
     return _serve_file(request, candidate_path, pwa_root)
+
+  # Next.js static export with trailingSlash=true outputs <route>/index.txt for RSC payloads.
+  # Resolve <route>.txt -> <route>/index.txt so non-trailing-slash history entries don't 404
+  # into a full MPA reload.
+  if candidate_path.endswith('.txt') and os.path.basename(candidate_path) != 'index.txt':
+    route_prefix = candidate_path[:-4].rstrip('/')
+    if route_prefix and '.' not in route_prefix.split('/'):
+      dir_rsc = route_prefix + '/index.txt'
+      if os.path.isfile(_safe_resolve(pwa_root, dir_rsc)):
+        return _serve_file(request, dir_rsc, pwa_root)
 
   # Next.js static export with trailingSlash=true outputs <route>/index.html.
   dir_index = candidate_path.rstrip('/') + '/index.html'
