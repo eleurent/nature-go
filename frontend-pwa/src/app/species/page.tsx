@@ -102,9 +102,11 @@ function SpeciesListContent() {
           <RuleDivider className="my-3" width="sm" />
           {speciesList !== null && (
             <p className="font-garamond italic text-base text-ink-soft tabular-nums">
-              {speciesList.length === 1
-                ? '1 species recorded'
-                : `${speciesList.length} species recorded`}
+              {rarityFilter === 'all'
+                ? speciesList.length === 1
+                  ? '1 species recorded'
+                  : `${speciesList.length} species recorded`
+                : `${filteredSpecies.length} ${getRarityTheme(rarityFilter).label.toLowerCase()} species recorded`}
             </p>
           )}
         </motion.header>
