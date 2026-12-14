@@ -1,11 +1,12 @@
 from authentication.serializers import CreateUserSerializer
-from django.contrib.auth import get_user_model
+from django.contrib.auth import get_user_model, logout
 from rest_framework import generics
 from rest_framework import status
 from rest_framework.authtoken.models import Token
 from rest_framework.authtoken.views import ObtainAuthToken
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 
@@ -14,11 +15,15 @@ class CustomObtainAuthToken(ObtainAuthToken):
 
   permission_classes = [AllowAny]
   authentication_classes = []  # Disable authentication for login
+  throttle_classes = [ScopedRateThrottle]
+  throttle_scope = 'auth_login'
 
 
 class CreateUserAPIView(generics.CreateAPIView):
     serializer_class = CreateUserSerializer
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'auth_register'
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -40,7 +45,5 @@ class LogoutUserAPIView(APIView):
 
     def post(self, request, format=None):
         Token.objects.filter(user=request.user).delete()
+        logout(request)
         return Response(status=status.HTTP_200_OK)
-
-    def get(self, request, format=None):
-        return self.post(request, format=format)

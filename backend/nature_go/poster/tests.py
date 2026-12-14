@@ -1,0 +1,116 @@
+from io import BytesIO
+import tempfile
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
+from PIL import Image
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from observation.models import Observation, Species
+from poster.posters import POSTERS
+
+User = get_user_model()
+
+
+class PosterAPITests(APITestCase):
+    def setUp(self):
+        self._tmp_media = tempfile.TemporaryDirectory()
+        self._media_override = override_settings(MEDIA_ROOT=self._tmp_media.name)
+        self._media_override.enable()
+
+        self.user = User.objects.create_user(
+            username='collector', password='StrongPassword123!'
+        )
+        self.client.force_authenticate(user=self.user)
+
+    def tearDown(self):
+        self._media_override.disable()
+        self._tmp_media.cleanup()
+
+    def _make_png(self) -> bytes:
+        buf = BytesIO()
+        Image.new('RGB', (16, 16), color=(100, 150, 100)).save(buf, format='PNG')
+        return buf.getvalue()
+
+    def test_poster_detail_is_read_only_and_never_calls_llm_for_missing_size(self):
+        # Columba livia is in 'birds_pigeons'
+        pigeon = Species.objects.create(
+            type=Species.BIRD_TYPE,
+            scientificNameWithoutAuthor='Columba livia',
+            commonNames=['Rock Dove'],
+            genus='Columba',
+            family='Columbidae',
+            body_length_cm=None,
+        )
+
+        with patch('generation.species_data_generation.generate_bird_size') as mock_gen:
+            resp = self.client.get('/api/poster/birds_pigeons/')
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        mock_gen.assert_not_called()
+        pigeon.refresh_from_db()
+        self.assertIsNone(pigeon.body_length_cm)
+
+    def test_has_illustration_checks_species_illustration_fallback(self):
+        pigeon = Species.objects.create(
+            type=Species.BIRD_TYPE,
+            scientificNameWithoutAuthor='Columba livia',
+            commonNames=['Rock Dove'],
+            genus='Columba',
+            family='Columbidae',
+        )
+        pigeon.illustration.save('pigeon.png', ContentFile(self._make_png()), save=True)
+
+        resp = self.client.get('/api/poster/birds_pigeons/')
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        entry = next(
+            s for s in resp.data['species'] if s['scientific_name'] == 'Columba livia'
+        )
+        self.assertTrue(entry['has_illustration'])
+        self.assertIsNotNone(entry['illustration_url'])
+
+    def test_poster_list_and_detail_counts_consistent_with_extended_bonus_species(self):
+        poster = POSTERS['birds_pigeons']
+        core_names = poster['species']
+        extended_names = poster.get('species_extended', [])
+        self.assertTrue(extended_names)
+
+        # Observe ALL core species + 1 extended bonus species
+        for sci_name in list(core_names) + [extended_names[0]]:
+            sp = Species.objects.create(
+                type=Species.BIRD_TYPE,
+                scientificNameWithoutAuthor=sci_name,
+                commonNames=[sci_name],
+                genus=sci_name.split()[0],
+                family='Columbidae',
+            )
+            Observation.objects.create(
+                user=self.user,
+                species=sp,
+                type=Species.BIRD_TYPE,
+                organ='whole',
+                image=SimpleUploadedFile('b.jpg', b'img', content_type='image/jpeg'),
+            )
+
+        list_resp = self.client.get('/api/poster/')
+        self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
+        list_entry = next(p for p in list_resp.data if p['id'] == 'birds_pigeons')
+
+        detail_resp = self.client.get('/api/poster/birds_pigeons/')
+        self.assertEqual(detail_resp.status_code, status.HTTP_200_OK)
+
+        expected_count = len(core_names) + 1
+        self.assertEqual(list_entry['seen_count'], expected_count)
+        self.assertEqual(list_entry['total_count'], expected_count)
+        self.assertLessEqual(list_entry['seen_count'], list_entry['total_count'])
+        self.assertEqual(detail_resp.data['seen_count'], list_entry['seen_count'])
+        self.assertEqual(detail_resp.data['total_count'], list_entry['total_count'])
+        self.assertEqual(detail_resp.data['level'], list_entry['level'])
+
+    def test_unknown_poster_returns_404(self):
+        resp = self.client.get('/api/poster/does_not_exist/')
+        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)

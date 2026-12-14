@@ -24,14 +24,23 @@ def create_notification(user, notification_type, title, message='', data=None):
 def notify_level_up(user, old_level, new_level):
     old_title = get_naturalist_title(old_level)
     new_title = get_naturalist_title(new_level)
+    if old_title == new_title:
+        title = f'Reached Level {new_level}!'
+        message = (
+            f'By order of the Royal Society, you have advanced from Level {old_level} '
+            f'to Level {new_level} as {new_title}.'
+        )
+    else:
+        title = f'Promoted to {new_title}!'
+        message = (
+            f'By order of the Royal Society, you have risen from Level {old_level} '
+            f'({old_title}) to Level {new_level} ({new_title}).'
+        )
     return create_notification(
         user=user,
         notification_type=Notification.TYPE_LEVEL_UP,
-        title=f'Promoted to {new_title}!',
-        message=(
-            f'By order of the Royal Society, you have risen from Level {old_level} '
-            f'({old_title}) to Level {new_level} ({new_title}).'
-        ),
+        title=title,
+        message=message,
         data={
             'old_level': old_level,
             'new_level': new_level,

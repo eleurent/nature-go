@@ -1,4 +1,3 @@
-import numpy as np
 from django.db import models
 from django.contrib.auth.models import User
 
@@ -26,8 +25,15 @@ class Quiz(models.Model):
 
     @property
     def is_answered(self):
-        return (self.multiplechoiceuseranswer_set.count() ==
-                self.multiple_choice_questions.count())
+        question_count = self.multiple_choice_questions.count()
+        if question_count == 0:
+            return False
+        return (
+            self.multiplechoiceuseranswer_set.values('question_id')
+            .distinct()
+            .count()
+            == question_count
+        )
 
 
 class MultipleChoiceUserAnswer(models.Model):

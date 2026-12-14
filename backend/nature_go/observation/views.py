@@ -1,5 +1,6 @@
 import ast
 import logging
+from django.db import transaction
 from django.db.models import Count, Min, Prefetch, Q
 from generation.audio_description_generation import generate_audio_description
 from generation.description_generation import generate_descriptions
@@ -113,20 +114,47 @@ class SpeciesAllList(generics.ListCreateAPIView):
   filter_backends = [filters.OrderingFilter]
   pagination_class = pagination.LimitOffsetPagination
   ordering_fields = ['occurences_cdf', 'rarity_gpt']
+  ALLOWED_LOOKUPS = {
+      'exact',
+      'iexact',
+      'contains',
+      'icontains',
+      'startswith',
+      'istartswith',
+      'endswith',
+      'iendswith',
+      'isnull',
+      'gt',
+      'gte',
+      'lt',
+      'lte',
+      'in',
+  }
 
   def get_queryset(self):
     queryset = Species.objects.all()
-    filters = Q()
+    valid_fields = {f.name for f in Species._meta.concrete_fields}
+    query_filters = Q()
     for param, value in self.request.query_params.items():
-      if param not in [f.name for f in Species._meta.get_fields()]:
+      parts = param.split('__')
+      if len(parts) == 1:
+        if parts[0] not in valid_fields:
+          continue
+      elif len(parts) == 2:
+        if parts[0] not in valid_fields or parts[1] not in self.ALLOWED_LOOKUPS:
+          continue
+      else:
         continue
       try:
         parsed_value = ast.literal_eval(value)
       except (ValueError, SyntaxError):
         parsed_value = value
-      filters &= Q(**{param: parsed_value})
-    queryset = queryset.filter(filters)
-    return queryset
+      query_filters &= Q(**{param: parsed_value})
+    queryset = queryset.filter(query_filters).annotate(
+        _num_observations_total=Count('observation', distinct=True),
+        _num_questions_total=Count('multiplechoicequestion', distinct=True),
+    )
+    return _prefetch_user_illustrations(queryset, self.request.user)
 
 
 class SpeciesLabeledList(generics.ListCreateAPIView):
@@ -195,16 +223,25 @@ class SpeciesLabeledList(generics.ListCreateAPIView):
     if not ordering:
       ordering = ['-observation_count', '-occurences_cdf']
     queryset = queryset.annotate(
-        observation_count=Count('observation')
+        observation_count=Count('observation', distinct=True),
+        _num_observations_total=Count('observation', distinct=True),
+        _num_questions_total=Count('multiplechoicequestion', distinct=True),
     ).order_by(*ordering)
 
-    return queryset
+    return _prefetch_user_illustrations(queryset, self.request.user)
 
 
 class SpeciesDetail(generics.RetrieveUpdateAPIView):
   queryset = Species.objects.all()
   serializer_class = SpeciesSerializer
   permission_classes = [IsAdminOrReadOnly]
+
+  def get_queryset(self):
+    queryset = Species.objects.annotate(
+        _num_observations_total=Count('observation', distinct=True),
+        _num_questions_total=Count('multiplechoicequestion', distinct=True),
+    )
+    return _prefetch_user_illustrations(queryset, self.request.user)
 
   def get_serializer_context(self):
     context = super().get_serializer_context()
@@ -215,6 +252,8 @@ class SpeciesDetail(generics.RetrieveUpdateAPIView):
 class SpeciesGenerateDescription(generics.GenericAPIView):
   queryset = Species.objects.all()
   serializer_class = SpeciesSerializer
+  throttle_classes = [ScopedRateThrottle]
+  throttle_scope = 'ai_generation'
 
   def post(self, request, *args, **kwargs):
     del request, args, kwargs
@@ -226,8 +265,9 @@ class SpeciesGenerateDescription(generics.GenericAPIView):
           species=species,
           material=None,
       )
+      if species.descriptions:
+        species.save(update_fields=['descriptions'])
 
-    species.save()
     serializer = self.get_serializer(species)
     return Response(serializer.data)
 
@@ -247,6 +287,12 @@ class SpeciesObservationsList(generics.ListAPIView):
 
 class ObservationListCreate(generics.ListCreateAPIView):
   serializer_class = ObservationSerializer
+  throttle_scope = 'ai_generation'
+
+  def get_throttles(self):
+    if self.request.method == 'POST':
+      return [ScopedRateThrottle()]
+    return super().get_throttles()
 
   def get_queryset(self):
     user = self.request.user
@@ -294,6 +340,8 @@ class ObservationListCreate(generics.ListCreateAPIView):
         observation.save()
     except Exception as e:
       logger.exception('Identification failed for observation %s', observation.pk)
+      if observation.image:
+        observation.image.delete(save=False)
       observation.delete()
       return Response(
           {'error': 'Species identification failed. Please try again.'},
@@ -303,18 +351,24 @@ class ObservationListCreate(generics.ListCreateAPIView):
     serializer = ObservationSerializer(
         instance=observation, context={'request': request}
     )
-    return Response(serializer.data)
+    return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
 class ObservationUpdate(generics.RetrieveUpdateAPIView):
   serializer_class = ObservationSerializer
   queryset = Observation.objects.all()
   permission_classes = [permissions.IsAuthenticated, IsOwner]
+  throttle_scope = 'ai_generation'
+
+  def get_throttles(self):
+    if self.request.method in ('PUT', 'PATCH'):
+      return [ScopedRateThrottle()]
+    return super().get_throttles()
 
   def update(self, request, *args, **kwargs):
     if 'species' not in request.data:
       return super().update(request, *args, **kwargs)
-    instance = self.get_object()
+    obj = self.get_object()
     try:
       idx = int(request.data['species'])
     except (TypeError, ValueError):
@@ -322,29 +376,38 @@ class ObservationUpdate(generics.RetrieveUpdateAPIView):
           {'error': 'Invalid species candidate index.'},
           status=status.HTTP_400_BAD_REQUEST,
       )
-    results = (instance.identification_response or {}).get('results', [])
-    if idx < 0 or idx >= len(results):
-      return Response(
-          {'error': 'Species candidate index out of range.'},
-          status=status.HTTP_400_BAD_REQUEST,
-      )
-    try:
-      species_id = results[idx]['species']['id']
-      instance.species = Species.objects.get(pk=species_id)
-    except (KeyError, TypeError, Species.DoesNotExist):
-      return Response(
-          {'error': 'Selected species does not exist.'},
-          status=status.HTTP_400_BAD_REQUEST,
-      )
-    instance.save()
 
-    if instance.species:
-      rate_observation_rarity(instance)
+    with transaction.atomic():
+      instance = (
+          Observation.objects.select_for_update()
+          .select_related('species', 'regional_rarity')
+          .get(pk=obj.pk)
+      )
+      results = (instance.identification_response or {}).get('results', [])
+      if idx < 0 or idx >= len(results):
+        return Response(
+            {'error': 'Species candidate index out of range.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+      try:
+        species_id = results[idx]['species']['id']
+        instance.species = Species.objects.get(pk=species_id)
+      except (KeyError, TypeError, Species.DoesNotExist):
+        return Response(
+            {'error': 'Selected species does not exist.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+      instance.save()
 
-    achievements = {}
-    created_notifications = []
-    if not instance.xp and instance.species:
-      achievements, created_notifications = self._compute_achievements(instance)
+      if instance.species:
+        rate_observation_rarity(instance)
+
+      achievements = {}
+      created_notifications = []
+      if not instance.xp and instance.species:
+        achievements, created_notifications = self._compute_achievements(
+            instance
+        )
 
     data = ObservationSerializer(instance, context={'request': request}).data
     if achievements:
@@ -369,7 +432,7 @@ class ObservationUpdate(generics.RetrieveUpdateAPIView):
     user = instance.user
 
     # --- Snapshot BEFORE ---
-    profile, _ = Profile.objects.get_or_create(user=user)
+    profile, _ = Profile.objects.select_for_update().get_or_create(user=user)
     old_level = profile.level
     last_notif = (
         Notification.objects.filter(user=user).order_by('-id').first()
@@ -432,32 +495,32 @@ class ObservationUpdate(generics.RetrieveUpdateAPIView):
     # Poster / Field Guide badge updates?
     poster_updates = []
     species_type = instance.species.type
+    observed_sci_names = set(
+        Species.objects.filter(
+            observation__user=user,
+            type=species_type,
+        ).values_list('scientificNameWithoutAuthor', flat=True)
+    )
     for poster_id, poster in POSTERS.items():
       if poster.get('type', 'bird') != species_type:
         continue
       # Check if observed species is in this poster
-      all_poster_species = poster['species'] + poster.get(
-          'species_extended', []
-      )
+      core_species = poster['species']
+      core_set = set(core_species)
+      extended_only = set(poster.get('species_extended', [])) - core_set
+      all_poster_species = core_set | extended_only
       if instance.species.scientificNameWithoutAuthor not in all_poster_species:
         continue
       # Compute old and new levels
-      core_species = poster['species']
-      all_species = core_species + poster.get('species_extended', [])
-      seen_count_new = (
-          Species.objects.filter(
-              observation__user=user,
-              type=species_type,
-              scientificNameWithoutAuthor__in=all_species,
-          )
-          .distinct()
-          .count()
-      )
+      core_seen_new = len(observed_sci_names & core_set)
+      extended_seen_new = len(observed_sci_names & extended_only)
+      seen_count_new = core_seen_new + extended_seen_new
       # Old count is one less if this was a new observation of this species
       seen_count_old = seen_count_new - (1 if is_new_species else 0)
-      total = len(core_species)
-      old_poster_level = calculate_level(seen_count_old, total)
-      new_poster_level = calculate_level(seen_count_new, total)
+      total_core = len(core_species)
+      total_count = total_core + extended_seen_new
+      old_poster_level = calculate_level(seen_count_old, total_core)
+      new_poster_level = calculate_level(seen_count_new, total_core)
       if new_poster_level != old_poster_level:
         poster_updates.append({
             'poster_name': poster['name'],
@@ -465,7 +528,7 @@ class ObservationUpdate(generics.RetrieveUpdateAPIView):
             'old_level': old_poster_level,
             'new_level': new_poster_level,
             'seen_count': seen_count_new,
-            'total_count': total,
+            'total_count': total_count,
         })
         if new_poster_level:
           notify_badge_unlocked(
@@ -475,7 +538,7 @@ class ObservationUpdate(generics.RetrieveUpdateAPIView):
               old_level=old_poster_level,
               new_level=new_poster_level,
               seen_count=seen_count_new,
-              total_count=total,
+              total_count=total_count,
           )
     if poster_updates:
       achievements['poster_updates'] = poster_updates
@@ -512,7 +575,10 @@ class ObservationDelete(generics.DestroyAPIView):
   def perform_destroy(self, instance):
     user = instance.user
     species = instance.species
+    image_field = instance.image
     super().perform_destroy(instance)
+    if image_field:
+      image_field.delete(save=False)
     if species is not None and not Observation.objects.filter(
         user=user, species=species
     ).exists():

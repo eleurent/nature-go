@@ -1,6 +1,6 @@
+import math
 from django.db import models
 from django.contrib.auth.models import User
-import numpy as np
 
 from university.models import MultipleChoiceUserAnswer, Quiz
 from observation.models import Observation
@@ -113,7 +113,7 @@ def compute_user_answer_xp(user_answer) -> dict:
         'Expert' 
     )
     familiarity_xp = {
-        'value': float(np.exp((1 - n_correct_answers) / 3)),
+        'value': float(math.exp((1 - n_correct_answers) / 3)),
         'reason': {'Familiarity ratio': familiarity_reason}
     }
 

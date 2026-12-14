@@ -3,11 +3,13 @@ from rest_framework import permissions
 
 class IsAdminOrReadOnly(permissions.IsAdminUser):
     """
-    The request is authenticated as a user, or is a read-only request.
+    Allow read-only access to authenticated users and write access to admin users.
     """
     SAFE_METHODS = ['GET', 'HEAD', 'OPTIONS']
 
     def has_permission(self, request, view):
+        if not request.user or not request.user.is_authenticated:
+            return False
         return super().has_permission(request, view) or request.method in self.SAFE_METHODS
 
 

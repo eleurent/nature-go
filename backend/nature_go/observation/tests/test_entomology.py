@@ -272,8 +272,9 @@ class EntomologyApiAndPosterTests(APITestCase):
         )
         self.client.force_authenticate(user=self.user)
 
+    @patch('observation.views.rate_observation_rarity')
     @patch('observation.views.gemini.gemini_identify_insect')
-    def test_insect_observation_create_confirm_and_list_endpoints(self, mock_identify):
+    def test_insect_observation_create_confirm_and_list_endpoints(self, mock_identify, _mock_rate):
         butterfly = Species.objects.create(
             type=Species.INSECT_TYPE,
             scientificNameWithoutAuthor='Aglais io',
@@ -301,7 +302,7 @@ class EntomologyApiAndPosterTests(APITestCase):
             },
             format='multipart',
         )
-        self.assertEqual(create_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
         obs_id = create_resp.data['id']
         self.addCleanup(lambda: Observation.objects.get(pk=obs_id).image.delete(save=False))
         self.assertEqual(create_resp.data['type'], Species.INSECT_TYPE)

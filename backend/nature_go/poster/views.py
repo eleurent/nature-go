@@ -1,7 +1,6 @@
 """Views for the poster feature."""
 
 import logging
-from generation.species_data_generation import generate_bird_size, generate_insect_size
 from observation.models import (
     Observation,
     RARITY_RANK,
@@ -46,32 +45,40 @@ class PosterListView(APIView):
     posters = []
     user = request.user
 
-    # Get all scientific names of species the user has observed (once)
-    user_observed_sci_names = set(
-        Species.objects.filter(
-            observation__user=user,
-        ).values_list("scientificNameWithoutAuthor", flat=True)
-    )
+    # Get all scientific names of species the user has observed grouped by type (once)
+    observed_by_type = {}
+    for s_type, sci_name in Species.objects.filter(
+        observation__user=user,
+    ).values_list("type", "scientificNameWithoutAuthor").distinct():
+      observed_by_type.setdefault(s_type, set()).add(sci_name)
 
     for poster_id, poster in POSTERS.items():
+      poster_type = poster.get("type", "bird")
+      species_model_type = POSTER_TYPE_TO_SPECIES_TYPE.get(
+          poster_type, Species.BIRD_TYPE
+      )
+      user_observed_sci_names = observed_by_type.get(species_model_type, set())
+
       core_species = poster["species"]
       extended_species = poster.get("species_extended", [])
+      core_set = set(core_species)
+      extended_only = set(extended_species) - core_set
 
-      # Count seen from core + extended, exactly as PosterDataView does
-      core_seen = len(user_observed_sci_names & set(core_species))
-      extended_seen = len(user_observed_sci_names & set(extended_species))
+      # Count seen from core + observed bonus extended species, matching PosterDataView
+      core_seen = len(user_observed_sci_names & core_set)
+      extended_seen = len(user_observed_sci_names & extended_only)
       seen_count = core_seen + extended_seen
 
-      total = len(core_species)
-      level = calculate_level(seen_count, total)
+      total_count = len(core_species) + extended_seen
+      level = calculate_level(seen_count, len(core_species))
 
       posters.append({
           "id": poster_id,
           "name": poster["name"],
           "icon": poster.get("icon", "🐦"),
-          "type": poster.get("type", "bird"),
+          "type": poster_type,
           "seen_count": seen_count,
-          "total_count": total,
+          "total_count": total_count,
           "level": level,
       })
 
@@ -128,9 +135,10 @@ class PosterDataView(APIView):
     )
 
     # Bulk-fetch all core and observed extended species in a single query
+    core_set = set(core_species)
     extended_species_list = poster.get("species_extended", [])
-    observed_extended = user_observed_sci_names & set(extended_species_list)
-    all_needed_names = set(core_species) | observed_extended
+    observed_extended = (user_observed_sci_names & set(extended_species_list)) - core_set
+    all_needed_names = core_set | observed_extended
     species_by_name = {
         s.scientificNameWithoutAuthor: s
         for s in Species.objects.filter(
@@ -154,18 +162,6 @@ class PosterDataView(APIView):
       species = species_by_name.get(species_name)
 
       if species:
-        if species.body_length_cm is None and poster_type in ("bird", "insect"):
-          size_fn = (
-              generate_bird_size
-              if poster_type == "bird"
-              else generate_insect_size
-          )
-          size = size_fn(str(species))
-          if size:
-            species.body_length_cm = size
-            species.save(update_fields=["body_length_cm"])
-            logger.info("Generated size for %s: %scm", species, size)
-
         is_seen = species.id in user_observed_species
         user_illustration = (
             user_illustrations_by_species_id.get(species.id)
@@ -196,6 +192,7 @@ class PosterDataView(APIView):
             "has_illustration": bool(
                 (user_illustration and user_illustration.illustration)
                 or species.illustration_transparent
+                or species.illustration
             ),
             "has_user_illustration": bool(
                 user_illustration and user_illustration.illustration
@@ -251,6 +248,7 @@ class PosterDataView(APIView):
             "has_illustration": bool(
                 (user_illustration and user_illustration.illustration)
                 or species.illustration_transparent
+                or species.illustration
             ),
             "has_user_illustration": bool(
                 user_illustration and user_illustration.illustration

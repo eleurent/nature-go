@@ -1,3 +1,107 @@
-from django.test import TestCase
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from rest_framework import status
+from rest_framework.test import APITestCase
 
-# Create your tests here.
+from observation.models import Observation, RARITY_RARE, Species
+from university.models import MultipleChoiceQuestion, MultipleChoiceUserAnswer, Quiz
+from user_profile.models import Profile
+
+User = get_user_model()
+
+
+class ProfileTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='naturalist_prof', password='StrongPassword123!'
+        )
+        self.client.force_authenticate(user=self.user)
+        self.profile, _ = Profile.objects.get_or_create(user=self.user)
+        self.species = Species.objects.create(
+            type=Species.BIRD_TYPE,
+            scientificNameWithoutAuthor='Erithacus rubecula',
+            commonNames=['European Robin'],
+            genus='Erithacus',
+            family='Muscicapidae',
+            rarity_gpt=1.0,
+        )
+        self.q1 = MultipleChoiceQuestion.objects.create(
+            species=self.species,
+            question='Q1?',
+            choices=['A', 'B', 'C', 'D'],
+            correct_choice=0,
+        )
+        self.q2 = MultipleChoiceQuestion.objects.create(
+            species=self.species,
+            question='Q2?',
+            choices=['A', 'B', 'C', 'D'],
+            correct_choice=1,
+        )
+
+    def test_quiz_mean_score_excludes_unanswered_and_partial_quizzes(self):
+        # Unanswered quiz
+        unanswered = Quiz.objects.create(user=self.user)
+        unanswered.multiple_choice_questions.add(self.q1, self.q2)
+
+        # Partially answered quiz (1 of 2 answered)
+        partial = Quiz.objects.create(user=self.user)
+        partial.multiple_choice_questions.add(self.q1, self.q2)
+        MultipleChoiceUserAnswer.objects.create(
+            quiz=partial, question=self.q1, user_answer=0
+        )
+
+        # No completed quizzes yet -> quiz_mean_score is None
+        resp_empty = self.client.get('/api/profile/')
+        self.assertEqual(resp_empty.status_code, status.HTTP_200_OK)
+        self.assertIsNone(resp_empty.data['quiz_mean_score'])
+
+        # Completed quiz 1: 2/2 correct
+        done1 = Quiz.objects.create(user=self.user)
+        done1.multiple_choice_questions.add(self.q1, self.q2)
+        MultipleChoiceUserAnswer.objects.create(quiz=done1, question=self.q1, user_answer=0)
+        MultipleChoiceUserAnswer.objects.create(quiz=done1, question=self.q2, user_answer=1)
+
+        # Completed quiz 2: 1/2 correct
+        done2 = Quiz.objects.create(user=self.user)
+        done2.multiple_choice_questions.add(self.q1, self.q2)
+        MultipleChoiceUserAnswer.objects.create(quiz=done2, question=self.q1, user_answer=0)
+        MultipleChoiceUserAnswer.objects.create(quiz=done2, question=self.q2, user_answer=2)
+
+        resp = self.client.get('/api/profile/')
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertAlmostEqual(resp.data['quiz_mean_score'], 1.5)
+        self.assertEqual(resp.data['quiz_count'], 4)
+
+    def test_gain_xp_from_observation_and_level_progression_is_idempotent(self):
+        obs = Observation.objects.create(
+            user=self.user,
+            species=self.species,
+            type=Species.BIRD_TYPE,
+            organ='whole',
+            image=SimpleUploadedFile('r.jpg', b'img', content_type='image/jpeg'),
+            rarity=RARITY_RARE,
+        )
+        # Rare (20) + New (50) = 70 XP -> reaches Level 2 (level_xp(2) = 70)
+        self.profile.gain_xp_from(obs)
+        self.profile.refresh_from_db()
+        obs.refresh_from_db()
+        self.assertEqual(obs.xp['total'], 70)
+        self.assertEqual(self.profile.xp, 70)
+        self.assertEqual(self.profile.level, 2)
+
+        # Calling gain_xp_from again on same observation must not double-award XP
+        self.profile.gain_xp_from(obs)
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.xp, 70)
+
+    def test_gain_xp_from_quiz(self):
+        quiz = Quiz.objects.create(user=self.user)
+        quiz.multiple_choice_questions.add(self.q1, self.q2)
+        MultipleChoiceUserAnswer.objects.create(quiz=quiz, question=self.q1, user_answer=0)
+        MultipleChoiceUserAnswer.objects.create(quiz=quiz, question=self.q2, user_answer=0)
+
+        self.profile.gain_xp_from(quiz)
+        self.profile.refresh_from_db()
+        quiz.refresh_from_db()
+        self.assertEqual(quiz.xp['total'], 10)
+        self.assertEqual(self.profile.xp, 10)
