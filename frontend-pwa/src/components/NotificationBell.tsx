@@ -37,9 +37,10 @@ export default function NotificationBell({ className = '', subtle = false }: Not
           alt=""
           width={subtle ? 22 : 24}
           height={subtle ? 22 : 24}
+          priority
           className="object-contain opacity-90"
         />
-        <AnimatePresence>
+        <AnimatePresence initial={false}>
           {unreadCount > 0 && (
             <motion.span
               key="badge"

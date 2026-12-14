@@ -49,7 +49,6 @@ function SpeciesListContent() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [brokenImages, setBrokenImages] = useState<Record<number, boolean>>({});
-  const [mounted, setMounted] = useState(false);
 
   const closeSearch = useCallback(() => {
     setIsSearchOpen(false);
@@ -200,7 +199,6 @@ function SpeciesListContent() {
   );
 
   useEffect(() => {
-    setMounted(true);
     if (authState.isLoading) return;
     if (!authState.userToken) {
       router.replace('/');
@@ -271,7 +269,7 @@ function SpeciesListContent() {
     return list;
   }, [speciesList, effectiveRarityFilter, searchQuery]);
 
-  if (!mounted || authState.isLoading || !authState.userToken) return null;
+  if (authState.isLoading || !authState.userToken) return null;
 
   const canSearch = Boolean(speciesList && speciesList.length > 0);
 

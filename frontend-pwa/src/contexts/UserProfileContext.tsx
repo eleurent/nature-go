@@ -1,8 +1,10 @@
 'use client';
 
+import axios from 'axios';
 import React, {
   createContext,
   useContext,
+  useEffect,
   useReducer,
   useMemo,
   useRef,
@@ -10,6 +12,7 @@ import React, {
 } from 'react';
 import { api, endpoints } from '@/lib/api';
 import { AVATAR_PATHS } from '@/lib/avatars';
+import { useAuth } from '@/contexts/AuthContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import type { Language } from '@/lib/i18nCore';
 
@@ -66,12 +69,20 @@ const initialState: ProfileState = {
 };
 
 export function UserProfileProvider({ children }: { children: ReactNode }) {
+  const { authState } = useAuth();
   const { syncProfileLanguage } = useSettings();
   const [profileState, dispatch] = useReducer(profileReducer, initialState);
   const profileRef = useRef<Profile | null>(profileState.profile);
   profileRef.current = profileState.profile;
   const syncProfileLanguageRef = useRef(syncProfileLanguage);
   syncProfileLanguageRef.current = syncProfileLanguage;
+
+  // Clear cached profile when the user signs out or loses authentication
+  useEffect(() => {
+    if (!authState.isLoading && !authState.userToken) {
+      dispatch({ type: 'SET_PROFILE', profile: null });
+    }
+  }, [authState.isLoading, authState.userToken]);
 
   // Decoupled from profileState.profile via ref so profileMethods stays referentially stable
   const profileMethods = useMemo<ProfileMethods>(
@@ -83,7 +94,9 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
           syncProfileLanguageRef.current(response.data?.language);
         } catch (error) {
           console.error(error);
-          dispatch({ type: 'SET_PROFILE', profile: null });
+          if (axios.isAxiosError(error) && error.response?.status === 401) {
+            dispatch({ type: 'SET_PROFILE', profile: null });
+          }
         }
       },
 
