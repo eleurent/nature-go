@@ -39,6 +39,7 @@ import RarityBadge from '@/components/ui/RarityBadge';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { CloseIcon, FeatherIcon, MapPinIcon, PauseIcon, PlayIcon } from '@/components/ui/ArchivalIcons';
 import { EASE_FOLIO, modalBackdrop, plateReveal, SPRING_TACTILE } from '@/lib/motion';
+import { getDisciplineLabel, getOrganLabel, Language, useT } from '@/lib/i18n';
 
 const MapContainer = dynamic(
   () => import('react-leaflet').then((mod) => mod.MapContainer),
@@ -102,9 +103,9 @@ interface Observation {
   } | null;
 }
 
-function formatOrganBadge(organ?: string): string | null {
+function formatOrganBadge(organ: string | undefined, language: Language): string | null {
   if (!organ || organ === 'whole' || organ === 'auto') return null;
-  return organ.charAt(0).toUpperCase() + organ.slice(1);
+  return getOrganLabel(organ, language);
 }
 
 interface SpeciesDetails {
@@ -130,6 +131,7 @@ function SpeciesDetailContent() {
   const { settings } = useSettings();
   const { profileMethods } = useUserProfile();
   const isOnline = useOnlineStatus();
+  const { t, language, formatArchivalDate } = useT();
 
   const [speciesDetails, setSpeciesDetails] = useState<SpeciesDetails | null>(null);
   const [observations, setObservations] = useState<Observation[]>([]);
@@ -262,9 +264,7 @@ function SpeciesDetailContent() {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         const loaded = await loadFromOfflineCache();
         if (!loaded && !signal?.cancelled && activeSpeciesIdRef.current === targetId) {
-          setLoadError(
-            'You are offline and this species has not been saved yet. Download your offline field guide in settings when back online.'
-          );
+          setLoadError(t('speciesDetail.offlineNotSaved'));
         }
         return;
       }
@@ -286,13 +286,14 @@ function SpeciesDetailContent() {
           if (loaded) return;
         }
         if (signal?.cancelled || activeSpeciesIdRef.current !== targetId) return;
-        setLoadError('Could not load this species. Please try again.');
+        setLoadError(t('speciesDetail.loadError'));
       }
     },
-    [hydrateOfflineMedia, revokeCachedMediaUrls]
+    [hydrateOfflineMedia, revokeCachedMediaUrls, t]
   );
 
-  // Reset all local state whenever speciesId changes, then fetch fresh data
+  // Reset all local state whenever speciesId or language changes, then fetch fresh data
+  // (resetting hasTriedGenerating / hasTriedGeneratingAudio so switching language triggers on-the-fly generation)
   useEffect(() => {
     activeSpeciesIdRef.current = speciesId;
 
@@ -344,6 +345,7 @@ function SpeciesDetailContent() {
     authState.isLoading,
     authState.userToken,
     speciesId,
+    language,
     router,
     fetchSpeciesAndObservations,
     revokeCachedMediaUrls,
@@ -358,20 +360,26 @@ function SpeciesDetailContent() {
       if (activeSpeciesIdRef.current !== targetId) return;
       setSpeciesDetails((prev) =>
         prev
-          ? { ...prev, audio_description: response.data.audio_description ?? prev.audio_description }
+          ? {
+              ...prev,
+              audio_description:
+                response.data.audio_description ??
+                response.data.audio_description_url ??
+                prev.audio_description,
+            }
           : response.data
       );
     } catch (error) {
       console.error('Failed to generate audio description:', error);
       if (activeSpeciesIdRef.current === targetId) {
-        setAudioError('Audio unavailable');
+        setAudioError(t('speciesDetail.audioUnavailable'));
       }
     } finally {
       if (activeSpeciesIdRef.current === targetId) {
         setIsGeneratingAudio(false);
       }
     }
-  }, [speciesId]);
+  }, [speciesId, t]);
 
   const generateUserSketch = useCallback(
     async (observationId?: number, force = false) => {
@@ -410,7 +418,7 @@ function SpeciesDetailContent() {
         console.error('Failed to generate personal sketch:', error);
         if (activeSpeciesIdRef.current === targetId) {
           setLastFailedSketchObsId(observationId);
-          setSketchError('Could not create a sketch right now.');
+          setSketchError(t('speciesDetail.sketchError'));
         }
       } finally {
         if (activeSpeciesIdRef.current === targetId) {
@@ -419,7 +427,7 @@ function SpeciesDetailContent() {
         }
       }
     },
-    [speciesId]
+    [speciesId, t]
   );
 
   const generateContent = useCallback(
@@ -438,14 +446,18 @@ function SpeciesDetailContent() {
                 if (activeSpeciesIdRef.current !== targetId) return;
                 setSpeciesDetails((prev) =>
                   prev
-                    ? { ...prev, descriptions: res.data.descriptions ?? prev.descriptions }
+                    ? {
+                        ...prev,
+                        descriptions: res.data.descriptions ?? prev.descriptions,
+                        display_name: res.data.display_name ?? prev.display_name,
+                      }
                     : res.data
                 );
               })
               .catch((err) => {
                 console.error('Failed to generate descriptions:', err);
                 if (activeSpeciesIdRef.current === targetId) {
-                  setDescriptionError('Could not load field notes right now.');
+                  setDescriptionError(t('speciesDetail.notesError'));
                 }
               })
           );
@@ -472,7 +484,7 @@ function SpeciesDetailContent() {
               .catch((err) => {
                 console.error('Failed to generate illustration:', err);
                 if (activeSpeciesIdRef.current === targetId) {
-                  setSketchError('Could not create a sketch right now.');
+                  setSketchError(t('speciesDetail.sketchError'));
                 }
               })
           );
@@ -485,7 +497,7 @@ function SpeciesDetailContent() {
         }
       }
     },
-    [speciesId]
+    [speciesId, t]
   );
 
   useEffect(() => {
@@ -573,7 +585,7 @@ function SpeciesDetailContent() {
       await fetchSpeciesAndObservations(speciesId);
     } catch (error) {
       console.error('Failed to delete observation:', error);
-      setDeleteError('Could not delete this observation. Please try again.');
+      setDeleteError(t('speciesDetail.deleteError'));
     } finally {
       setDeletingId(null);
     }
@@ -593,16 +605,13 @@ function SpeciesDetailContent() {
     }
   };
 
-  const formatObservationDate = (datetime: string) => {
-    const dateObj = new Date(datetime);
-    dateObj.setFullYear(dateObj.getFullYear() - 200);
-    return dateObj.toLocaleDateString('en-us', {
+  const formatObservationDate = (datetime: string) =>
+    formatArchivalDate(datetime, {
       weekday: 'long',
       year: 'numeric',
       month: 'short',
       day: 'numeric',
     });
-  };
 
   // Oldest observation represents the initial discovery date for [DATE] substitution
   const discoveryObservation = useMemo(() => {
@@ -680,13 +689,7 @@ function SpeciesDetailContent() {
       <TopBar
         onBack={handleBack}
         title={
-          speciesDetails?.type === 'bird'
-            ? 'Ornithology'
-            : speciesDetails?.type === 'plant'
-              ? 'Botany'
-              : speciesDetails?.type === 'insect'
-                ? 'Entomology'
-                : undefined
+          speciesDetails?.type ? getDisciplineLabel(speciesDetails.type, language) : undefined
         }
       />
 
@@ -694,7 +697,7 @@ function SpeciesDetailContent() {
         <div className="max-w-sm mx-auto px-5 pt-16">
           <div role="alert" className="folio-double-frame px-7 py-10 text-center">
             <p className="font-old-standard text-xl text-ink mb-2">
-              Unable to open species
+              {t('speciesDetail.unableToOpen')}
             </p>
             <p className="font-garamond italic text-base text-madder mb-6">
               {loadError}
@@ -704,7 +707,7 @@ function SpeciesDetailContent() {
               onClick={() => fetchSpeciesAndObservations(speciesId)}
               className="btn-primary text-base py-2.5 px-6"
             >
-              Try again
+              {t('common.tryAgain')}
             </button>
           </div>
         </div>
@@ -716,7 +719,7 @@ function SpeciesDetailContent() {
                 role="status"
                 className="inline-flex items-center gap-2 px-3 py-1 rounded-[3px] border border-ink/18 bg-vellum-tint/80 text-xs font-garamond italic text-ink-soft"
               >
-                <span>Showing offline copy</span>
+                <span>{t('species.offlineCopy')}</span>
                 {isOnline && (
                   <>
                     <span className="text-ink/25 not-italic" aria-hidden="true">·</span>
@@ -725,7 +728,7 @@ function SpeciesDetailContent() {
                       onClick={() => fetchSpeciesAndObservations(speciesId)}
                       className="not-italic font-medium text-oxblood hover:underline underline-offset-2"
                     >
-                      Refresh
+                      {t('common.refresh')}
                     </button>
                   </>
                 )}
@@ -762,7 +765,7 @@ function SpeciesDetailContent() {
                   <div className="absolute inset-0 flex items-end justify-center pb-2 pointer-events-none">
                     <span className="inline-flex items-center gap-2 px-3 py-1 rounded-[3px] bg-vellum-tint/92 border border-ink/20 shadow-sm text-xs font-garamond italic text-ink">
                       <span className="w-3 h-3 rounded-full border border-oxblood border-t-transparent animate-spin" />
-                      Sketching from your observation...
+                      {t('speciesDetail.sketchingFromObservation')}
                     </span>
                   </div>
                 )}
@@ -772,8 +775,8 @@ function SpeciesDetailContent() {
                 <LoadingSpinner
                   label={
                     isGeneratingSketch || (willAutoGenerateIllustration && observations.length > 0)
-                      ? 'Sketching from your observation...'
-                      : 'Creating sketch...'
+                      ? t('speciesDetail.sketchingFromObservation')
+                      : t('speciesDetail.creatingSketch')
                   }
                 />
               </div>
@@ -786,7 +789,7 @@ function SpeciesDetailContent() {
                     sketchError ? 'text-madder' : 'text-ink-muted'
                   }`}
                 >
-                  {sketchError || 'No sketch yet.'}
+                  {sketchError || t('speciesDetail.noSketchYet')}
                 </p>
                 <button
                   type="button"
@@ -800,7 +803,7 @@ function SpeciesDetailContent() {
                   }}
                   className="btn-secondary text-sm py-1.5 px-4 disabled:opacity-45 disabled:cursor-not-allowed"
                 >
-                  {sketchError ? 'Retry sketch' : 'Create sketch'}
+                  {sketchError ? t('speciesDetail.retrySketch') : t('speciesDetail.createSketch')}
                 </button>
               </div>
             )}
@@ -808,7 +811,7 @@ function SpeciesDetailContent() {
             {speciesDetails.has_user_illustration && !isGeneratingSketch && (
               <p className="mt-2 text-center text-xs font-garamond italic text-ink-muted flex items-center justify-center gap-1.5">
                 <FeatherIcon size={12} className="text-oxblood/70" />
-                <span>Sketched from your photo</span>
+                <span>{t('speciesDetail.sketchedFromPhoto')}</span>
               </p>
             )}
 
@@ -827,7 +830,7 @@ function SpeciesDetailContent() {
                   }}
                   className="text-xs font-garamond font-medium text-oxblood hover:underline underline-offset-2 disabled:opacity-45 disabled:cursor-not-allowed"
                 >
-                  Retry sketch
+                  {t('speciesDetail.retrySketch')}
                 </button>
               </div>
             )}
@@ -850,17 +853,17 @@ function SpeciesDetailContent() {
               <RarityBadge rarity={speciesDetails.rarity} />
               {speciesDetails.is_vagrant && (
                 <span
-                  title="Observed outside its usual geographic range"
+                  title={t('rarity.vagrantTitle')}
                   className="inline-flex items-center rounded-[3px] border border-dashed border-oxblood/50 bg-oxblood-soft/85 px-2.5 py-0.5 font-old-standard text-[11px] uppercase tracking-[0.16em] text-oxblood"
                 >
-                  Vagrant
+                  {t('rarity.vagrant')}
                 </span>
               )}
 
               {isGeneratingAudio ? (
                 <span className="inline-flex items-center gap-2 px-3 py-0.5 rounded-[3px] border border-ink/15 text-xs font-garamond italic text-ink-muted">
                   <span className="w-3 h-3 rounded-full border border-oxblood border-t-transparent animate-spin" />
-                  Preparing audio...
+                  {t('speciesDetail.preparingAudio')}
                 </span>
               ) : audioUrl ? (
                 <>
@@ -870,7 +873,11 @@ function SpeciesDetailContent() {
                     whileTap={{ scale: 0.96 }}
                     transition={SPRING_TACTILE}
                     onClick={handlePlayPause}
-                    aria-label={isPlaying ? 'Pause audio description' : 'Play audio description'}
+                    aria-label={
+                      isPlaying
+                        ? t('speciesDetail.pauseAudioAria')
+                        : t('speciesDetail.playAudioAria')
+                    }
                     className={`inline-flex items-center gap-2 px-3.5 py-0.5 rounded-[3px] border text-[15px] font-garamond transition-colors ${
                       isPlaying
                         ? 'bg-oxblood text-vellum-tint border-oxblood-dark'
@@ -878,7 +885,7 @@ function SpeciesDetailContent() {
                     }`}
                   >
                     {isPlaying ? <PauseIcon size={12} /> : <PlayIcon size={12} />}
-                    <span>{isPlaying ? 'Pause' : 'Listen'}</span>
+                    <span>{isPlaying ? t('speciesDetail.pause') : t('speciesDetail.listen')}</span>
                     {isPlaying && (
                       <span className="flex items-end gap-[2px] h-3 ml-0.5" aria-hidden="true">
                         <span className="w-[2px] h-full bg-current rounded-full audio-wave-bar" style={{ animationDelay: '0ms' }} />
@@ -903,7 +910,7 @@ function SpeciesDetailContent() {
                   className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-[3px] border border-madder/35 text-xs font-garamond text-madder hover:border-oxblood hover:text-oxblood transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <span>{audioError}</span>
-                  <span className="underline underline-offset-2 font-medium">Retry</span>
+                  <span className="underline underline-offset-2 font-medium">{t('common.retry')}</span>
                 </button>
               ) : null}
             </div>
@@ -933,7 +940,9 @@ function SpeciesDetailContent() {
                 {desc.replace(
                   '[DATE]',
                   discoveryObservation
-                    ? `On ${formatObservationDate(discoveryObservation.datetime)}`
+                    ? t('speciesDetail.onDate', {
+                        date: formatObservationDate(discoveryObservation.datetime),
+                      })
                     : ''
                 )}
               </p>
@@ -941,7 +950,7 @@ function SpeciesDetailContent() {
 
             {isGenerating && unlockedDescriptions.length === 0 && (
               <p className="font-garamond italic text-center text-ink-muted py-4">
-                Loading notes...
+                {t('speciesDetail.loadingNotes')}
               </p>
             )}
 
@@ -954,7 +963,7 @@ function SpeciesDetailContent() {
                   onClick={() => generateContent(true, false)}
                   className="btn-secondary text-sm py-1.5 px-4 disabled:opacity-45 disabled:cursor-not-allowed"
                 >
-                  Retry field notes
+                  {t('speciesDetail.retryNotes')}
                 </button>
               </div>
             )}
@@ -972,8 +981,10 @@ function SpeciesDetailContent() {
                 )}
                 <div className={`${nextLockedDescription ? 'absolute inset-0' : ''} flex items-center justify-center`}>
                   <span className="folio-double-frame px-4 py-1.5 font-garamond italic text-sm text-ink">
-                    <strong className="not-italic font-semibold text-oxblood">{remainingCount}</strong> more{' '}
-                    {remainingCount === 1 ? 'observation' : 'observations'} to unlock further notes
+                    <strong className="not-italic font-semibold text-oxblood">{remainingCount}</strong>{' '}
+                    {remainingCount === 1
+                      ? t('speciesDetail.moreObsOne')
+                      : t('speciesDetail.moreObsMany')}
                   </span>
                 </div>
               </div>
@@ -991,7 +1002,7 @@ function SpeciesDetailContent() {
               <div className="flex items-center gap-3 mb-5">
                 <span className="flex-1 h-px bg-ink/18" />
                 <h2 className="font-old-standard text-xs tracking-[0.22em] uppercase text-ink-soft">
-                  Field observations
+                  {t('speciesDetail.fieldObservations')}
                 </h2>
                 <span className="flex-1 h-px bg-ink/18" />
               </div>
@@ -1061,12 +1072,14 @@ function SpeciesDetailContent() {
                           type="button"
                           className="w-full aspect-[4/3] max-h-72 relative bg-vellum-tint p-1.5 border border-ink/20 shadow-[0_3px_10px_-3px_rgba(36,25,17,0.2)] cursor-pointer group block"
                           onClick={() => setPreviewImage(obsImgUrl)}
-                          aria-label={`Inspect observation photo from ${formatObservationDate(obs.datetime)}`}
+                          aria-label={t('speciesDetail.inspectPhotoAria', {
+                            date: formatObservationDate(obs.datetime),
+                          })}
                         >
                           <div className="relative w-full h-full overflow-hidden">
                             <Image
                               src={obsImgUrl}
-                              alt="Observation"
+                              alt={t('speciesDetail.observationAlt')}
                               fill
                               className="object-cover transition-transform duration-300 group-hover:scale-105"
                             />
@@ -1081,7 +1094,7 @@ function SpeciesDetailContent() {
                             if (!extraUrl) return null;
                             const organLabel =
                               (obs.type || speciesDetails.type) === 'plant'
-                                ? formatOrganBadge(extra.organ)
+                                ? formatOrganBadge(extra.organ, language)
                                 : null;
                             return (
                               <button
@@ -1090,15 +1103,21 @@ function SpeciesDetailContent() {
                                 onClick={() => setPreviewImage(extraUrl)}
                                 aria-label={
                                   organLabel
-                                    ? `Inspect additional ${organLabel.toLowerCase()} photo`
-                                    : 'Inspect additional observation photo'
+                                    ? t('speciesDetail.inspectExtraOrganAria', {
+                                        organ: organLabel.toLowerCase(),
+                                      })
+                                    : t('speciesDetail.inspectExtraAria')
                                 }
                                 className="relative w-16 h-16 bg-vellum-tint p-0.5 border border-ink/20 shadow-sm overflow-hidden group rounded-[2px] flex-shrink-0"
                               >
                                 <div className="relative w-full h-full overflow-hidden">
                                   <Image
                                     src={extraUrl}
-                                    alt={organLabel ? `${organLabel} photo` : 'Additional photo'}
+                                    alt={
+                                      organLabel
+                                        ? t('speciesDetail.extraOrganAlt', { organ: organLabel })
+                                        : t('speciesDetail.extraAlt')
+                                    }
                                     fill
                                     className="object-cover transition-transform duration-200 group-hover:scale-105"
                                   />
@@ -1116,7 +1135,11 @@ function SpeciesDetailContent() {
 
                       <figcaption className="text-sm font-garamond italic text-center mt-2.5 text-ink-muted space-y-1">
                         <div className="flex items-center justify-center gap-1.5 flex-wrap">
-                          <span>Recorded {formatObservationDate(obs.datetime)}</span>
+                          <span>
+                            {t('speciesDetail.recordedOn', {
+                              date: formatObservationDate(obs.datetime),
+                            })}
+                          </span>
                           {showPerObservationRarity && obs.rarity && (
                             <span className="not-italic inline-flex items-center">
                               <RarityBadge rarity={obs.rarity} size="sm" />
@@ -1124,10 +1147,10 @@ function SpeciesDetailContent() {
                           )}
                           {obs.is_vagrant && (
                             <span
-                              title="Observed outside its usual geographic range"
+                              title={t('rarity.vagrantTitle')}
                               className="not-italic inline-flex items-center rounded-[3px] border border-dashed border-oxblood/50 bg-oxblood-soft/85 px-2 py-0.5 font-old-standard text-[10px] uppercase tracking-[0.15em] text-oxblood"
                             >
-                              Vagrant
+                              {t('rarity.vagrant')}
                             </span>
                           )}
                         </div>
@@ -1165,7 +1188,7 @@ function SpeciesDetailContent() {
                           <>
                             <span className="inline-flex items-center gap-1 text-xs font-garamond italic text-verdigris">
                               <FeatherIcon size={12} />
-                              <span>Current sketch</span>
+                              <span>{t('speciesDetail.currentSketch')}</span>
                             </span>
                             <span className="text-ink/25" aria-hidden="true">·</span>
                             <button
@@ -1177,10 +1200,10 @@ function SpeciesDetailContent() {
                               {sketchingObservationId === obs.id ? (
                                 <>
                                   <span className="w-2.5 h-2.5 rounded-full border border-oxblood border-t-transparent animate-spin" />
-                                  <span>Sketching...</span>
+                                  <span>{t('speciesDetail.sketching')}</span>
                                 </>
                               ) : (
-                                <span>Re-sketch</span>
+                                <span>{t('speciesDetail.resketch')}</span>
                               )}
                             </button>
                           </>
@@ -1194,12 +1217,12 @@ function SpeciesDetailContent() {
                             {sketchingObservationId === obs.id ? (
                               <>
                                 <span className="w-2.5 h-2.5 rounded-full border border-oxblood border-t-transparent animate-spin" />
-                                <span>Sketching...</span>
+                                <span>{t('speciesDetail.sketching')}</span>
                               </>
                             ) : (
                               <>
                                 <FeatherIcon size={12} />
-                                <span>Sketch from this photo</span>
+                                <span>{t('speciesDetail.sketchFromPhoto')}</span>
                               </>
                             )}
                           </button>
@@ -1216,21 +1239,21 @@ function SpeciesDetailContent() {
                           disabled={deletingId !== null || isOfflineActionDisabled}
                           className="text-xs font-garamond text-ink-soft hover:text-oxblood transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                         >
-                          Change species
+                          {t('speciesDetail.changeSpecies')}
                         </button>
 
                         <span className="text-ink/25" aria-hidden="true">·</span>
 
                         {confirmDeleteId === obs.id && !isOfflineActionDisabled ? (
                           <span className="inline-flex items-center gap-2 text-xs font-garamond">
-                            <span className="text-madder italic">Delete?</span>
+                            <span className="text-madder italic">{t('speciesDetail.deleteConfirmPrompt')}</span>
                             <button
                               type="button"
                               onClick={() => handleDeleteObservation(obs.id)}
                               disabled={deletingId === obs.id}
                               className="px-2 py-0.5 rounded-[3px] bg-madder text-vellum-tint font-medium hover:opacity-90 disabled:opacity-50"
                             >
-                              {deletingId === obs.id ? 'Deleting...' : 'Confirm'}
+                              {deletingId === obs.id ? t('common.deleting') : t('common.confirm')}
                             </button>
                             <button
                               type="button"
@@ -1238,7 +1261,7 @@ function SpeciesDetailContent() {
                               disabled={deletingId === obs.id}
                               className="text-ink-muted hover:text-ink"
                             >
-                              Cancel
+                              {t('common.cancel')}
                             </button>
                           </span>
                         ) : (
@@ -1251,7 +1274,7 @@ function SpeciesDetailContent() {
                             disabled={deletingId !== null || isOfflineActionDisabled}
                             className="text-xs font-garamond text-ink-muted hover:text-madder transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                           >
-                            Delete
+                            {t('common.delete')}
                           </button>
                         )}
                       </div>
@@ -1264,7 +1287,7 @@ function SpeciesDetailContent() {
         </article>
       ) : (
         <div className="flex justify-center py-28">
-          <LoadingSpinner label="Loading species..." />
+          <LoadingSpinner label={t('speciesDetail.loading')} />
         </div>
       )}
 
@@ -1310,7 +1333,7 @@ function SpeciesDetailContent() {
           <motion.div
             role="dialog"
             aria-modal="true"
-            aria-label="Observation photograph preview"
+            aria-label={t('speciesDetail.photoPreviewAria')}
             variants={modalBackdrop}
             initial="hidden"
             animate="visible"
@@ -1320,7 +1343,7 @@ function SpeciesDetailContent() {
           >
             <button
               type="button"
-              aria-label="Close image preview"
+              aria-label={t('speciesDetail.closePreviewAria')}
               className="absolute top-4 right-4 w-10 h-10 rounded-full bg-vellum/15 hover:bg-vellum/25 text-vellum-tint flex items-center justify-center z-10 transition-colors"
               onClick={() => setPreviewImage(null)}
             >
@@ -1336,7 +1359,7 @@ function SpeciesDetailContent() {
             >
               <Image
                 src={previewImage}
-                alt="Full size observation"
+                alt={t('speciesDetail.fullSizeAlt')}
                 fill
                 className="object-contain"
               />
@@ -1351,7 +1374,7 @@ function SpeciesDetailContent() {
           <motion.div
             role="dialog"
             aria-modal="true"
-            aria-label="Observation location map"
+            aria-label={t('speciesDetail.locationMapAria')}
             variants={modalBackdrop}
             initial="hidden"
             animate="visible"
@@ -1361,7 +1384,7 @@ function SpeciesDetailContent() {
           >
             <button
               type="button"
-              aria-label="Close map"
+              aria-label={t('speciesDetail.closeMapAria')}
               className="absolute top-4 right-4 w-10 h-10 rounded-full bg-vellum/20 hover:bg-vellum/30 text-vellum-tint flex items-center justify-center z-10 transition-colors"
               onClick={(e) => {
                 e.stopPropagation();

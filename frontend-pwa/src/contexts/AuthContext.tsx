@@ -6,6 +6,7 @@ import { api, endpoints, setAuthToken, setOnUnauthorized } from '@/lib/api';
 import { storage } from '@/lib/storage';
 import { clearAllSpecimens } from '@/lib/specimenQueue';
 import { clearOfflineFieldGuideCache } from '@/lib/offlineCache';
+import { getCurrentLanguage, translate } from '@/lib/i18nCore';
 
 interface AuthState {
   isLoading: boolean;
@@ -89,10 +90,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           dispatch({ type: 'SIGN_IN', token: userToken });
         } catch (error: unknown) {
           console.error('Login error', error);
+          const lang = getCurrentLanguage();
           const message =
             axios.isAxiosError(error) && error.response?.status === 400
-              ? 'Invalid username or password.'
-              : extractErrorMessage(error, 'Unable to sign in.');
+              ? translate(lang, 'auth.invalidCredentials')
+              : extractErrorMessage(error, translate(lang, 'auth.signInFailed'));
           dispatch({ type: 'SIGN_IN_ERROR', message });
         }
       },
@@ -121,10 +123,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const userToken = response.data.token;
           setAuthToken(userToken);
           storage.set('userToken', userToken);
+          const currentLang = getCurrentLanguage();
+          if (currentLang !== 'en') {
+            api.patch(endpoints.profile.update, { language: currentLang }).catch(() => {});
+          }
           dispatch({ type: 'SIGN_IN', token: userToken });
         } catch (error: unknown) {
           console.error('Registration error', error);
-          const message = extractErrorMessage(error, 'Unable to create account.');
+          const message = extractErrorMessage(
+            error,
+            translate(getCurrentLanguage(), 'auth.signUpFailed')
+          );
           dispatch({ type: 'SIGN_IN_ERROR', message });
         }
       },

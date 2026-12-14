@@ -19,6 +19,7 @@ import {
   ScrollIcon,
 } from '@/components/ui/ArchivalIcons';
 import { EASE_FOLIO, folioContainer, folioItem } from '@/lib/motion';
+import { useT } from '@/lib/i18n';
 
 function hasDisplayableAchievements(achievements?: Achievements | null): boolean {
   if (!achievements) return false;
@@ -31,22 +32,35 @@ function hasDisplayableAchievements(achievements?: Achievements | null): boolean
 }
 
 function QuestionTypeBadgeIcon({ type }: { type?: QuestionType }) {
+  const { t } = useT();
   switch (type) {
     case 'visual_plate':
       return (
-        <span title="Illustration" aria-label="Illustration" className="text-oxblood/80 flex-shrink-0">
+        <span
+          title={t('quizQuestion.illustration')}
+          aria-label={t('quizQuestion.illustration')}
+          className="text-oxblood/80 flex-shrink-0"
+        >
           <FeatherIcon size={13} />
         </span>
       );
     case 'visual_photo':
       return (
-        <span title="Photo" aria-label="Photo" className="text-prussian/85 flex-shrink-0">
+        <span
+          title={t('quizQuestion.photo')}
+          aria-label={t('quizQuestion.photo')}
+          className="text-prussian/85 flex-shrink-0"
+        >
           <MagnifierIcon size={13} />
         </span>
       );
     default:
       return (
-        <span title="Notes" aria-label="Notes" className="text-ink-muted flex-shrink-0">
+        <span
+          title={t('quizQuestion.notes')}
+          aria-label={t('quizQuestion.notes')}
+          className="text-ink-muted flex-shrink-0"
+        >
           <ScrollIcon size={13} />
         </span>
       );
@@ -59,6 +73,7 @@ export default function QuizResultPage() {
   const { quizState, quizMethods } = useQuiz();
   const { enqueueNotifications, markAsRead } = useNotifications();
   const { profileMethods } = useUserProfile();
+  const { t } = useT();
   const [modalVisible, setModalVisible] = useState(false);
   const [hasShownModal, setHasShownModal] = useState(false);
 
@@ -101,11 +116,11 @@ export default function QuizResultPage() {
   const percentage = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
 
   const getMessage = () => {
-    if (percentage === 100) return 'Perfect score. Well done.';
-    if (percentage >= 80) return 'Strong work — you know these species well.';
-    if (percentage >= 60) return 'Good effort. A quick look at your notes will sharpen the details.';
-    if (percentage >= 40) return 'Worth revisiting your notes before the next quiz.';
-    return 'Worth reviewing your notes for another look.';
+    if (percentage === 100) return t('quizResult.msg100');
+    if (percentage >= 80) return t('quizResult.msg80');
+    if (percentage >= 60) return t('quizResult.msg60');
+    if (percentage >= 40) return t('quizResult.msg40');
+    return t('quizResult.msgLow');
   };
 
   const handleModalClose = () => {
@@ -141,13 +156,13 @@ export default function QuizResultPage() {
           variants={folioItem}
           className="font-old-standard text-xs uppercase tracking-[0.24em] text-ink-muted mb-1"
         >
-          University of Oxford
+          {t('quiz.university')}
         </motion.p>
         <motion.h1
           variants={folioItem}
           className="text-2xl font-old-standard tracking-[0.12em] uppercase text-ink"
         >
-          Examination results
+          {t('quizResult.title')}
         </motion.h1>
 
         <motion.div variants={folioItem}>
@@ -164,11 +179,14 @@ export default function QuizResultPage() {
             {percentage}%
           </div>
           <p className="text-lg font-garamond text-ink tabular-nums">
-            {correctCount} out of {totalQuestions} correct
+            {t('quizResult.scoreSummary', {
+              correct: correctCount,
+              total: totalQuestions,
+            })}
           </p>
           {hasValidXp && (
             <p className="text-base font-garamond font-semibold text-ochre mt-1.5 tabular-nums">
-              +{quizState.xp!.total} XP earned
+              {t('quizResult.xpEarned', { xp: quizState.xp!.total })}
             </p>
           )}
         </motion.div>
@@ -184,13 +202,13 @@ export default function QuizResultPage() {
         {questions.length > 0 && (
           <motion.section
             variants={folioItem}
-            aria-label="Review"
+            aria-label={t('quizResult.review')}
             className="text-left mb-5"
           >
             <div className="flex items-center gap-3 mb-2.5">
               <span className="flex-1 h-px bg-ink/18" />
               <h2 className="text-[11px] font-old-standard uppercase tracking-[0.22em] text-ink-soft">
-                Review
+                {t('quizResult.review')}
               </h2>
               <span className="flex-1 h-px bg-ink/18" />
             </div>
@@ -203,7 +221,9 @@ export default function QuizResultPage() {
                 const speciesId =
                   revealed?.species_id ?? (typeof q.species === 'number' ? q.species : null);
                 const speciesName =
-                  revealed?.species_name || q.species_name || `Species ${index + 1}`;
+                  revealed?.species_name ||
+                  q.species_name ||
+                  t('quizResult.speciesFallback', { index: index + 1 });
                 const scientificName = revealed?.scientific_name || '';
 
                 const rowContent = (
@@ -218,10 +238,10 @@ export default function QuizResultPage() {
                       }`}
                       aria-label={
                         answeredCorrectly
-                          ? 'Correct'
+                          ? t('quizResult.correctAria')
                           : answeredIncorrectly
-                            ? 'Incorrect'
-                            : 'Unanswered'
+                            ? t('quizResult.incorrectAria')
+                            : t('quizResult.unansweredAria')
                       }
                     >
                       {answeredCorrectly ? (
@@ -254,7 +274,7 @@ export default function QuizResultPage() {
 
                     {speciesId !== null && (
                       <span className="inline-flex items-center gap-0.5 text-xs font-garamond text-oxblood flex-shrink-0">
-                        <span>{answeredIncorrectly ? 'Review' : 'View'}</span>
+                        <span>{answeredIncorrectly ? t('quizResult.review') : t('common.view')}</span>
                         <ChevronRightIcon size={13} />
                       </span>
                     )}
@@ -286,20 +306,18 @@ export default function QuizResultPage() {
           className="mb-6 px-3 py-2.5 rounded-[2px] border border-ink/16 bg-vellum-tint/55 text-center space-y-1"
         >
           <p className="font-garamond italic text-[15px] text-ink-soft leading-snug">
-            {missedCount > 0
-              ? 'Missed questions will come back sooner in your next review.'
-              : 'These species will return for review later.'}
+            {missedCount > 0 ? t('quizResult.srMissed') : t('quizResult.srAllGood')}
           </p>
           {stats && (
             <p className="font-garamond text-xs text-ink-muted tabular-nums">
               <strong className={stats.due_count > 0 ? 'text-oxblood font-semibold' : 'text-ink font-medium'}>
                 {stats.due_count}
               </strong>{' '}
-              due ·{' '}
+              {t('quiz.due')} ·{' '}
               <strong className="text-verdigris-dark font-semibold">
                 {stats.mastered_count}
               </strong>{' '}
-              mastered
+              {t('quiz.mastered')}
             </p>
           )}
         </motion.div>
@@ -310,14 +328,14 @@ export default function QuizResultPage() {
             onClick={handleSitAnotherPaper}
             className="btn-primary text-lg py-3 w-full"
           >
-            New quiz
+            {t('quizResult.newQuiz')}
           </button>
           <button
             type="button"
             onClick={handleFinish}
             className="btn-secondary text-lg py-3 w-full"
           >
-            Back home
+            {t('quizResult.backHome')}
           </button>
         </motion.div>
       </motion.div>

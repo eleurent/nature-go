@@ -15,6 +15,7 @@ import RuleDivider from '@/components/ui/RuleDivider';
 import { SettingsIcon } from '@/components/ui/ArchivalIcons';
 import { getTitle } from '@/lib/titles';
 import { EASE_FOLIO, folioContainer, folioItem } from '@/lib/motion';
+import { getLocale, useT } from '@/lib/i18n';
 
 interface Poster {
   id: string;
@@ -30,6 +31,7 @@ export default function ProfilePage() {
   const router = useRouter();
   const { authState, authMethods } = useAuth();
   const { profileState, profileMethods } = useUserProfile();
+  const { t, language } = useT();
   const [posters, setPosters] = useState<Poster[]>([]);
 
   useEffect(() => {
@@ -40,16 +42,23 @@ export default function ProfilePage() {
     }
     profileMethods.fetchProfile();
 
+    let cancelled = false;
     const fetchPosters = async () => {
       try {
         const response = await api.get(endpoints.poster.list);
-        setPosters(response.data);
+        if (!cancelled) {
+          setPosters(response.data);
+        }
       } catch (error) {
         console.error('Failed to fetch posters:', error);
       }
     };
     fetchPosters();
-  }, [authState.isLoading, authState.userToken]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authState.isLoading, authState.userToken, language]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (authState.isLoading || !authState.userToken) return null;
 
@@ -89,7 +98,7 @@ export default function ProfilePage() {
     <div className="page-background min-h-screen pb-14">
       <TopBar
         onBack={() => router.back()}
-        title="Profile"
+        title={t('profile.title')}
         rightSlot={<NotificationBell subtle />}
       />
 
@@ -105,7 +114,7 @@ export default function ProfilePage() {
             {profileState.avatar?.full ? (
               <Image
                 src={profileState.avatar.full}
-                alt="Naturalist portrait"
+                alt={t('profile.portraitAlt')}
                 width={145}
                 height={268}
                 className="h-[268px] w-auto object-contain drop-shadow-[0_6px_12px_rgba(36,25,17,0.18)]"
@@ -118,13 +127,13 @@ export default function ProfilePage() {
               href="/character"
               className="mt-2 text-xs font-garamond italic text-oxblood hover:underline underline-offset-2"
             >
-              Change portrait
+              {t('profile.changePortrait')}
             </Link>
           </div>
 
           <div className="flex-1 min-w-0">
             <h1 className="text-[26px] font-old-standard text-ink leading-tight mb-1.5">
-              {profile ? getTitle(profile.level) : 'Loading...'}
+              {profile ? getTitle(profile.level, language) : t('common.loading')}
             </h1>
 
             {/* Classical level readout */}
@@ -133,7 +142,7 @@ export default function ProfilePage() {
                 {profile?.level ?? 0}
               </span>
               <span className="text-[11px] font-old-standard uppercase tracking-[0.22em] text-ink-muted">
-                Level
+                {t('profile.level')}
               </span>
             </div>
 
@@ -150,30 +159,35 @@ export default function ProfilePage() {
               <p className="text-xs font-garamond italic text-ink-muted mt-1.5 tabular-nums">
                 {profile
                   ? levelSpan > 0
-                    ? `${Math.max(0, profile.xp - profile.current_level_xp)} of ${levelSpan} XP to next rank`
-                    : `${profile.xp.toLocaleString()} XP · Maximum rank`
-                  : 'Loading XP...'}
+                    ? t('profile.xpToNext', {
+                        current: Math.max(0, profile.xp - profile.current_level_xp),
+                        span: levelSpan,
+                      })
+                    : t('profile.xpMaxRank', {
+                        xp: profile.xp.toLocaleString(getLocale(language)),
+                      })
+                  : t('profile.loadingXp')}
               </p>
             </div>
 
             {/* Book-style dotted-leader stats */}
             <dl className="space-y-2 text-[15px] font-garamond">
               <div className="flex items-baseline">
-                <dt className="text-ink-soft">Observations</dt>
+                <dt className="text-ink-soft">{t('profile.observations')}</dt>
                 <span className="ledger-dots" aria-hidden="true" />
                 <dd className="font-semibold text-ink tabular-nums">
                   {profile?.observations_count ?? 0}
                 </dd>
               </div>
               <div className="flex items-baseline">
-                <dt className="text-ink-soft">Species</dt>
+                <dt className="text-ink-soft">{t('profile.species')}</dt>
                 <span className="ledger-dots" aria-hidden="true" />
                 <dd className="font-semibold text-ink tabular-nums">
                   {profile?.species_count ?? 0}
                 </dd>
               </div>
               <div className="flex items-baseline">
-                <dt className="text-ink-soft">Exams taken</dt>
+                <dt className="text-ink-soft">{t('profile.examsTaken')}</dt>
                 <span className="ledger-dots" aria-hidden="true" />
                 <dd className="font-semibold text-ink tabular-nums">
                   {profile?.quiz_count ?? 0}
@@ -181,10 +195,12 @@ export default function ProfilePage() {
               </div>
               {profile?.quiz_mean_score != null && (
                 <div className="flex items-baseline">
-                  <dt className="text-ink-soft">Average score</dt>
+                  <dt className="text-ink-soft">{t('profile.averageScore')}</dt>
                   <span className="ledger-dots" aria-hidden="true" />
                   <dd className="font-semibold text-ink tabular-nums">
-                    {profile.quiz_mean_score.toFixed(1)} correct
+                    {t('profile.averageCorrect', {
+                      score: profile.quiz_mean_score.toFixed(1),
+                    })}
                   </dd>
                 </div>
               )}
@@ -198,14 +214,14 @@ export default function ProfilePage() {
         {posters.length > 0 && (
           <section className="mb-10">
             <h2 className="text-2xl font-old-standard text-center text-ink tracking-wide mb-5">
-              Field guides
+              {t('profile.fieldGuides')}
             </h2>
 
             {birdPosters.length > 0 && (
               <div className="mb-6">
                 <h3 className="text-[11px] font-old-standard text-ink-muted uppercase tracking-[0.24em] mb-4 flex items-center gap-3">
                   <span className="flex-1 h-px bg-ink/15" />
-                  <span>Birds</span>
+                  <span>{t('group.birds')}</span>
                   <span className="flex-1 h-px bg-ink/15" />
                 </h3>
                 <motion.div
@@ -223,7 +239,7 @@ export default function ProfilePage() {
               <div className={insectPosters.length > 0 ? 'mb-6' : ''}>
                 <h3 className="text-[11px] font-old-standard text-ink-muted uppercase tracking-[0.24em] mb-4 flex items-center gap-3">
                   <span className="flex-1 h-px bg-ink/15" />
-                  <span>Plants</span>
+                  <span>{t('group.plants')}</span>
                   <span className="flex-1 h-px bg-ink/15" />
                 </h3>
                 <motion.div
@@ -241,7 +257,7 @@ export default function ProfilePage() {
               <div>
                 <h3 className="text-[11px] font-old-standard text-ink-muted uppercase tracking-[0.24em] mb-4 flex items-center gap-3">
                   <span className="flex-1 h-px bg-ink/15" />
-                  <span>Insects</span>
+                  <span>{t('group.insects')}</span>
                   <span className="flex-1 h-px bg-ink/15" />
                 </h3>
                 <motion.div
@@ -264,13 +280,13 @@ export default function ProfilePage() {
             className="btn-secondary text-base py-2 px-5"
           >
             <SettingsIcon size={16} />
-            <span>Settings</span>
+            <span>{t('home.settings')}</span>
           </button>
           <button
             onClick={() => authMethods.signOut()}
             className="px-4 py-2 font-garamond text-base text-ink-soft hover:text-oxblood underline-offset-4 hover:underline transition-colors"
           >
-            Sign out
+            {t('profile.signOut')}
           </button>
         </div>
       </div>

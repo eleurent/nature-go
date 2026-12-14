@@ -28,26 +28,34 @@ import {
   MapPinIcon,
 } from '@/components/ui/ArchivalIcons';
 import { EASE_FOLIO, folioContainer, folioItem } from '@/lib/motion';
+import {
+  formatArchivalDate as formatArchivalDateIntl,
+  getOrganLabel,
+  Language,
+  translate,
+  useT,
+} from '@/lib/i18n';
 
-function formatArchivalDate(isoString: string): string {
+function formatQueueArchivalDate(isoString: string, language: Language): string {
   const parsed = new Date(isoString);
-  if (Number.isNaN(parsed.getTime())) return 'Undated';
-  const archivalYear = parsed.getFullYear() - 200;
-  const month = parsed.toLocaleString('en-GB', { month: 'short' });
-  const day = parsed.getDate();
+  if (Number.isNaN(parsed.getTime())) return translate(language, 'time.undated');
+  const datePart = formatArchivalDateIntl(parsed, language, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
   const hours = String(parsed.getHours()).padStart(2, '0');
   const minutes = String(parsed.getMinutes()).padStart(2, '0');
-  return `${day} ${month} ${archivalYear} · ${hours}:${minutes}`;
+  return `${datePart} · ${hours}:${minutes}`;
 }
 
-function formatDisciplineLabel(item: QueuedSpecimen): string {
-  if (item.type === 'bird') return 'Bird';
-  if (item.type === 'insect') return 'Insect / spider';
+function formatDisciplineLabel(item: QueuedSpecimen, language: Language): string {
+  if (item.type === 'bird') return translate(language, 'group.bird');
+  if (item.type === 'insect') return translate(language, 'group.insectOrSpider');
   if (item.organ && item.organ !== 'whole') {
-    const organLabel = item.organ.charAt(0).toUpperCase() + item.organ.slice(1);
-    return `Plant · ${organLabel}`;
+    return `${translate(language, 'group.plant')} · ${getOrganLabel(item.organ, language)}`;
   }
-  return 'Plant';
+  return translate(language, 'group.plant');
 }
 
 function DisciplineIcon({ item }: { item: QueuedSpecimen }) {
@@ -83,6 +91,7 @@ function SpecimenThumbnail({ blob, alt }: { blob: Blob; alt: string }) {
 }
 
 function StatusBadge({ item }: { item: QueuedSpecimen }) {
+  const { t } = useT();
   const hasLocation =
     item.location != null &&
     item.location.latitude != null &&
@@ -94,7 +103,9 @@ function StatusBadge({ item }: { item: QueuedSpecimen }) {
       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-garamond font-medium bg-verdigris-soft text-verdigris border border-verdigris/30">
         <span className="w-1.5 h-1.5 rounded-full bg-verdigris" aria-hidden="true" />
         <span>
-          {candidateCount && candidateCount > 0 ? `Ready (${candidateCount})` : 'Ready'}
+          {candidateCount && candidateCount > 0
+            ? t('queue.statusReadyCount', { count: candidateCount })
+            : t('queue.statusReady')}
         </span>
       </span>
     );
@@ -107,7 +118,7 @@ function StatusBadge({ item }: { item: QueuedSpecimen }) {
           className="w-2.5 h-2.5 rounded-full border border-prussian border-t-transparent animate-spin"
           aria-hidden="true"
         />
-        <span>Identifying...</span>
+        <span>{t('queue.statusIdentifying')}</span>
       </span>
     );
   }
@@ -115,7 +126,7 @@ function StatusBadge({ item }: { item: QueuedSpecimen }) {
   if (item.status === 'error') {
     return (
       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-garamond font-medium bg-madder-soft text-madder border border-madder/30">
-        <span>Retry needed</span>
+        <span>{t('queue.statusRetry')}</span>
       </span>
     );
   }
@@ -123,14 +134,14 @@ function StatusBadge({ item }: { item: QueuedSpecimen }) {
   if (!hasLocation) {
     return (
       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-garamond font-medium bg-ochre-soft text-ochre border border-ochre/30">
-        <span>Needs location</span>
+        <span>{t('queue.statusNeedsLocation')}</span>
       </span>
     );
   }
 
   return (
     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-garamond font-medium bg-vellum-deep/80 text-ink-soft border border-ink/20">
-      <span>Pending</span>
+      <span>{t('queue.statusPending')}</span>
     </span>
   );
 }
@@ -152,6 +163,7 @@ export default function PendingObservationsPage() {
     identifyAll,
   } = useSpecimenQueue();
   const isOnline = useOnlineStatus();
+  const { t, language } = useT();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
@@ -188,21 +200,23 @@ export default function PendingObservationsPage() {
     const notes: string[] = [];
     if (summary.succeeded > 0) {
       notes.push(
-        `Identified ${summary.succeeded} ${summary.succeeded === 1 ? 'observation' : 'observations'} — ready to review.`
+        summary.succeeded === 1
+          ? t('queue.summaryIdentifiedOne')
+          : t('queue.summaryIdentifiedMany', { count: summary.succeeded })
       );
     }
     if (summary.failed > 0) {
-      notes.push(
-        `${summary.failed} could not be identified.`
-      );
+      notes.push(t('queue.summaryFailed', { count: summary.failed }));
     }
     if (summary.skippedNoLocation > 0) {
       notes.push(
-        `${summary.skippedNoLocation} ${summary.skippedNoLocation === 1 ? 'needs' : 'need'} a pinned location first.`
+        summary.skippedNoLocation === 1
+          ? t('queue.summaryNeedsLocationOne')
+          : t('queue.summaryNeedsLocationMany', { count: summary.skippedNoLocation })
       );
     }
     if (summary.abortedOffline) {
-      notes.push('Paused because the connection dropped.');
+      notes.push(t('queue.summaryPausedOffline'));
     }
 
     if (notes.length > 0) {
@@ -247,7 +261,7 @@ export default function PendingObservationsPage() {
     } catch {
       setBannerMessage({
         tone: 'error',
-        text: 'Could not read that saved photo.',
+        text: t('queue.readPhotoError'),
       });
       setOpeningId(null);
     }
@@ -318,20 +332,22 @@ export default function PendingObservationsPage() {
     const parts: string[] = [];
     if (added > 0) {
       parts.push(
-        `Added ${added} ${added === 1 ? 'photo' : 'photos'}.`
+        added === 1
+          ? t('queue.importAddedOne')
+          : t('queue.importAddedMany', { count: added })
       );
     }
     if (missingGps > 0) {
-      parts.push(
-        `${missingGps} had no location data — tap "Pin location" before identifying.`
-      );
+      parts.push(t('queue.importMissingGps', { count: missingGps }));
     }
     if (hitCap) {
-      parts.push(`Queue limit (${MAX_QUEUED_SPECIMENS} items) reached.`);
+      parts.push(t('queue.importLimitReached', { max: MAX_QUEUED_SPECIMENS }));
     }
     if (failed > 0) {
       parts.push(
-        `${failed} ${failed === 1 ? 'file' : 'files'} could not be decoded.`
+        failed === 1
+          ? t('queue.importFailedOne')
+          : t('queue.importFailedMany', { count: failed })
       );
     }
 
@@ -349,7 +365,7 @@ export default function PendingObservationsPage() {
     <div className="page-background min-h-screen pb-14">
       <TopBar
         onBack={() => router.push('/home')}
-        title="Pending observations"
+        title={t('queue.title')}
       />
 
       <motion.div
@@ -368,18 +384,24 @@ export default function PendingObservationsPage() {
               aria-hidden="true"
             />
             <span>
-              {isOnline
-                ? 'Online — ready to identify'
-                : 'Offline — saved on this device'}
+              {isOnline ? t('queue.onlineStatus') : t('queue.offlineStatus')}
             </span>
           </div>
           <h1 className="font-old-standard text-2xl tracking-[0.12em] uppercase text-ink">
-            Pending observations
+            {t('queue.title')}
           </h1>
           <p className="font-garamond italic text-sm text-ink-muted mt-1">
             {items.length === 0
-              ? 'Photos saved for later appear here'
-              : `${items.length} of ${MAX_QUEUED_SPECIMENS} saved · ${readyCount} ready · ${pendingCount} pending`}
+              ? t('queue.subtitleEmpty')
+              : t('queue.subtitleCounts', {
+                  count: items.length,
+                  max: MAX_QUEUED_SPECIMENS,
+                  ready:
+                    readyCount === 1
+                      ? t('home.readyCountOne')
+                      : t('home.readyCountMany', { count: readyCount }),
+                  pending: t('home.pendingCount', { count: pendingCount }),
+                })}
           </p>
           <RuleDivider className="mt-3" width="sm" />
         </header>
@@ -390,10 +412,10 @@ export default function PendingObservationsPage() {
             className="folio-card rounded-xl p-5 text-center border-madder/35"
           >
             <p className="font-old-standard text-lg text-ink mb-1">
-              Offline storage unavailable
+              {t('queue.storageUnavailableTitle')}
             </p>
             <p className="font-garamond text-sm text-ink-soft leading-relaxed">
-              Local storage is disabled in this browser session (such as private browsing). You can still take and identify photos directly while online.
+              {t('queue.storageUnavailableBody')}
             </p>
           </div>
         )}
@@ -419,7 +441,7 @@ export default function PendingObservationsPage() {
               onClick={() => setBannerMessage(null)}
               className="text-xs font-garamond text-ink-muted hover:text-ink flex-shrink-0"
             >
-              Dismiss
+              {t('common.dismiss')}
             </button>
           </div>
         )}
@@ -435,10 +457,13 @@ export default function PendingObservationsPage() {
                 className="btn-primary text-base py-3 w-full"
               >
                 {isIdentifyingAll && identifyingProgress
-                  ? `Identifying ${identifyingProgress.current} of ${identifyingProgress.total}...`
+                  ? t('queue.identifyingProgress', {
+                      current: identifyingProgress.current,
+                      total: identifyingProgress.total,
+                    })
                   : isOnline
-                    ? `Identify all (${identifiableItems.length})`
-                    : `Identify all (offline)`}
+                    ? t('queue.identifyAll', { count: identifiableItems.length })
+                    : t('queue.identifyAllOffline')}
               </button>
             )}
 
@@ -449,8 +474,11 @@ export default function PendingObservationsPage() {
               className="btn-secondary text-base py-2.5 w-full disabled:opacity-45"
             >
               {importProgress
-                ? `Adding photo ${importProgress.current} of ${importProgress.total}...`
-                : 'Add photos'}
+                ? t('queue.addingProgress', {
+                    current: importProgress.current,
+                    total: importProgress.total,
+                  })
+                : t('queue.addPhotos')}
             </button>
           </div>
         )}
@@ -467,18 +495,18 @@ export default function PendingObservationsPage() {
         {/* Specimen list or empty state */}
         {isLoading ? (
           <div className="folio-card rounded-xl py-12 flex justify-center">
-            <LoadingSpinner size="md" label="Loading..." />
+            <LoadingSpinner size="md" label={t('common.loading')} />
           </div>
         ) : items.length === 0 ? (
           <div className="folio-card rounded-xl p-7 text-center">
             <p className="font-old-standard text-xl text-ink mb-2">
-              No pending observations
+              {t('queue.emptyTitle')}
             </p>
             <p className="font-garamond italic text-base text-ink-soft mb-6 leading-relaxed">
-              Take photos offline or add them from your library to identify later.
+              {t('queue.emptyBody')}
             </p>
             <Link href="/camera" className="btn-primary text-base py-2.5 px-7">
-              Open camera
+              {t('queue.openCamera')}
             </Link>
           </div>
         ) : (
@@ -498,6 +526,7 @@ export default function PendingObservationsPage() {
               const isItemIdentifying = item.status === 'identifying';
               const isOpening = openingId === item.id;
               const isDiscarding = discardingId === item.id;
+              const disciplineLabel = formatDisciplineLabel(item, language);
 
               return (
                 <motion.article
@@ -508,20 +537,20 @@ export default function PendingObservationsPage() {
                   <div className="flex gap-3.5 items-start">
                     <SpecimenThumbnail
                       blob={item.thumbnailBlob || item.imageBlob}
-                      alt={`${formatDisciplineLabel(item)} photo`}
+                      alt={t('queue.photoAlt', { discipline: disciplineLabel })}
                     />
 
                     <div className="flex-1 min-w-0 space-y-1.5">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-vellum/80 border border-ink/15 text-xs font-garamond font-medium text-ink">
                           <DisciplineIcon item={item} />
-                          <span>{formatDisciplineLabel(item)}</span>
+                          <span>{disciplineLabel}</span>
                         </span>
                         <StatusBadge item={item} />
                       </div>
 
                       <p className="text-xs font-garamond text-ink-muted tabular-nums">
-                        {formatArchivalDate(item.datetime)}
+                        {formatQueueArchivalDate(item.datetime, language)}
                       </p>
 
                       {hasLocation ? (
@@ -540,7 +569,7 @@ export default function PendingObservationsPage() {
                           className="inline-flex items-center gap-1 text-xs font-garamond font-medium text-ochre hover:text-oxblood underline underline-offset-2"
                         >
                           <MapPinIcon size={12} />
-                          <span>Pin location</span>
+                          <span>{t('queue.pinLocation')}</span>
                         </Link>
                       )}
 
@@ -561,14 +590,14 @@ export default function PendingObservationsPage() {
                           disabled={isOpening || isDiscarding}
                           className="px-3.5 py-1.5 rounded-[3px] bg-verdigris hover:bg-verdigris-dark text-vellum-tint font-garamond text-sm font-medium transition-colors disabled:opacity-45"
                         >
-                          {isOpening ? 'Opening...' : 'Review matches'}
+                          {isOpening ? t('queue.opening') : t('queue.reviewMatches')}
                         </button>
                       ) : !hasLocation ? (
                         <Link
                           href={`/observation/confirm?queueId=${encodeURIComponent(item.id)}`}
                           className="px-3.5 py-1.5 rounded-[3px] bg-ochre text-vellum-tint hover:bg-ochre-light font-garamond text-sm font-medium transition-colors"
                         >
-                          Pin location
+                          {t('queue.pinLocation')}
                         </Link>
                       ) : (
                         <button
@@ -578,10 +607,10 @@ export default function PendingObservationsPage() {
                           className="px-3.5 py-1.5 rounded-[3px] bg-oxblood hover:bg-oxblood-dark text-vellum-tint font-garamond text-sm font-medium transition-colors disabled:opacity-45"
                         >
                           {isOpening
-                            ? 'Opening...'
+                            ? t('queue.opening')
                             : isItemIdentifying
-                              ? 'Identifying...'
-                              : 'Identify'}
+                              ? t('queue.statusIdentifying')
+                              : t('queue.identify')}
                         </button>
                       )}
 
@@ -590,7 +619,7 @@ export default function PendingObservationsPage() {
                           href={`/observation/confirm?queueId=${encodeURIComponent(item.id)}`}
                           className="px-2.5 py-1.5 rounded-[3px] border border-ink/20 bg-vellum/60 hover:bg-vellum text-ink-soft hover:text-ink font-garamond text-sm transition-colors"
                         >
-                          Edit
+                          {t('common.edit')}
                         </Link>
                       )}
                     </div>
@@ -601,7 +630,7 @@ export default function PendingObservationsPage() {
                       disabled={isItemIdentifying || isDiscarding || isIdentifyingAll}
                       className="text-xs font-garamond text-ink-muted hover:text-madder transition-colors px-2 py-1 disabled:opacity-40"
                     >
-                      {isDiscarding ? 'Discarding...' : 'Discard'}
+                      {isDiscarding ? t('common.discarding') : t('common.discard')}
                     </button>
                   </div>
                 </motion.article>

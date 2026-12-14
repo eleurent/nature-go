@@ -8,6 +8,7 @@ import {
   useMemo,
   ReactNode,
 } from 'react';
+import { getCurrentLanguage, translate } from '@/lib/i18nCore';
 
 export interface LocationCoords {
   latitude: number;
@@ -39,7 +40,11 @@ export function LocationProvider({ children }: { children: ReactNode }) {
 
   const requestLocation = useCallback((): Promise<LocationCoords | null> => {
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
-      setState({ location: null, isLoading: false, error: 'Geolocation not supported' });
+      setState({
+        location: null,
+        isLoading: false,
+        error: translate(getCurrentLanguage(), 'map.geolocationUnsupported'),
+      });
       return Promise.resolve(null);
     }
 

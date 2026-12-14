@@ -1,7 +1,12 @@
+'use client';
+
 import Link from 'next/link';
 import RuleDivider from '@/components/ui/RuleDivider';
+import { useT } from '@/lib/i18n';
 
 export default function NotFound() {
+  const { t } = useT();
+
   return (
     <div className="page-background min-h-screen flex flex-col items-center justify-center px-5 text-center">
       <div className="folio-double-frame rounded-sm max-w-sm w-full px-7 py-9">
@@ -9,14 +14,14 @@ export default function NotFound() {
           404
         </p>
         <h1 className="text-2xl font-old-standard text-ink mb-2">
-          Page not found
+          {t('notFound.title')}
         </h1>
         <RuleDivider className="my-4" width="sm" />
         <p className="font-garamond italic text-base text-ink-soft mb-6">
-          This page could not be found in your journal.
+          {t('notFound.body')}
         </p>
         <Link href="/home" className="btn-primary text-base py-2.5 px-7">
-          Return home
+          {t('common.returnHome')}
         </Link>
       </div>
     </div>

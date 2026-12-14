@@ -18,21 +18,22 @@ import {
   MagnifierIcon,
 } from '@/components/ui/ArchivalIcons';
 import { EASE_FOLIO, modalBackdrop, plateReveal, SPRING_TACTILE } from '@/lib/motion';
+import { getDifficultyLabel, Language, translate, TranslationKey, useT } from '@/lib/i18n';
 
-const POSITIVE_FEEDBACK = [
-  'Correct — you know this one well.',
-  'Nice work — that is right.',
-  'Correct. Sharp observation.',
-  'Well done — spot on.',
-  'Right answer. Your field notes are paying off.',
+const POSITIVE_FEEDBACK_KEYS: TranslationKey[] = [
+  'quizQuestion.positive1',
+  'quizQuestion.positive2',
+  'quizQuestion.positive3',
+  'quizQuestion.positive4',
+  'quizQuestion.positive5',
 ];
 
-const NEGATIVE_FEEDBACK = [
-  'Not quite right this time.',
-  'Not quite — worth another look.',
-  'That is not the right answer.',
-  'Not this one — worth another look in your notes.',
-  'Incorrect — good try.',
+const NEGATIVE_FEEDBACK_KEYS: TranslationKey[] = [
+  'quizQuestion.negative1',
+  'quizQuestion.negative2',
+  'quizQuestion.negative3',
+  'quizQuestion.negative4',
+  'quizQuestion.negative5',
 ];
 
 const CHOICE_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -52,9 +53,9 @@ const DIFFICULTY_META: Record<QuestionDifficulty, { xp: number; className: strin
   },
 };
 
-function getFeedbackText(seed: number, positive: boolean): string {
-  const arr = positive ? POSITIVE_FEEDBACK : NEGATIVE_FEEDBACK;
-  return arr[Math.abs(seed) % arr.length];
+function getFeedbackText(seed: number, positive: boolean, language: Language): string {
+  const arr = positive ? POSITIVE_FEEDBACK_KEYS : NEGATIVE_FEEDBACK_KEYS;
+  return translate(language, arr[Math.abs(seed) % arr.length]);
 }
 
 function QuizQuestionContent() {
@@ -62,6 +63,7 @@ function QuizQuestionContent() {
   const searchParams = useSearchParams();
   const { authState } = useAuth();
   const { quizState, quizMethods } = useQuiz();
+  const { t, language } = useT();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -131,7 +133,7 @@ function QuizQuestionContent() {
   const feedback = hasAnswered
     ? {
         correct: isCorrect,
-        text: getFeedbackText(quizState.quiz.id + questionId, isCorrect),
+        text: getFeedbackText(quizState.quiz.id + questionId, isCorrect, language),
       }
     : null;
 
@@ -166,7 +168,7 @@ function QuizQuestionContent() {
     try {
       const correctAnswers = await quizMethods.answerQuiz(quizState);
       if (!correctAnswers) {
-        setSubmitError('Could not verify your answer. Please try again.');
+        setSubmitError(t('quizQuestion.verifyError'));
       }
     } finally {
       setIsSubmitting(false);
@@ -178,7 +180,7 @@ function QuizQuestionContent() {
       <TopBar
         onBack={() => router.replace('/quiz')}
         backVariant="close"
-        title={`Question ${questionId + 1} of ${totalQuestions}`}
+        title={t('quizQuestion.header', { current: questionId + 1, total: totalQuestions })}
       />
 
       {/* Hairline progress rule integrated right under header */}
@@ -206,18 +208,18 @@ function QuizQuestionContent() {
           <span
             className={`inline-flex items-center px-2.5 py-0.5 rounded-[2px] border text-[11px] font-old-standard uppercase tracking-[0.14em] tabular-nums ${difficultyMeta.className}`}
           >
-            {difficulty} · {difficultyMeta.xp} XP
+            {getDifficultyLabel(difficulty, language)} · {difficultyMeta.xp} XP
           </span>
           {isVisualPlate && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border border-ink/18 bg-vellum-tint/65 text-[11px] font-old-standard uppercase tracking-[0.14em] text-ink-soft">
               <FeatherIcon size={11} className="text-oxblood/80" />
-              <span>Illustration</span>
+              <span>{t('quizQuestion.illustration')}</span>
             </span>
           )}
           {isVisualPhoto && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border border-ink/18 bg-vellum-tint/65 text-[11px] font-old-standard uppercase tracking-[0.14em] text-ink-soft">
               <MagnifierIcon size={11} className="text-prussian/85" />
-              <span>Your photo</span>
+              <span>{t('quizQuestion.yourPhoto')}</span>
             </span>
           )}
         </div>
@@ -260,7 +262,7 @@ function QuizQuestionContent() {
                 <Image
                   key={resolvedImageUrl}
                   src={resolvedImageUrl}
-                  alt="Species illustration"
+                  alt={t('quizQuestion.illustrationAlt')}
                   fill
                   className="object-contain drop-shadow-[0_10px_18px_rgba(36,25,17,0.15)]"
                   onError={() => setImageLoadFailed(true)}
@@ -270,7 +272,7 @@ function QuizQuestionContent() {
             ) : (
               <div className="w-full aspect-[4/3] max-h-[220px] flex items-center justify-center border border-dashed border-ink/20 bg-vellum-tint/35">
                 <p className="font-garamond italic text-sm text-ink-muted">
-                  Illustration unavailable
+                  {t('quizQuestion.illustrationUnavailable')}
                 </p>
               </div>
             )}
@@ -289,14 +291,14 @@ function QuizQuestionContent() {
               <button
                 type="button"
                 onClick={() => setLightboxOpen(true)}
-                aria-label="View photo at full size"
+                aria-label={t('quizQuestion.viewPhotoAria')}
                 className="w-full aspect-[4/3] max-h-[235px] relative bg-vellum-tint p-1.5 border border-ink/22 shadow-[0_4px_14px_-4px_rgba(36,25,17,0.22)] cursor-pointer group block"
               >
                 <div className="relative w-full h-full overflow-hidden">
                   <Image
                     key={resolvedImageUrl}
                     src={resolvedImageUrl}
-                    alt="Observation photo"
+                    alt={t('quizQuestion.photoAlt')}
                     fill
                     className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                     onError={() => setImageLoadFailed(true)}
@@ -304,14 +306,14 @@ function QuizQuestionContent() {
                   />
                   <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-ink/75 text-vellum-tint text-[11px] font-garamond tracking-wide backdrop-blur-[2px]">
                     <MagnifierIcon size={11} />
-                    <span>Tap to zoom</span>
+                    <span>{t('quizQuestion.tapToZoom')}</span>
                   </span>
                 </div>
               </button>
             ) : (
               <div className="w-full aspect-[4/3] max-h-[220px] flex items-center justify-center bg-vellum-tint/50 border border-ink/20">
                 <p className="font-garamond italic text-sm text-ink-muted">
-                  Photo unavailable
+                  {t('quizQuestion.photoUnavailable')}
                 </p>
               </div>
             )}
@@ -393,7 +395,7 @@ function QuizQuestionContent() {
               disabled={!hasSelected || isSubmitting}
               className="w-full btn-primary text-lg py-3.5"
             >
-              {isSubmitting ? 'Checking...' : 'Check answer'}
+              {isSubmitting ? t('quizQuestion.checking') : t('quizQuestion.checkAnswer')}
             </button>
           </div>
         )}
@@ -452,7 +454,7 @@ function QuizQuestionContent() {
                           href={`/species/detail?id=${revealedSpeciesId}`}
                           className="font-garamond text-sm font-medium text-oxblood hover:underline underline-offset-2 flex-shrink-0"
                         >
-                          View species →
+                          {t('quizQuestion.viewSpecies')}
                         </Link>
                       )}
                     </div>
@@ -465,7 +467,7 @@ function QuizQuestionContent() {
                           href={`/species/detail?id=${revealedSpeciesId}`}
                           className="font-garamond text-sm font-medium text-oxblood hover:underline underline-offset-2"
                         >
-                          View species →
+                          {t('quizQuestion.viewSpecies')}
                         </Link>
                       </div>
                     )}
@@ -479,10 +481,10 @@ function QuizQuestionContent() {
                 }`}
               >
                 {questionId >= totalQuestions - 1
-                  ? 'View results'
+                  ? t('quizQuestion.viewResults')
                   : feedback.correct
-                    ? 'Continue'
-                    : 'Got it'}
+                    ? t('common.continue')
+                    : t('quizQuestion.gotIt')}
               </button>
             </div>
           </motion.div>
@@ -495,7 +497,7 @@ function QuizQuestionContent() {
           <motion.div
             role="dialog"
             aria-modal="true"
-            aria-label="Photo preview"
+            aria-label={t('quizQuestion.photoPreviewAria')}
             variants={modalBackdrop}
             initial="hidden"
             animate="visible"
@@ -505,7 +507,7 @@ function QuizQuestionContent() {
           >
             <button
               type="button"
-              aria-label="Close photo preview"
+              aria-label={t('quizQuestion.closePhotoPreviewAria')}
               className="absolute top-4 right-4 w-10 h-10 rounded-full bg-vellum/15 hover:bg-vellum/25 text-vellum-tint flex items-center justify-center z-10 transition-colors"
               onClick={() => setLightboxOpen(false)}
             >
@@ -521,7 +523,7 @@ function QuizQuestionContent() {
             >
               <Image
                 src={resolvedImageUrl}
-                alt="Observation photo"
+                alt={t('quizQuestion.photoAlt')}
                 fill
                 className="object-contain"
               />

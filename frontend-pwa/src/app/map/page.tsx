@@ -20,6 +20,7 @@ import {
   SPECIES_TYPE_TO_COLOR,
 } from '@/lib/map';
 import TopBar from '@/components/ui/TopBar';
+import { getSpeciesGroupLabel, useT } from '@/lib/i18n';
 
 const MapContainer = dynamic(
   () => import('react-leaflet').then((mod) => mod.MapContainer),
@@ -93,35 +94,17 @@ interface Observation {
   } | null;
 }
 
-const LEGEND_ITEMS: { type: SpeciesType; label: string; dotClass: string }[] = [
-  { type: 'bird', label: 'Birds', dotClass: 'bg-prussian' },
-  { type: 'plant', label: 'Plants', dotClass: 'bg-verdigris' },
-  { type: 'insect', label: 'Insects', dotClass: 'bg-ochre' },
+const LEGEND_ITEMS: { type: SpeciesType; dotClass: string }[] = [
+  { type: 'bird', dotClass: 'bg-prussian' },
+  { type: 'plant', dotClass: 'bg-verdigris' },
+  { type: 'insect', dotClass: 'bg-ochre' },
 ];
-
-function formatDate(datetime: string): string {
-  const dateObj = new Date(datetime);
-  const day = dateObj.getDate();
-  const month = dateObj.toLocaleString('default', { month: 'long' });
-  const year = dateObj.getFullYear();
-
-  const nthNumber = (number: number): string => {
-    if (number > 3 && number < 21) return 'th';
-    switch (number % 10) {
-      case 1: return 'st';
-      case 2: return 'nd';
-      case 3: return 'rd';
-      default: return 'th';
-    }
-  };
-
-  return `${day}${nthNumber(day)} of ${month} ${year - 200}`;
-}
 
 export default function MapPage() {
   const router = useRouter();
   const { authState } = useAuth();
   const { locationState, requestLocation } = useLocation();
+  const { t, language, formatArchivalDate } = useT();
   const [observations, setObservations] = useState<Observation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [leafletModule, setLeafletModule] = useState<typeof import('leaflet') | null>(null);
@@ -180,7 +163,7 @@ export default function MapPage() {
     return () => {
       cancelled = true;
     };
-  }, [authState.isLoading, authState.userToken, router, requestLocation]);
+  }, [authState.isLoading, authState.userToken, language, router, requestLocation]);
 
   const userLat = locationState.location?.latitude ?? null;
   const userLng = locationState.location?.longitude ?? null;
@@ -253,15 +236,15 @@ export default function MapPage() {
             isLoading ? (
               <div className="btn-pill-nav text-sm">
                 <span className="w-3.5 h-3.5 rounded-full border-2 border-oxblood border-t-transparent animate-spin" />
-                <span>Loading...</span>
+                <span>{t('common.loading')}</span>
               </div>
             ) : (
               <div
                 className="btn-pill-nav text-xs gap-1.5 px-2 py-1"
                 role="group"
-                aria-label="Filter observations by category"
+                aria-label={t('map.filterAria')}
               >
-                {LEGEND_ITEMS.map(({ type, label, dotClass }) => {
+                {LEGEND_ITEMS.map(({ type, dotClass }) => {
                   const active = activeTypes[type];
                   return (
                     <button
@@ -276,7 +259,7 @@ export default function MapPage() {
                       }`}
                     >
                       <span className={`w-2 h-2 rounded-full ${dotClass}`} aria-hidden="true" />
-                      <span>{label}</span>
+                      <span>{getSpeciesGroupLabel(type, language, { plural: true })}</span>
                     </button>
                   );
                 })}
@@ -329,7 +312,11 @@ export default function MapPage() {
                         {obs.species_display_name}
                       </Link>
                       <span className="text-xs font-garamond italic text-ink-muted mt-1">
-                        {formatDate(obs.datetime)}
+                        {formatArchivalDate(obs.datetime, {
+                          day: 'numeric',
+                          month: 'long',
+                          year: 'numeric',
+                        })}
                       </span>
                     </div>
                   </Popup>
@@ -344,8 +331,8 @@ export default function MapPage() {
           type="button"
           onClick={handleRecenter}
           disabled={locationState.isLoading}
-          aria-label="Recenter map on my location"
-          title="Recenter on me"
+          aria-label={t('map.recenterAria')}
+          title={t('map.recenterTitle')}
           className="absolute right-4 z-[1000] btn-pill-nav px-3 py-2 text-xs font-garamond shadow-folio disabled:opacity-60"
           style={{ bottom: 'max(env(safe-area-inset-bottom, 24px), 24px)' }}
         >
@@ -367,7 +354,7 @@ export default function MapPage() {
               <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
             </svg>
           )}
-          <span>Recenter</span>
+          <span>{t('map.recenter')}</span>
         </button>
       </div>
     </div>

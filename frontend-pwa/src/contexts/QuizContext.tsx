@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useReducer, useMemo, useRef, ReactNode } from 'react';
 import axios from 'axios';
 import { api, endpoints } from '@/lib/api';
+import { getCurrentLanguage, translate } from '@/lib/i18nCore';
 import { GameNotification } from '@/contexts/NotificationContext';
 import { Achievements } from '@/lib/AchievementModal';
 
@@ -354,7 +355,7 @@ export function QuizProvider({ children }: { children: ReactNode }) {
           console.error('Failed to fetch quiz', error);
           dispatch({
             type: 'FETCH_ERROR',
-            error: 'Could not load quiz. Please check your connection and try again.',
+            error: translate(getCurrentLanguage(), 'quiz.loadError'),
           });
           return null;
         }

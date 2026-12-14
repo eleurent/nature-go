@@ -1,6 +1,7 @@
 'use client';
 
 import type { ObservationData } from '@/contexts/ObservationContext';
+import { getCurrentLanguage, translate } from '@/lib/i18nCore';
 
 export const QUEUE_DB_NAME = 'nature_go_offline_v1';
 export const QUEUE_DB_VERSION = 1;
@@ -38,7 +39,7 @@ export interface QueuedSpecimen {
 export class QueueFullError extends Error {
   constructor() {
     super(
-      `Queue is full (maximum ${MAX_QUEUED_SPECIMENS} items). Identify or discard some observations first.`
+      translate(getCurrentLanguage(), 'queue.errFull', { max: MAX_QUEUED_SPECIMENS })
     );
     this.name = 'QueueFullError';
   }
@@ -46,9 +47,7 @@ export class QueueFullError extends Error {
 
 export class QueueUnavailableError extends Error {
   constructor() {
-    super(
-      'Offline storage is unavailable in this browser session (such as private browsing).'
-    );
+    super(translate(getCurrentLanguage(), 'queue.errUnavailable'));
     this.name = 'QueueUnavailableError';
   }
 }

@@ -7,6 +7,7 @@ import { api, endpoints } from '@/lib/api';
 import { resolveMediaUrl } from '@/lib/media';
 import { CloseIcon } from '@/components/ui/ArchivalIcons';
 import { EASE_FOLIO, modalBackdrop } from '@/lib/motion';
+import { getSpeciesGroupLabel, Language, translate, useT } from '@/lib/i18n';
 
 export type SpeciesDiscipline = 'bird' | 'plant' | 'insect';
 
@@ -49,18 +50,9 @@ interface CorrectSpeciesModalProps {
   onObservationUpdated?: (updatedObservation: CorrectSpeciesObservation) => void;
 }
 
-const DISCIPLINES: { value: SpeciesDiscipline; label: string }[] = [
-  { value: 'bird', label: 'Bird' },
-  { value: 'plant', label: 'Plant' },
-  { value: 'insect', label: 'Insect' },
-];
+const DISCIPLINE_VALUES: SpeciesDiscipline[] = ['bird', 'plant', 'insect'];
 
-const SEARCH_FILTERS: { value: 'all' | SpeciesDiscipline; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'bird', label: 'Bird' },
-  { value: 'plant', label: 'Plant' },
-  { value: 'insect', label: 'Insect' },
-];
+const SEARCH_FILTER_VALUES: ('all' | SpeciesDiscipline)[] = ['all', 'bird', 'plant', 'insect'];
 
 function normalizeDiscipline(raw?: string): SpeciesDiscipline {
   if (raw === 'plant' || raw === 'insect' || raw === 'bird') {
@@ -69,7 +61,7 @@ function normalizeDiscipline(raw?: string): SpeciesDiscipline {
   return 'bird';
 }
 
-function getApiErrorMessage(error: unknown, fallback: string): string {
+function getApiErrorMessage(error: unknown, fallback: string, language: Language): string {
   if (axios.isAxiosError(error)) {
     const data = error.response?.data as { error?: string; detail?: string } | undefined;
     if (typeof data?.error === 'string' && data.error.trim()) {
@@ -79,7 +71,7 @@ function getApiErrorMessage(error: unknown, fallback: string): string {
       return data.detail;
     }
     if (error.response?.status === 429) {
-      return 'Too many requests right now. Please wait a moment and try again.';
+      return translate(language, 'correctSpecies.rateLimitError');
     }
   }
   return fallback;
@@ -107,6 +99,7 @@ export default function CorrectSpeciesModal({
   onReassigned,
   onObservationUpdated,
 }: CorrectSpeciesModalProps) {
+  const { t, language } = useT();
   const [localObservation, setLocalObservation] =
     useState<CorrectSpeciesObservation>(observation);
   const [reidentifyType, setReidentifyType] = useState<SpeciesDiscipline>(
@@ -169,7 +162,7 @@ export default function CorrectSpeciesModal({
       } catch (err) {
         if (searchRequestIdRef.current !== reqId) return;
         console.error('Species search failed:', err);
-        setSearchError('Could not search species right now.');
+        setSearchError(t('correctSpecies.searchError'));
         setSearchResults([]);
       } finally {
         if (searchRequestIdRef.current === reqId) {
@@ -181,7 +174,7 @@ export default function CorrectSpeciesModal({
     return () => {
       window.clearTimeout(timer);
     };
-  }, [searchQuery, searchTypeFilter]);
+  }, [searchQuery, searchTypeFilter, language, t]);
 
   const alternativeCandidates = useMemo(() => {
     const raw = localObservation.identification_response?.results;
@@ -221,13 +214,13 @@ export default function CorrectSpeciesModal({
       ).length;
       setReidentifyNotice(
         altCount > 0
-          ? 'Updated suggested matches.'
-          : 'Re-identification finished with no other suggested matches.'
+          ? t('correctSpecies.reidentifyUpdated')
+          : t('correctSpecies.reidentifyNoOthers')
       );
     } catch (err) {
       console.error('Failed to re-identify observation:', err);
       setActionError(
-        getApiErrorMessage(err, 'Could not re-identify this photo. Please try again.')
+        getApiErrorMessage(err, t('correctSpecies.reidentifyError'), language)
       );
     } finally {
       setIsReidentifying(false);
@@ -251,7 +244,7 @@ export default function CorrectSpeciesModal({
     } catch (err) {
       console.error('Failed to assign candidate species:', err);
       setActionError(
-        getApiErrorMessage(err, 'Could not update the species. Please try again.')
+        getApiErrorMessage(err, t('correctSpecies.updateError'), language)
       );
       setAssigningKey(null);
     }
@@ -274,7 +267,7 @@ export default function CorrectSpeciesModal({
     } catch (err) {
       console.error('Failed to assign searched species:', err);
       setActionError(
-        getApiErrorMessage(err, 'Could not update the species. Please try again.')
+        getApiErrorMessage(err, t('correctSpecies.updateError'), language)
       );
       setAssigningKey(null);
     }
@@ -309,17 +302,17 @@ export default function CorrectSpeciesModal({
               id="correct-species-title"
               className="font-old-standard text-xl text-ink leading-snug"
             >
-              Change species
+              {t('correctSpecies.title')}
             </h2>
             <p className="font-garamond italic text-sm text-ink-soft mt-0.5">
-              Pick another match, re-identify this photo, or search the catalog.
+              {t('correctSpecies.subtitle')}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             disabled={isBusy}
-            aria-label="Close dialog"
+            aria-label={t('correctSpecies.closeAria')}
             className="p-1.5 rounded-[3px] text-ink-muted hover:text-ink hover:bg-ink/5 transition-colors disabled:opacity-40"
           >
             <CloseIcon size={18} />
@@ -343,7 +336,7 @@ export default function CorrectSpeciesModal({
               id="suggested-matches-heading"
               className="font-garamond font-semibold text-sm text-ink-soft mb-2"
             >
-              Suggested matches
+              {t('correctSpecies.suggestedMatches')}
             </h3>
 
             {alternativeCandidates.length > 0 ? (
@@ -375,7 +368,7 @@ export default function CorrectSpeciesModal({
                         disabled={isBusy}
                         className="px-3 py-1.5 rounded-[3px] bg-verdigris hover:bg-verdigris-dark text-vellum-tint font-garamond text-sm font-medium transition-colors disabled:opacity-45 flex-shrink-0"
                       >
-                        {isThisSaving ? 'Saving...' : 'Select'}
+                        {isThisSaving ? t('common.saving') : t('common.select')}
                       </button>
                     </div>
                   );
@@ -383,7 +376,7 @@ export default function CorrectSpeciesModal({
               </div>
             ) : (
               <p className="font-garamond italic text-sm text-ink-muted">
-                No other suggested matches saved for this photo.
+                {t('correctSpecies.noSuggestedMatches')}
               </p>
             )}
           </section>
@@ -397,17 +390,17 @@ export default function CorrectSpeciesModal({
               id="reidentify-heading"
               className="font-garamond font-semibold text-sm text-ink-soft"
             >
-              Re-identify photo
+              {t('correctSpecies.reidentifyTitle')}
             </h3>
 
-            <div className="flex items-center gap-1.5" role="group" aria-label="Species group for re-identification">
-              {DISCIPLINES.map((item) => {
-                const active = reidentifyType === item.value;
+            <div className="flex items-center gap-1.5" role="group" aria-label={t('correctSpecies.reidentifyGroupAria')}>
+              {DISCIPLINE_VALUES.map((val) => {
+                const active = reidentifyType === val;
                 return (
                   <button
-                    key={item.value}
+                    key={val}
                     type="button"
-                    onClick={() => setReidentifyType(item.value)}
+                    onClick={() => setReidentifyType(val)}
                     disabled={isBusy}
                     aria-pressed={active}
                     className={`flex-1 py-1.5 px-2.5 rounded-[3px] border font-garamond text-sm transition-colors disabled:opacity-45 ${
@@ -416,7 +409,7 @@ export default function CorrectSpeciesModal({
                         : 'bg-vellum-tint/70 text-ink border-ink/20 hover:border-oxblood/60'
                     }`}
                   >
-                    {item.label}
+                    {getSpeciesGroupLabel(val, language)}
                   </button>
                 );
               })}
@@ -434,7 +427,11 @@ export default function CorrectSpeciesModal({
                   aria-hidden="true"
                 />
               )}
-              <span>{isReidentifying ? 'Re-identifying photo...' : 'Re-identify photo'}</span>
+              <span>
+                {isReidentifying
+                  ? t('correctSpecies.reidentifying')
+                  : t('correctSpecies.reidentifyTitle')}
+              </span>
             </button>
 
             {reidentifyNotice && !isReidentifying && (
@@ -454,7 +451,7 @@ export default function CorrectSpeciesModal({
               htmlFor="correct-species-search-input"
               className="block font-garamond font-semibold text-sm text-ink-soft"
             >
-              Search species
+              {t('correctSpecies.searchTitle')}
             </label>
 
             <input
@@ -463,18 +460,18 @@ export default function CorrectSpeciesModal({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               disabled={assigningKey !== null}
-              placeholder="Search common or scientific name..."
+              placeholder={t('correctSpecies.searchPlaceholder')}
               className="w-full px-3.5 py-2 rounded-[3px] bg-vellum-tint/85 border border-ink/22 font-garamond text-base text-ink placeholder:text-ink-muted focus:outline-none focus:border-oxblood disabled:opacity-50"
             />
 
-            <div className="flex items-center gap-1.5" role="group" aria-label="Filter search by species group">
-              {SEARCH_FILTERS.map((f) => {
-                const active = searchTypeFilter === f.value;
+            <div className="flex items-center gap-1.5" role="group" aria-label={t('correctSpecies.searchFilterAria')}>
+              {SEARCH_FILTER_VALUES.map((val) => {
+                const active = searchTypeFilter === val;
                 return (
                   <button
-                    key={f.value}
+                    key={val}
                     type="button"
-                    onClick={() => setSearchTypeFilter(f.value)}
+                    onClick={() => setSearchTypeFilter(val)}
                     disabled={assigningKey !== null}
                     aria-pressed={active}
                     className={`px-2.5 py-0.5 rounded-[3px] border text-xs font-garamond transition-colors ${
@@ -483,7 +480,7 @@ export default function CorrectSpeciesModal({
                         : 'bg-transparent border-ink/15 text-ink-muted hover:text-ink'
                     }`}
                   >
-                    {f.label}
+                    {getSpeciesGroupLabel(val, language)}
                   </button>
                 );
               })}
@@ -491,7 +488,7 @@ export default function CorrectSpeciesModal({
 
             {isSearching && (
               <p className="text-xs font-garamond italic text-ink-muted py-1" role="status">
-                Searching...
+                {t('correctSpecies.searching')}
               </p>
             )}
 
@@ -503,7 +500,7 @@ export default function CorrectSpeciesModal({
 
             {!isSearching && !searchError && searchQuery.trim() && searchResults.length === 0 && (
               <p className="text-sm font-garamond italic text-ink-muted py-1">
-                No matching species found.
+                {t('correctSpecies.noMatchingSpecies')}
               </p>
             )}
 
@@ -539,14 +536,14 @@ export default function CorrectSpeciesModal({
                           <p className="text-xs font-garamond text-ink-muted truncate">
                             <span className="italic">{item.scientificNameWithoutAuthor}</span>
                             <span aria-hidden="true"> · </span>
-                            <span>{item.type}</span>
+                            <span>{getSpeciesGroupLabel(item.type, language).toLowerCase()}</span>
                           </p>
                         </div>
                       </div>
 
                       {isCurrent ? (
                         <span className="text-xs font-garamond italic text-ink-muted flex-shrink-0 px-2">
-                          Current
+                          {t('correctSpecies.current')}
                         </span>
                       ) : (
                         <button
@@ -555,7 +552,7 @@ export default function CorrectSpeciesModal({
                           disabled={isBusy}
                           className="px-3 py-1.5 rounded-[3px] bg-verdigris hover:bg-verdigris-dark text-vellum-tint font-garamond text-sm font-medium transition-colors disabled:opacity-45 flex-shrink-0"
                         >
-                          {isThisSaving ? 'Saving...' : 'Select'}
+                          {isThisSaving ? t('common.saving') : t('common.select')}
                         </button>
                       )}
                     </div>
@@ -574,7 +571,7 @@ export default function CorrectSpeciesModal({
             disabled={isBusy}
             className="text-sm font-garamond text-ink-soft hover:text-ink px-3 py-1 disabled:opacity-45"
           >
-            Cancel
+            {t('common.cancel')}
           </button>
         </div>
       </motion.div>

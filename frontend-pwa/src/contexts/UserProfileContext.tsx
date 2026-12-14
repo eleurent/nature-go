@@ -10,6 +10,8 @@ import React, {
 } from 'react';
 import { api, endpoints } from '@/lib/api';
 import { AVATAR_PATHS } from '@/lib/avatars';
+import { useSettings } from '@/contexts/SettingsContext';
+import type { Language } from '@/lib/i18nCore';
 
 interface Profile {
   level: number;
@@ -21,6 +23,7 @@ interface Profile {
   quiz_count: number;
   quiz_mean_score: number | null;
   avatar: string | null;
+  language?: Language;
 }
 
 interface ProfileState {
@@ -63,17 +66,23 @@ const initialState: ProfileState = {
 };
 
 export function UserProfileProvider({ children }: { children: ReactNode }) {
+  const { syncProfileLanguage } = useSettings();
   const [profileState, dispatch] = useReducer(profileReducer, initialState);
   const profileRef = useRef<Profile | null>(profileState.profile);
   profileRef.current = profileState.profile;
+  const syncProfileLanguageRef = useRef(syncProfileLanguage);
+  syncProfileLanguageRef.current = syncProfileLanguage;
 
   // Decoupled from profileState.profile via ref so profileMethods stays referentially stable
   const profileMethods = useMemo<ProfileMethods>(
     () => ({
       fetchProfile: async () => {
         try {
-          const response = await api.get(endpoints.profile.get);
+          const response = await api.get<Profile>(endpoints.profile.get);
           dispatch({ type: 'SET_PROFILE', profile: response.data });
+          if (response.data?.language) {
+            syncProfileLanguageRef.current(response.data.language);
+          }
         } catch (error) {
           console.error(error);
           dispatch({ type: 'SET_PROFILE', profile: null });
@@ -83,7 +92,7 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
       updateAvatarAsync: async (avatarName: string) => {
         const formData = new FormData();
         formData.append('avatar', avatarName);
-        const response = await api.patch(endpoints.profile.update, formData, {
+        const response = await api.patch<Profile>(endpoints.profile.update, formData, {
           headers: { 'Content-Type': 'multipart/form-data' },
         });
         dispatch({ type: 'SET_PROFILE', profile: response.data });

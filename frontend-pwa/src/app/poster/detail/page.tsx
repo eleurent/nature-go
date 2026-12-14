@@ -15,6 +15,7 @@ import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { ChevronLeftIcon, ChevronRightIcon } from '@/components/ui/ArchivalIcons';
 import { getRarityTheme } from '@/lib/rarity';
 import { EASE_FOLIO } from '@/lib/motion';
+import { getPosterLevelLabel, useT } from '@/lib/i18n';
 
 interface PosterSpecies {
   id: number | null;
@@ -151,6 +152,7 @@ function PosterDetailContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { authState } = useAuth();
+  const { t, language } = useT();
   const [posterData, setPosterData] = useState<PosterData | null>(null);
   const [posterError, setPosterError] = useState<string | null>(null);
   const [posterList, setPosterList] = useState<PosterListItem[]>([]);
@@ -198,11 +200,11 @@ function PosterDetailContent() {
         return;
       }
       console.error('Failed to fetch poster data:', error);
-      setPosterError('Could not load this field guide. Please try again.');
+      setPosterError(t('poster.loadError'));
     }
-  }, []);
+  }, [t]);
 
-  // Fetch poster list once on auth ready (not on every posterId navigation)
+  // Fetch poster list on auth ready or language change
   useEffect(() => {
     if (authState.isLoading) return;
     if (!authState.userToken) {
@@ -225,9 +227,9 @@ function PosterDetailContent() {
     return () => {
       cancelled = true;
     };
-  }, [authState.isLoading, authState.userToken, router]);
+  }, [authState.isLoading, authState.userToken, language, router]);
 
-  // Single source of truth for fetching poster data when posterId changes, with race cancellation
+  // Single source of truth for fetching poster data when posterId or language changes, with race cancellation
   useEffect(() => {
     if (authState.isLoading || !authState.userToken || !posterId) return;
 
@@ -241,7 +243,7 @@ function PosterDetailContent() {
     return () => {
       controller.abort();
     };
-  }, [authState.isLoading, authState.userToken, posterId, fetchPosterData]);
+  }, [authState.isLoading, authState.userToken, posterId, language, fetchPosterData]);
 
   const currentIndex = useMemo(() => {
     if (!posterList.length) return -1;
@@ -318,7 +320,7 @@ function PosterDetailContent() {
     <div className="page-background min-h-screen pb-12">
       <TopBar
         onBack={() => router.back()}
-        title="Field guide"
+        title={t('poster.title')}
         rightSlot={
           posterList.length > 1 ? (
             <div className="flex items-center gap-0.5">
@@ -326,7 +328,7 @@ function PosterDetailContent() {
                 type="button"
                 onClick={() => navigateToPoster(currentIndex - 1)}
                 disabled={currentIndex <= 0}
-                aria-label="Previous field guide"
+                aria-label={t('poster.prevAria')}
                 className="p-1.5 text-ink/80 hover:text-oxblood disabled:opacity-30 transition-colors"
               >
                 <ChevronLeftIcon size={18} />
@@ -335,7 +337,7 @@ function PosterDetailContent() {
                 type="button"
                 onClick={() => navigateToPoster(currentIndex + 1)}
                 disabled={currentIndex < 0 || currentIndex >= posterList.length - 1}
-                aria-label="Next field guide"
+                aria-label={t('poster.nextAria')}
                 className="p-1.5 text-ink/80 hover:text-oxblood disabled:opacity-30 transition-colors"
               >
                 <ChevronRightIcon size={18} />
@@ -349,7 +351,7 @@ function PosterDetailContent() {
         {posterError ? (
           <div role="alert" className="folio-double-frame max-w-sm mx-auto px-7 py-10 text-center mt-8">
             <p className="font-old-standard text-xl text-ink mb-2">
-              Unable to open field guide
+              {t('poster.unableToOpen')}
             </p>
             <p className="font-garamond italic text-base text-madder mb-6">
               {posterError}
@@ -359,7 +361,7 @@ function PosterDetailContent() {
               onClick={() => posterId && fetchPosterData(posterId)}
               className="btn-primary text-base py-2.5 px-6"
             >
-              Try again
+              {t('common.tryAgain')}
             </button>
           </div>
         ) : posterData ? (
@@ -393,14 +395,17 @@ function PosterDetailContent() {
                   className="text-[11px] font-old-standard uppercase tracking-[0.26em] mt-1 font-bold"
                   style={{ color: levelPalette.ring }}
                 >
-                  {posterData.level}
+                  {getPosterLevelLabel(posterData.level, language)}
                 </p>
               )}
 
               <RuleDivider className="my-2.5" width="sm" />
 
               <p className="text-sm font-garamond italic text-ink-soft tabular-nums">
-                {posterData.seen_count} of {posterData.total_count} observed
+                {t('poster.observedCount', {
+                  seen: posterData.seen_count,
+                  total: posterData.total_count,
+                })}
               </p>
 
               <div className="max-w-[180px] mx-auto mt-2">
@@ -421,11 +426,11 @@ function PosterDetailContent() {
 
             {isGenerating ? (
               <p className="text-center mb-2 text-xs font-garamond italic text-ink-muted">
-                Sketching remaining illustrations...
+                {t('poster.sketchingRemaining')}
               </p>
             ) : isRateLimited ? (
               <p className="text-center mb-2 text-xs font-garamond italic text-ink-muted">
-                Illustration quota reached for now — remaining sketches will appear later.
+                {t('poster.quotaReached')}
               </p>
             ) : null}
 
@@ -437,11 +442,11 @@ function PosterDetailContent() {
             >
               {placed.map(({ species, x, y, size, index }) => {
                 const imgUrl = resolveMediaUrl(species.illustration_url);
-                const rarity = getRarityTheme(species.rarity);
+                const rarity = getRarityTheme(species.rarity, language);
                 const isInteractive = Boolean(species.is_seen && species.id);
                 const tooltipText = species.is_seen
                   ? `${species.name}${species.scientific_name ? ` (${species.scientific_name})` : ''}`
-                  : 'Unobserved species';
+                  : t('poster.unobservedSpecies');
 
                 const specimenContent = (
                   <>
@@ -452,7 +457,7 @@ function PosterDetailContent() {
                       {imgUrl ? (
                         <Image
                           src={imgUrl}
-                          alt={species.is_seen ? species.name : 'Unobserved species'}
+                          alt={species.is_seen ? species.name : t('poster.unobservedSpecies')}
                           width={size}
                           height={size}
                           className="w-full h-full object-contain"
@@ -509,7 +514,7 @@ function PosterDetailContent() {
                         <Link
                           href={`/species/detail?id=${species.id}`}
                           title={tooltipText}
-                          aria-label={`View ${tooltipText}`}
+                          aria-label={t('poster.viewSpeciesAria', { name: tooltipText })}
                           className="flex flex-col items-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oxblood"
                         >
                           {specimenContent}
@@ -529,13 +534,16 @@ function PosterDetailContent() {
             <footer className="mt-3 pt-2.5 border-t border-ink/12 flex items-center justify-between text-[11px] font-garamond italic text-ink-muted px-1">
               <span>{posterData.poster_name}</span>
               <span className="tabular-nums">
-                {posterData.seen_count} / {posterData.total_count} species
+                {t('poster.footerCount', {
+                  seen: posterData.seen_count,
+                  total: posterData.total_count,
+                })}
               </span>
             </footer>
           </motion.div>
         ) : (
           <div className="flex justify-center py-24">
-            <LoadingSpinner label="Opening field guide..." />
+            <LoadingSpinner label={t('poster.opening')} />
           </div>
         )}
       </div>

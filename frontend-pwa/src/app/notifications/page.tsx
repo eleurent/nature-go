@@ -15,31 +15,17 @@ import RuleDivider from '@/components/ui/RuleDivider';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { EnvelopeIcon, NotificationTypeIcon } from '@/components/ui/ArchivalIcons';
 import { EASE_FOLIO, SPRING_TACTILE } from '@/lib/motion';
+import { useT } from '@/lib/i18n';
 
 type FilterTab = 'all' | 'unread' | 'achievements' | 'discoveries';
 
-function formatRelativeTime(isoDate: string): string {
-  const date = new Date(isoDate);
-  const diffMs = Date.now() - date.getTime();
-  const diffMin = Math.floor(diffMs / 60000);
-  if (diffMin < 1) return 'Just now';
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) return `${diffHours}h ago`;
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 7) return `${diffDays}d ago`;
-  return date.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-  });
-}
-
 function NotificationEmblem({ notif }: { notif: GameNotification }) {
+  const { t } = useT();
   if (notif.notification_type === 'badge_unlocked' && notif.data?.poster_id) {
     return (
       <PosterIcon
         posterId={notif.data.poster_id}
-        posterName={notif.data.poster_name || 'Field guide'}
+        posterName={notif.data.poster_name || t('poster.title')}
         level={notif.data.new_level || 'Bronze'}
         seenCount={notif.data.seen_count ?? 1}
         totalCount={notif.data.total_count ?? 1}
@@ -59,6 +45,7 @@ function NotificationEmblem({ notif }: { notif: GameNotification }) {
 export default function NotificationsPage() {
   const router = useRouter();
   const { authState } = useAuth();
+  const { t, language, formatRelativeTime } = useT();
   const {
     notifications,
     unreadCount,
@@ -77,7 +64,7 @@ export default function NotificationsPage() {
       return;
     }
     fetchNotifications();
-  }, [authState.isLoading, authState.userToken, router, fetchNotifications]);
+  }, [authState.isLoading, authState.userToken, language, router, fetchNotifications]);
 
   if (authState.isLoading || !authState.userToken) return null;
 
@@ -110,10 +97,16 @@ export default function NotificationsPage() {
   };
 
   const tabs: { key: FilterTab; label: string }[] = [
-    { key: 'all', label: 'All' },
-    { key: 'unread', label: unreadCount > 0 ? `Unread (${unreadCount})` : 'Unread' },
-    { key: 'achievements', label: 'Badges' },
-    { key: 'discoveries', label: 'Field' },
+    { key: 'all', label: t('notifications.tabAll') },
+    {
+      key: 'unread',
+      label:
+        unreadCount > 0
+          ? t('notifications.tabUnreadCount', { count: unreadCount })
+          : t('notifications.tabUnread'),
+    },
+    { key: 'achievements', label: t('notifications.tabBadges') },
+    { key: 'discoveries', label: t('notifications.tabField') },
   ];
 
   return (
@@ -126,7 +119,7 @@ export default function NotificationsPage() {
               onClick={markAllAsRead}
               className="font-garamond text-sm text-oxblood font-medium hover:underline underline-offset-4 whitespace-nowrap"
             >
-              Mark all read
+              {t('notifications.markAllRead')}
             </button>
           ) : undefined
         }
@@ -135,11 +128,11 @@ export default function NotificationsPage() {
       <div className="max-w-lg mx-auto px-5 pt-5">
         <header className="text-center mb-6">
           <h1 className="text-[30px] font-old-standard tracking-[0.14em] uppercase text-ink leading-none">
-            Dispatches
+            {t('notifications.title')}
           </h1>
           <RuleDivider className="my-3" width="sm" />
           <p className="text-base font-garamond italic text-ink-soft">
-            Promotions, field guides, and recent activity
+            {t('notifications.subtitle')}
           </p>
         </header>
 
@@ -171,7 +164,7 @@ export default function NotificationsPage() {
 
         {isLoading && notifications.length === 0 ? (
           <div className="flex justify-center py-16">
-            <LoadingSpinner label="Checking dispatches..." />
+            <LoadingSpinner label={t('notifications.loading')} />
           </div>
         ) : filtered.length === 0 ? (
           <motion.div
@@ -183,10 +176,10 @@ export default function NotificationsPage() {
               <EnvelopeIcon size={21} className="text-ink-muted" />
             </div>
             <p className="font-old-standard text-lg text-ink">
-              {filter === 'unread' ? 'All caught up.' : 'No dispatches yet.'}
+              {filter === 'unread' ? t('notifications.emptyUnread') : t('notifications.emptyAll')}
             </p>
             <p className="font-garamond italic text-base text-ink-soft mt-1.5">
-              Record observations or take an exam to earn promotions and field guide badges.
+              {t('notifications.emptyHint')}
             </p>
           </motion.div>
         ) : (
@@ -227,7 +220,7 @@ export default function NotificationsPage() {
                           {!notif.is_read && (
                             <span
                               className="w-1.5 h-1.5 rounded-full bg-oxblood flex-shrink-0"
-                              aria-label="Unread"
+                              aria-label={t('notifications.unreadDotAria')}
                             />
                           )}
                           <h2 className="font-garamond font-semibold text-[18px] text-ink leading-snug truncate">
@@ -245,7 +238,10 @@ export default function NotificationsPage() {
 
                     <div className="flex items-center justify-between mt-2 pl-[58px]">
                       <span className="text-xs font-garamond italic text-ink-muted">
-                        {formatRelativeTime(notif.created_at)}
+                        {formatRelativeTime(notif.created_at, {
+                          capitalized: true,
+                          fallbackShortDate: true,
+                        })}
                       </span>
                       <div className="flex items-center gap-4">
                         {!notif.is_read && (
@@ -254,16 +250,16 @@ export default function NotificationsPage() {
                             onClick={() => markAsRead([notif.id])}
                             className="text-xs font-garamond font-medium text-oxblood hover:underline underline-offset-2"
                           >
-                            Mark read
+                            {t('notifications.markRead')}
                           </button>
                         )}
                         <button
                           type="button"
                           onClick={() => deleteNotification(notif.id)}
-                          aria-label={`Delete notification: ${notif.title}`}
+                          aria-label={t('notifications.deleteAria', { title: notif.title })}
                           className="text-xs font-garamond text-ink-muted hover:text-madder transition-colors"
                         >
-                          Remove
+                          {t('common.remove')}
                         </button>
                       </div>
                     </div>

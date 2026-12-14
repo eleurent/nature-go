@@ -12,6 +12,7 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import NotificationBell from '@/components/NotificationBell';
 import RuleDivider from '@/components/ui/RuleDivider';
 import { EASE_FOLIO, SPRING_TACTILE } from '@/lib/motion';
+import { useT } from '@/lib/i18n';
 
 interface CategoryButtonProps {
   href: string;
@@ -22,6 +23,7 @@ interface CategoryButtonProps {
 }
 
 function CategoryButton({ href, imageSrc, label, disabled, index }: CategoryButtonProps) {
+  const { t } = useT();
   const inner = (
     <motion.div
       initial={{ opacity: 0, scale: 0.92 }}
@@ -53,7 +55,7 @@ function CategoryButton({ href, imageSrc, label, disabled, index }: CategoryButt
       </span>
       {disabled && (
         <span className="font-garamond italic text-[11px] text-ink-muted leading-none mt-0.5">
-          coming soon
+          {t('home.comingSoon')}
         </span>
       )}
     </motion.div>
@@ -69,6 +71,7 @@ export default function HomePage() {
   const { profileState, profileMethods } = useUserProfile();
   const { pendingCount, readyCount } = useSpecimenQueue();
   const isOnline = useOnlineStatus();
+  const { t } = useT();
 
   useEffect(() => {
     if (authState.isLoading) return;
@@ -90,18 +93,24 @@ export default function HomePage() {
   }
 
   const categories = [
-    { href: '/species?type=bird', imageSrc: '/images/ornithology.png', label: 'Ornithology' },
-    { href: '/species?type=insect', imageSrc: '/images/entomology.png', label: 'Entomology' },
-    { href: '/map', imageSrc: '/images/map.png', label: 'Map' },
-    { href: '/quiz', imageSrc: '/images/university.png', label: 'University' },
-    { href: '/species?type=plant', imageSrc: '/images/botany.png', label: 'Botany' },
+    { href: '/species?type=bird', imageSrc: '/images/ornithology.png', label: t('discipline.bird') },
+    { href: '/species?type=insect', imageSrc: '/images/entomology.png', label: t('discipline.insect') },
+    { href: '/map', imageSrc: '/images/map.png', label: t('home.map') },
+    { href: '/quiz', imageSrc: '/images/university.png', label: t('home.university') },
+    { href: '/species?type=plant', imageSrc: '/images/botany.png', label: t('discipline.plant') },
   ];
 
   const naturalistYear = new Date().getFullYear() - 200;
   const hasQueuedSpecimens = pendingCount > 0 || readyCount > 0;
   const queueStatusParts: string[] = [];
-  if (readyCount > 0) queueStatusParts.push(`${readyCount} ready`);
-  if (pendingCount > 0) queueStatusParts.push(`${pendingCount} pending`);
+  if (readyCount > 0) {
+    queueStatusParts.push(
+      readyCount === 1
+        ? t('home.readyCountOne')
+        : t('home.readyCountMany', { count: readyCount })
+    );
+  }
+  if (pendingCount > 0) queueStatusParts.push(t('home.pendingCount', { count: pendingCount }));
 
   return (
     <div
@@ -132,10 +141,10 @@ export default function HomePage() {
           className="text-center pt-3 px-8"
         >
           <p className="font-garamond italic text-xs tracking-[0.18em] text-ink-muted mb-1">
-            Oxford · {naturalistYear}
+            {t('home.eyebrow', { year: naturalistYear })}
           </p>
           <h1 className="text-[31px] font-old-standard tracking-[0.22em] text-ink leading-none">
-            CONTENTS.
+            {t('home.contents')}
           </h1>
           <RuleDivider className="mt-3" width="sm" />
 
@@ -149,11 +158,11 @@ export default function HomePage() {
                   className={`w-2 h-2 rounded-full flex-shrink-0 ${
                     isOnline ? 'bg-verdigris' : 'bg-ochre'
                   }`}
-                  title={isOnline ? 'Online' : 'Offline'}
+                  title={isOnline ? t('common.online') : t('common.offline')}
                   aria-hidden="true"
                 />
                 <span className="tracking-wide">
-                  Pending observations · {queueStatusParts.join(' · ')}
+                  {t('home.pendingObservations')} · {queueStatusParts.join(' · ')}
                 </span>
               </Link>
             </div>
@@ -202,7 +211,7 @@ export default function HomePage() {
               {profileState.avatar?.bubble ? (
                 <Image
                   src={profileState.avatar.bubble}
-                  alt="Profile"
+                  alt={t('home.profile')}
                   width={64}
                   height={64}
                   className="w-[62px] h-[62px] object-contain drop-shadow-[0_2px_5px_rgba(36,25,17,0.18)]"
@@ -212,12 +221,12 @@ export default function HomePage() {
               )}
               {profileState.profile && (
                 <span className="absolute -bottom-0.5 -right-1 px-1.5 py-[1px] rounded-[2px] bg-[#efe0bc] border border-ink/35 text-[10px] font-old-standard text-ink tabular-nums">
-                  Lv.{profileState.profile.level}
+                  {t('home.levelShort', { level: profileState.profile.level })}
                 </span>
               )}
             </motion.div>
             <span className="font-garamond text-xs text-ink-soft mt-1.5 group-hover:text-oxblood transition-colors">
-              Profile
+              {t('home.profile')}
             </span>
           </Link>
 
@@ -234,14 +243,14 @@ export default function HomePage() {
             >
               <Image
                 src="/images/binoculars.png"
-                alt="Observe wildlife"
+                alt={t('home.observeAlt')}
                 width={48}
                 height={48}
                 className="object-contain"
               />
             </motion.div>
             <span className="font-old-standard text-[11px] tracking-[0.18em] uppercase text-ink mt-1.5 group-hover:text-oxblood transition-colors">
-              Observe
+              {t('home.observe')}
             </span>
           </Link>
 
@@ -262,7 +271,7 @@ export default function HomePage() {
               />
             </motion.div>
             <span className="font-garamond text-xs text-ink-soft group-hover:text-oxblood transition-colors">
-              Settings
+              {t('home.settings')}
             </span>
           </Link>
         </motion.footer>

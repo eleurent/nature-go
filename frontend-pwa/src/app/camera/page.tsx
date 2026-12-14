@@ -12,6 +12,7 @@ import { saveActiveDraft, SpecimenType } from '@/lib/specimenQueue';
 import { ArrowLeftIcon } from '@/components/ui/ArchivalIcons';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { SPRING_TACTILE } from '@/lib/motion';
+import { useT } from '@/lib/i18n';
 
 const MAX_IMAGE_DIM = 1600;
 
@@ -29,6 +30,7 @@ function CameraPageContent() {
   const { observationMethods } = useObservation();
   const { locationState, requestLocation } = useLocation();
   const isOnline = useOnlineStatus();
+  const { t } = useT();
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -194,7 +196,7 @@ function CameraPageContent() {
     reader.onerror = () => {
       if (!mountedRef.current) return;
       setIsProcessingGallery(false);
-      setGalleryError('Could not read that photo. Please choose another image.');
+      setGalleryError(t('camera.readError'));
     };
     reader.onload = () => {
       const dataUrl = reader.result as string;
@@ -202,7 +204,7 @@ function CameraPageContent() {
       img.onerror = () => {
         if (!mountedRef.current) return;
         setIsProcessingGallery(false);
-        setGalleryError('This image format could not be decoded. Please try a JPEG or PNG photo.');
+        setGalleryError(t('camera.decodeError'));
       };
       img.onload = async () => {
         if (!mountedRef.current) return;
@@ -247,7 +249,7 @@ function CameraPageContent() {
         } catch {
           if (!mountedRef.current) return;
           setIsProcessingGallery(false);
-          setGalleryError('Could not process this image. Please try another photo.');
+          setGalleryError(t('camera.processError'));
         }
       };
       img.src = dataUrl;
@@ -262,12 +264,12 @@ function CameraPageContent() {
       <button
         type="button"
         onClick={() => router.back()}
-        aria-label="Go back"
+        aria-label={t('camera.goBack')}
         className="absolute left-4 z-20 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-ink/60 backdrop-blur-md border border-vellum/20 text-vellum-tint font-garamond text-base hover:bg-ink/80 transition-colors"
         style={{ top: 'max(env(safe-area-inset-top, 16px), 16px)' }}
       >
         <ArrowLeftIcon size={15} />
-        <span>Back</span>
+        <span>{t('common.back')}</span>
       </button>
 
       {!isOnline && (
@@ -277,7 +279,7 @@ function CameraPageContent() {
           style={{ top: 'max(env(safe-area-inset-top, 16px), 16px)' }}
         >
           <span className="w-2 h-2 rounded-full bg-[#d49a3a]" aria-hidden="true" />
-          <span>Offline · saves for later</span>
+          <span>{t('camera.offlineSavesLater')}</span>
         </div>
       )}
 
@@ -293,7 +295,7 @@ function CameraPageContent() {
             onClick={() => setGalleryError(null)}
             className="text-xs font-garamond text-ink-muted hover:text-ink flex-shrink-0"
           >
-            Dismiss
+            {t('common.dismiss')}
           </button>
         </div>
       )}
@@ -301,7 +303,7 @@ function CameraPageContent() {
       {isProcessingGallery && (
         <div className="fixed inset-0 z-40 bg-ink/75 backdrop-blur-sm flex items-center justify-center p-6">
           <div className="folio-card-solid rounded-xl px-8 py-7">
-            <LoadingSpinner size="lg" label="Preparing photo..." />
+            <LoadingSpinner size="lg" label={t('camera.preparingPhoto')} />
           </div>
         </div>
       )}
@@ -310,10 +312,10 @@ function CameraPageContent() {
         <div className="flex flex-col items-center justify-center min-h-screen px-6">
           <div className="folio-card-solid rounded-xl max-w-sm w-full p-7 text-center">
             <h1 className="font-old-standard text-2xl text-ink mb-2">
-              Camera unavailable
+              {t('camera.unavailableTitle')}
             </h1>
             <p className="font-garamond text-base text-ink-soft mb-6 leading-relaxed">
-              Enable camera access in your browser settings, or pick an existing photo from your library.
+              {t('camera.unavailableDescription')}
             </p>
             <button
               type="button"
@@ -321,7 +323,7 @@ function CameraPageContent() {
               disabled={isProcessingGallery}
               className="btn-primary text-lg py-2.5 w-full"
             >
-              Upload from gallery
+              {t('camera.uploadGallery')}
             </button>
           </div>
         </div>
@@ -365,8 +367,8 @@ function CameraPageContent() {
               onClick={() => fileInputRef.current?.click()}
               disabled={isProcessingGallery}
               className="w-12 h-12 rounded-full bg-ink/55 backdrop-blur-md border border-vellum/25 text-vellum-tint flex items-center justify-center hover:bg-ink/75 transition-colors disabled:opacity-50"
-              title="Gallery"
-              aria-label="Choose photo from gallery"
+              title={t('camera.galleryTitle')}
+              aria-label={t('camera.galleryAria')}
             >
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.7} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -381,8 +383,8 @@ function CameraPageContent() {
               onClick={capturePhoto}
               disabled={!isVideoReady || isProcessingGallery}
               className="w-[76px] h-[76px] rounded-full p-1.5 border-[3px] border-vellum-tint/95 bg-ink/30 backdrop-blur-sm shadow-folio-lg disabled:opacity-45"
-              title="Take photo"
-              aria-label="Take photo"
+              title={t('camera.takePhoto')}
+              aria-label={t('camera.takePhoto')}
             >
               <span className="block w-full h-full rounded-full bg-vellum-tint/95" />
             </motion.button>
@@ -398,8 +400,8 @@ function CameraPageContent() {
               }}
               disabled={isProcessingGallery}
               className="w-12 h-12 rounded-full bg-ink/55 backdrop-blur-md border border-vellum/25 text-vellum-tint flex items-center justify-center hover:bg-ink/75 transition-colors disabled:opacity-50"
-              title="Switch camera"
-              aria-label="Switch camera"
+              title={t('camera.switchCamera')}
+              aria-label={t('camera.switchCamera')}
             >
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.7} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />

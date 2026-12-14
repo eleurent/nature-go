@@ -8,6 +8,7 @@ import RuleDivider from '@/components/ui/RuleDivider';
 import { CompassIcon, MagnifierIcon } from '@/components/ui/ArchivalIcons';
 import { resolveMediaUrl } from '@/lib/media';
 import { getTitle } from '@/lib/titles';
+import { getPosterLevelLabel, Language, translate, useT } from '@/lib/i18n';
 import { EASE_FOLIO, modalBackdrop, modalCard } from '@/lib/motion';
 
 interface ObservationXpBreakdownItem {
@@ -74,35 +75,40 @@ type Slide =
     }
   | { type: 'milestone'; title: string; message: string };
 
-function parseReason(reason: Record<string, string>): string {
+function parseReason(reason: Record<string, string>, language: Language): string {
   if ('Rarity' in reason) {
-    if (reason.Rarity === 'Common' || reason.Rarity === 'Very Common') return 'Common species';
-    if (reason.Rarity === 'Uncommon') return 'Uncommon species';
-    if (reason.Rarity === 'Rare') return 'Rare species';
-    if (reason.Rarity === 'Legendary') return 'Legendary species';
+    if (reason.Rarity === 'Common' || reason.Rarity === 'Very Common') {
+      return translate(language, 'achievements.reasonCommon');
+    }
+    if (reason.Rarity === 'Uncommon') return translate(language, 'achievements.reasonUncommon');
+    if (reason.Rarity === 'Rare') return translate(language, 'achievements.reasonRare');
+    if (reason.Rarity === 'Legendary') return translate(language, 'achievements.reasonLegendary');
   } else if ('Familiarity' in reason) {
-    if (reason.Familiarity === 'New') return 'New species discovered';
-    if (reason.Familiarity === 'Unfamiliar') return 'Unfamiliar species';
-    if (reason.Familiarity === 'Familiar') return 'Familiar species';
-    if (reason.Familiarity === 'Expert') return 'Well-studied species';
+    if (reason.Familiarity === 'New') return translate(language, 'achievements.reasonNew');
+    if (reason.Familiarity === 'Unfamiliar') {
+      return translate(language, 'achievements.reasonUnfamiliar');
+    }
+    if (reason.Familiarity === 'Familiar') return translate(language, 'achievements.reasonFamiliar');
+    if (reason.Familiarity === 'Expert') return translate(language, 'achievements.reasonExpert');
   }
   return JSON.stringify(reason);
 }
 
 function normalizeXpBreakdown(
-  breakdown?: (ObservationXpBreakdownItem | QuizXpBreakdownItem)[]
+  breakdown: (ObservationXpBreakdownItem | QuizXpBreakdownItem)[] | undefined,
+  language: Language
 ): { label: string; value: number }[] {
   if (!breakdown) return [];
   return breakdown.map((item, idx) => {
     if ('reason' in item && item.reason) {
       return {
-        label: parseReason(item.reason),
+        label: parseReason(item.reason, language),
         value: item.value,
       };
     }
     const quizItem = item as QuizXpBreakdownItem;
     return {
-      label: `Question ${idx + 1}`,
+      label: translate(language, 'achievements.questionRow', { index: idx + 1 }),
       value: quizItem.total ?? 0,
     };
   });
@@ -139,6 +145,7 @@ function SpeciesRevealSlide({
   onSkip: () => void;
   onRevealComplete: () => void;
 }) {
+  const { t } = useT();
   const [phase, setPhase] = useState<RevealPhase>(reducedMotion || skipped ? 3 : 0);
 
   useEffect(() => {
@@ -192,7 +199,7 @@ function SpeciesRevealSlide({
             {phase < 3 && (
               <motion.img
                 src={resolvedIllustrationUrl!}
-                alt="Unidentified species"
+                alt={t('achievements.unidentifiedAlt')}
                 animate={
                   phase === 0
                     ? { rotate: [-1.5, 1.5, -1.5] }
@@ -265,7 +272,7 @@ function SpeciesRevealSlide({
       </div>
 
       <p className="font-old-standard text-xs uppercase tracking-[0.22em] text-ink-muted mb-1.5">
-        {phase < 3 ? 'New species' : 'New discovery'}
+        {phase < 3 ? t('achievements.newSpecies') : t('achievements.newDiscovery')}
       </p>
 
       <h3
@@ -278,7 +285,7 @@ function SpeciesRevealSlide({
 
       {phase < 3 && (
         <p className="text-xs font-garamond italic text-ink-muted">
-          Tap to reveal
+          {t('achievements.tapToReveal')}
         </p>
       )}
 
@@ -293,10 +300,10 @@ function SpeciesRevealSlide({
             <RarityBadge rarity={rarity} />
             {isVagrant && (
               <span
-                title="Observed outside its usual geographic range"
+                title={t('rarity.vagrantTitle')}
                 className="inline-flex items-center rounded-[3px] border border-dashed border-oxblood/50 bg-oxblood-soft/85 px-2.5 py-0.5 font-old-standard text-[11px] uppercase tracking-[0.16em] text-oxblood"
               >
-                Vagrant
+                {t('rarity.vagrant')}
               </span>
             )}
           </div>
@@ -306,7 +313,7 @@ function SpeciesRevealSlide({
             </p>
           )}
           <p className="text-xs font-garamond italic text-ink-muted">
-            Added to your collection
+            {t('achievements.addedToCollection')}
           </p>
         </motion.div>
       )}
@@ -315,6 +322,7 @@ function SpeciesRevealSlide({
 }
 
 export default function AchievementModal({ xp, achievements, onClose }: AchievementModalProps) {
+  const { t, language } = useT();
   const prefersReducedMotion = Boolean(useReducedMotion());
   const [currentSlide, setCurrentSlide] = useState(0);
   const [xpCountUp, setXpCountUp] = useState(0);
@@ -367,7 +375,7 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
 
   const isLastSlide = currentSlide >= slides.length - 1;
   const slide = slides[currentSlide];
-  const xpRows = normalizeXpBreakdown(xp?.breakdown);
+  const xpRows = normalizeXpBreakdown(xp?.breakdown, language);
 
   const handleRevealComplete = useCallback(() => {
     setRevealComplete(true);
@@ -439,7 +447,7 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
     <motion.div
       role="dialog"
       aria-modal="true"
-      aria-label="Achievements"
+      aria-label={t('achievements.dialogAria')}
       variants={modalBackdrop}
       initial="hidden"
       animate="visible"
@@ -470,7 +478,7 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
                 {slide.type === 'xp' && (
                   <div>
                     <p className="text-center font-old-standard text-xs uppercase tracking-[0.22em] text-ink-muted mb-5">
-                      Experience gained
+                      {t('achievements.xpGained')}
                     </p>
                     <div className="space-y-2.5">
                       {xpRows.map((item, index) => (
@@ -485,7 +493,7 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
                     <RuleDivider className="my-5" ornament="none" width="full" />
                     <div className="flex justify-between items-baseline">
                       <span className="font-old-standard text-lg tracking-wider uppercase text-ink">
-                        Total
+                        {t('achievements.total')}
                       </span>
                       <span className="text-3xl font-old-standard font-bold text-oxblood tabular-nums">
                         +{xpCountUp} XP
@@ -511,29 +519,29 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
                 {slide.type === 'level_up' && (
                   <div className="text-center py-2">
                     <p className="font-old-standard text-[11px] uppercase tracking-[0.24em] text-ink-muted mb-2">
-                      Royal Society of Naturalists
+                      {t('achievements.royalSociety')}
                     </p>
                     <h3 className="font-old-standard text-2xl text-ink mb-4">
-                      Rank promotion
+                      {t('achievements.rankPromotion')}
                     </h3>
 
                     <div className="border-y border-ink/15 py-3 mb-4">
                       <p className="text-xs font-garamond italic text-ink-muted mb-0.5">
-                        formerly
+                        {t('achievements.formerly')}
                       </p>
                       <p className="text-base font-garamond text-ink-soft">
-                        {getTitle(slide.old_level)}
+                        {getTitle(slide.old_level, language)}
                       </p>
                     </div>
 
                     <p className="text-xs font-garamond italic text-ink-muted mb-1">
-                      elevated to
+                      {t('achievements.elevatedTo')}
                     </p>
                     <p className="text-2xl font-old-standard font-bold text-oxblood mb-1">
-                      {getTitle(slide.new_level)}
+                      {getTitle(slide.new_level, language)}
                     </p>
                     <p className="text-sm font-garamond text-ochre font-medium tabular-nums">
-                      Level {slide.new_level}
+                      {t('achievements.levelNumber', { level: slide.new_level })}
                     </p>
                   </div>
                 )}
@@ -552,7 +560,9 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
                       />
                     </div>
                     <p className="font-old-standard text-xs uppercase tracking-[0.22em] text-ink-muted mb-1.5">
-                      {slide.old_level ? 'Guide upgraded' : 'Guide unlocked'}
+                      {slide.old_level
+                        ? t('achievements.guideUpgraded')
+                        : t('achievements.guideUnlocked')}
                     </p>
                     <p className="text-xl font-old-standard text-ink mb-3">
                       {slide.poster_name}
@@ -561,7 +571,7 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
                       {slide.old_level && (
                         <>
                           <span className="text-sm font-garamond text-ink-muted">
-                            {slide.old_level}
+                            {getPosterLevelLabel(slide.old_level, language)}
                           </span>
                           <span className="text-ink-faint">→</span>
                         </>
@@ -572,7 +582,9 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
                           'bg-vellum-deep text-ink border-ink/20'
                         }`}
                       >
-                        {slide.new_level} rank
+                        {t('achievements.rankBadge', {
+                          level: getPosterLevelLabel(slide.new_level, language),
+                        })}
                       </span>
                     </div>
                   </div>
@@ -601,7 +613,11 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
               onClick={advance}
               className="w-full btn-primary text-lg py-2.5"
             >
-              {!revealComplete ? 'Reveal' : isLastSlide ? 'Done' : 'Continue'}
+              {!revealComplete
+                ? t('achievements.reveal')
+                : isLastSlide
+                  ? t('common.done')
+                  : t('common.continue')}
             </button>
 
             {slides.length > 1 && (
