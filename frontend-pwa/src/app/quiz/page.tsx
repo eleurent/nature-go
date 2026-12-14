@@ -22,6 +22,7 @@ import {
   MagnifierIcon,
 } from '@/components/ui/ArchivalIcons';
 import { EASE_FOLIO, folioContainer, folioItem } from '@/lib/motion';
+import { getSpeciesGroupLabel, TranslationKey, useT } from '@/lib/i18n';
 
 const toRomanNumeral = (num: number): string => {
   const lookup: [string, number][] = [
@@ -36,18 +37,13 @@ const toRomanNumeral = (num: number): string => {
   }, '');
 };
 
-const QUIZ_MODES: { value: QuizMode; label: string }[] = [
-  { value: 'mixed', label: 'Mixed' },
-  { value: 'visual', label: 'Visual' },
-  { value: 'text', label: 'Notes' },
+const QUIZ_MODES: { value: QuizMode; labelKey: TranslationKey }[] = [
+  { value: 'mixed', labelKey: 'quiz.modeMixed' },
+  { value: 'visual', labelKey: 'quiz.modeVisual' },
+  { value: 'text', labelKey: 'quiz.modeText' },
 ];
 
-const DISCIPLINES: { value: QuizSpeciesType | null; label: string }[] = [
-  { value: null, label: 'All' },
-  { value: 'bird', label: 'Birds' },
-  { value: 'plant', label: 'Plants' },
-  { value: 'insect', label: 'Insects' },
-];
+const DISCIPLINES: (QuizSpeciesType | null)[] = [null, 'bird', 'plant', 'insect'];
 
 type SyllabusEntry =
   | { kind: 'species'; key: string; species: number; label: string }
@@ -58,6 +54,7 @@ export default function QuizPage() {
   const router = useRouter();
   const { authState } = useAuth();
   const { quizState, quizMethods } = useQuiz();
+  const { t, language } = useT();
 
   const [selectedMode, setSelectedMode] = useState<QuizMode>('mixed');
   const [selectedDiscipline, setSelectedDiscipline] = useState<QuizSpeciesType | null>(null);
@@ -78,7 +75,7 @@ export default function QuizPage() {
       }
       hasInitializedRef.current = true;
     });
-  }, [authState.isLoading, authState.userToken, router, quizMethods]);
+  }, [authState.isLoading, authState.userToken, language, router, quizMethods]);
 
   if (authState.isLoading || !authState.userToken) return null;
 
@@ -117,7 +114,7 @@ export default function QuizPage() {
     syllabusEntries.push({
       kind: 'visual_plate',
       key: 'visual-plates',
-      label: 'Visual identification',
+      label: t('quiz.visualIdentification'),
       count: visualPlateCount,
     });
   }
@@ -126,7 +123,7 @@ export default function QuizPage() {
     syllabusEntries.push({
       kind: 'visual_photo',
       key: 'visual-photos',
-      label: 'Photo identification',
+      label: t('quiz.photoIdentification'),
       count: visualPhotoCount,
     });
   }
@@ -193,7 +190,7 @@ export default function QuizPage() {
 
   return (
     <div className="page-background min-h-screen flex flex-col">
-      <TopBar onBack={() => router.push('/home')} title="University" />
+      <TopBar onBack={() => router.push('/home')} title={t('quiz.title')} />
 
       <div className="flex-1 flex flex-col items-center justify-center px-5 pb-12 pt-4">
         <motion.div
@@ -203,22 +200,22 @@ export default function QuizPage() {
           className="folio-double-frame px-5 py-8 sm:px-8 max-w-md w-full"
         >
           <p className="text-[12px] font-old-standard tracking-[0.28em] uppercase text-center text-ink-soft mb-2">
-            University of Oxford
+            {t('quiz.university')}
           </p>
 
           <RuleDivider className="my-3.5" width="sm" />
 
           <h1 className="text-[26px] font-old-standard tracking-[0.12em] uppercase text-center text-ink leading-snug mb-1">
-            Examination papers
+            {t('quiz.examPapers')}
           </h1>
           <p className="text-base font-garamond italic text-center text-ink-muted mb-5 tabular-nums">
-            For the year {examYear}
+            {t('quiz.forYear', { year: examYear })}
           </p>
 
           {/* Spaced-repetition summary */}
           {stats && (
             <div
-              aria-label="Study progress"
+              aria-label={t('quiz.studyProgressAria')}
               className="mb-5 py-2 px-3 rounded-[2px] border-y border-ink/18 bg-vellum-tint/45 text-center font-garamond text-[15px] text-ink-soft tabular-nums flex items-center justify-center flex-wrap gap-x-2 gap-y-0.5"
             >
               <span>
@@ -229,14 +226,14 @@ export default function QuizPage() {
                 >
                   {stats.due_count}
                 </strong>{' '}
-                due
+                {t('quiz.due')}
               </span>
               <span className="text-ink/30" aria-hidden="true">·</span>
               <span>
                 <strong className="font-semibold text-verdigris-dark">
                   {stats.mastered_count}
                 </strong>{' '}
-                mastered
+                {t('quiz.mastered')}
               </span>
             </div>
           )}
@@ -244,11 +241,11 @@ export default function QuizPage() {
           {/* 3-way mode selector */}
           <div className="mb-4">
             <p className="text-[11px] font-old-standard uppercase tracking-[0.22em] text-ink-muted text-center mb-2">
-              Mode
+              {t('quiz.modeLabel')}
             </p>
             <div
               role="group"
-              aria-label="Quiz mode"
+              aria-label={t('quiz.modeAria')}
               className="grid grid-cols-3 gap-1.5"
             >
               {QUIZ_MODES.map((modeOption) => {
@@ -266,7 +263,7 @@ export default function QuizPage() {
                         : 'bg-vellum-tint/55 text-ink-soft border-ink/22 hover:border-ink/45 hover:text-ink'
                     }`}
                   >
-                    {modeOption.label}
+                    {t(modeOption.labelKey)}
                   </button>
                 );
               })}
@@ -277,30 +274,33 @@ export default function QuizPage() {
           <div className="mb-6">
             <div
               role="group"
-              aria-label="Discipline filter"
+              aria-label={t('quiz.disciplineAria')}
               className="flex items-center justify-center flex-wrap gap-1.5"
             >
-              {DISCIPLINES.map((disc) => {
-                const isActive = selectedDiscipline === disc.value;
+              {DISCIPLINES.map((discValue) => {
+                const isActive = selectedDiscipline === discValue;
                 const typeStats =
-                  disc.value && stats?.by_type ? stats.by_type[disc.value] : null;
+                  discValue && stats?.by_type ? stats.by_type[discValue] : null;
+                const discLabel = discValue
+                  ? getSpeciesGroupLabel(discValue, language, { plural: true })
+                  : t('group.all');
                 return (
                   <button
-                    key={disc.label}
+                    key={discValue ?? 'all'}
                     type="button"
                     aria-pressed={isActive}
                     disabled={quizState.isLoading || isStartingFresh}
-                    onClick={() => handleSelectDiscipline(disc.value)}
+                    onClick={() => handleSelectDiscipline(discValue)}
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[3px] border text-xs sm:text-[13px] font-garamond transition-all duration-150 tabular-nums ${
                       isActive
                         ? 'bg-ink text-vellum-tint border-ink font-medium'
                         : 'bg-vellum-tint/45 text-ink-soft border-ink/18 hover:border-ink/40 hover:text-ink'
                     }`}
                   >
-                    {disc.value === 'bird' && <BirdIcon size={13} />}
-                    {disc.value === 'plant' && <LeafIcon size={13} />}
-                    {disc.value === 'insect' && <InsectIcon size={13} />}
-                    <span>{disc.label}</span>
+                    {discValue === 'bird' && <BirdIcon size={13} />}
+                    {discValue === 'plant' && <LeafIcon size={13} />}
+                    {discValue === 'insect' && <InsectIcon size={13} />}
+                    <span>{discLabel}</span>
                     {typeStats && typeStats.total_cards > 0 && (
                       <span
                         className={`text-[11px] ${
@@ -319,22 +319,21 @@ export default function QuizPage() {
           {/* In-progress notice */}
           {isInProgress && !quizState.isLoading && (
             <div className="mb-4 py-2 px-3 rounded-[2px] border border-ochre/35 bg-ochre-soft/65 text-center font-garamond text-sm text-ink tabular-nums">
-              In progress — <strong className="font-semibold text-oxblood">{answeredCount}</strong> of{' '}
-              {totalQuestions} answered
+              {t('quiz.inProgress', { answered: answeredCount, total: totalQuestions })}
             </div>
           )}
 
           <div className="flex items-center gap-3 mb-3.5">
             <span className="flex-1 h-px bg-ink/18" />
             <h2 className="text-xs font-old-standard uppercase tracking-[0.24em] text-ink-soft">
-              Syllabus
+              {t('quiz.syllabus')}
             </h2>
             <span className="flex-1 h-px bg-ink/18" />
           </div>
 
           {quizState.isLoading || isStartingFresh ? (
             <div className="py-10 flex justify-center">
-              <LoadingSpinner label="Loading quiz..." />
+              <LoadingSpinner label={t('quiz.loading')} />
             </div>
           ) : quizState.error ? (
             <div role="alert" className="text-center py-6 mb-4 space-y-4">
@@ -356,7 +355,7 @@ export default function QuizPage() {
                 }
                 className="btn-secondary text-base py-2 px-6"
               >
-                Try again
+                {t('common.tryAgain')}
               </button>
             </div>
           ) : hasQuiz ? (
@@ -411,9 +410,7 @@ export default function QuizPage() {
           ) : (
             <div className="text-center mb-7 py-5 space-y-3">
               <p className="font-garamond italic text-ink-soft leading-relaxed">
-                {hasNonDefaultFilter
-                  ? 'No questions match these filters yet.'
-                  : 'Before exam season starts, head into the field and record a few observations first.'}
+                {hasNonDefaultFilter ? t('quiz.emptyFiltered') : t('quiz.emptyDefault')}
               </p>
               {hasNonDefaultFilter && (
                 <button
@@ -421,7 +418,7 @@ export default function QuizPage() {
                   onClick={handleResetFilters}
                   className="text-sm font-garamond font-medium text-oxblood hover:underline underline-offset-2"
                 >
-                  Reset filters
+                  {t('quiz.resetFilters')}
                 </button>
               )}
             </div>
@@ -435,7 +432,7 @@ export default function QuizPage() {
                 disabled={quizState.isLoading || isStartingFresh}
                 className="w-full btn-primary text-lg py-3"
               >
-                Start new quiz
+                {t('quiz.startNewQuiz')}
               </button>
               <button
                 type="button"
@@ -443,7 +440,10 @@ export default function QuizPage() {
                 disabled={quizState.isLoading || isStartingFresh}
                 className="w-full btn-secondary text-base py-2.5"
               >
-                Resume quiz ({answeredCount}/{totalQuestions})
+                {t('quiz.resumeQuizCount', {
+                  answered: answeredCount,
+                  total: totalQuestions,
+                })}
               </button>
             </div>
           ) : (
@@ -454,7 +454,7 @@ export default function QuizPage() {
                 disabled={quizState.isLoading || isStartingFresh || !hasQuiz}
                 className="w-full btn-primary text-lg py-3"
               >
-                {isInProgress ? 'Resume quiz' : 'Take the exam'}
+                {isInProgress ? t('quiz.resumeQuiz') : t('quiz.takeExam')}
               </button>
               {isInProgress && (
                 <button
@@ -463,7 +463,7 @@ export default function QuizPage() {
                   disabled={quizState.isLoading || isStartingFresh}
                   className="w-full text-center text-sm font-garamond italic text-ink-muted hover:text-oxblood transition-colors py-1"
                 >
-                  Or start a new quiz
+                  {t('quiz.orStartNew')}
                 </button>
               )}
             </div>

@@ -19,6 +19,7 @@ import RuleDivider from '@/components/ui/RuleDivider';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { getRarityTheme } from '@/lib/rarity';
 import { EASE_FOLIO, SPRING_TACTILE } from '@/lib/motion';
+import { getDisciplineLabel, useT } from '@/lib/i18n';
 
 interface Species {
   id: number;
@@ -44,6 +45,7 @@ function SpeciesListContent() {
   const searchParams = useSearchParams();
   const { authState } = useAuth();
   const isOnline = useOnlineStatus();
+  const { t, language } = useT();
   const urlRarity = searchParams.get('rarity') || 'all';
   const [speciesList, setSpeciesList] = useState<Species[] | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -86,15 +88,19 @@ function SpeciesListContent() {
   };
 
   const type = searchParams.get('type') || 'plant';
-  const collectionTitle =
-    type === 'bird' ? 'Ornithology' : type === 'insect' ? 'Entomology' : 'Botany';
+  const collectionTitle = getDisciplineLabel(type, language);
   const disciplineImage =
     type === 'bird'
       ? '/images/ornithology.png'
       : type === 'insect'
         ? '/images/entomology.png'
         : '/images/botany.png';
-  const specimenNoun = type === 'bird' ? 'bird' : type === 'insect' ? 'insect' : 'plant';
+  const emptyPrompt =
+    type === 'bird'
+      ? t('species.emptyBird')
+      : type === 'insect'
+        ? t('species.emptyInsect')
+        : t('species.emptyPlant');
 
   const hydrateCachedImages = useCallback(
     async (items: Species[], signal?: { cancelled: boolean }) => {
@@ -149,9 +155,7 @@ function SpeciesListContent() {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         const loaded = await loadFromOfflineCache();
         if (!loaded && !signal?.cancelled) {
-          setFetchError(
-            'You are offline and this collection has not been saved yet. Download your offline field guide in settings when back online.'
-          );
+          setFetchError(t('species.offlineNotSaved'));
         }
         return;
       }
@@ -169,11 +173,11 @@ function SpeciesListContent() {
           if (loaded) return;
         }
         if (!signal?.cancelled) {
-          setFetchError('Could not load this collection. Check your connection and try again.');
+          setFetchError(t('species.loadError'));
         }
       }
     },
-    [type, hydrateCachedImages, revokeCachedObjectUrls]
+    [type, language, hydrateCachedImages, revokeCachedObjectUrls, t]
   );
 
   useEffect(() => {
@@ -276,15 +280,38 @@ function SpeciesListContent() {
           <RuleDivider className="my-3" width="sm" />
           {speciesList !== null && (
             <p className="font-garamond italic text-base text-ink-soft tabular-nums">
-              {effectiveRarityFilter === 'all' && !searchQuery.trim()
-                ? speciesList.length === 1
-                  ? '1 species recorded'
-                  : `${speciesList.length} species recorded`
-                : `${filteredSpecies.length} ${
-                    effectiveRarityFilter !== 'all'
-                      ? `${getRarityTheme(effectiveRarityFilter).label.toLowerCase()} `
-                      : ''
-                  }species ${searchQuery.trim() ? 'matching' : 'recorded'}`}
+              {(() => {
+                const hasSearch = Boolean(searchQuery.trim());
+                const hasRarity = effectiveRarityFilter !== 'all';
+                if (!hasRarity && !hasSearch) {
+                  return speciesList.length === 1
+                    ? t('species.countOne')
+                    : t('species.countMany', { count: speciesList.length });
+                }
+                if (!hasRarity && hasSearch) {
+                  return filteredSpecies.length === 1
+                    ? t('species.countMatchingOne')
+                    : t('species.countMatchingMany', { count: filteredSpecies.length });
+                }
+                const rarityLabel =
+                  language === 'fr'
+                    ? getRarityTheme(effectiveRarityFilter, language).label
+                    : getRarityTheme(effectiveRarityFilter, language).label.toLowerCase();
+                if (hasSearch) {
+                  return filteredSpecies.length === 1
+                    ? t('species.countRarityMatchingOne', { rarity: rarityLabel })
+                    : t('species.countRarityMatchingMany', {
+                        count: filteredSpecies.length,
+                        rarity: rarityLabel,
+                      });
+                }
+                return filteredSpecies.length === 1
+                  ? t('species.countRarityRecordedOne', { rarity: rarityLabel })
+                  : t('species.countRarityRecordedMany', {
+                      count: filteredSpecies.length,
+                      rarity: rarityLabel,
+                    });
+              })()}
             </p>
           )}
           {isOfflineCopy && (
@@ -292,7 +319,7 @@ function SpeciesListContent() {
               role="status"
               className="mt-2.5 inline-flex items-center gap-2 px-3 py-1 rounded-[3px] border border-ink/18 bg-vellum-tint/80 text-xs font-garamond italic text-ink-soft"
             >
-              <span>Showing offline copy</span>
+              <span>{t('species.offlineCopy')}</span>
               {isOnline && (
                 <>
                   <span className="text-ink/25 not-italic" aria-hidden="true">·</span>
@@ -301,7 +328,7 @@ function SpeciesListContent() {
                     onClick={() => loadSpeciesList()}
                     className="not-italic font-medium text-oxblood hover:underline underline-offset-2"
                   >
-                    Refresh
+                    {t('common.refresh')}
                   </button>
                 </>
               )}
@@ -317,22 +344,22 @@ function SpeciesListContent() {
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search common or Latin name..."
-                aria-label="Search species by common or scientific name"
+                placeholder={t('species.searchPlaceholder')}
+                aria-label={t('species.searchAria')}
                 className="w-full px-3.5 py-2 rounded-[3px] bg-vellum-tint/75 border border-ink/20 font-garamond text-base text-ink placeholder:text-ink-muted focus:outline-none focus:border-oxblood"
               />
             </div>
             <label className="inline-flex items-center gap-2 text-sm font-garamond text-ink-soft flex-shrink-0">
-              <span className="sr-only">Sort species</span>
+              <span className="sr-only">{t('species.sortAria')}</span>
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
-                aria-label="Sort species"
+                aria-label={t('species.sortAria')}
                 className="w-full sm:w-auto px-3 py-2 rounded-[3px] bg-vellum-tint/75 border border-ink/20 font-garamond text-base text-ink focus:outline-none focus:border-oxblood"
               >
-                <option value="recent">Most recent</option>
-                <option value="az">Name (A–Z)</option>
-                <option value="rarity">Rarity</option>
+                <option value="recent">{t('species.sortRecent')}</option>
+                <option value="az">{t('species.sortAz')}</option>
+                <option value="rarity">{t('species.sortRarity')}</option>
               </select>
             </label>
           </div>
@@ -343,10 +370,10 @@ function SpeciesListContent() {
           <div className="border-b border-ink/15 mb-5 overflow-x-auto overflow-y-hidden no-scrollbar">
             <div className="flex items-center justify-center gap-4 min-w-max mx-auto px-1">
               {[
-                { key: 'all', label: `All (${speciesList.length})` },
+                { key: 'all', label: `${t('group.all')} (${speciesList.length})` },
                 ...availableRarities.map((r) => ({
                   key: r,
-                  label: `${getRarityTheme(r).label} (${rarityCounts[r] || 0})`,
+                  label: `${getRarityTheme(r, language).label} (${rarityCounts[r] || 0})`,
                 })),
               ].map((tab) => {
                 const active = effectiveRarityFilter === tab.key;
@@ -380,7 +407,7 @@ function SpeciesListContent() {
             className="folio-double-frame max-w-sm mx-auto px-7 py-10 text-center mt-8"
           >
             <p className="text-xl font-old-standard text-ink mb-2">
-              Unable to load collection
+              {t('species.unableToLoad')}
             </p>
             <p className="text-base font-garamond italic text-madder mb-6">
               {fetchError}
@@ -390,12 +417,12 @@ function SpeciesListContent() {
               onClick={() => loadSpeciesList()}
               className="btn-primary text-base py-2.5 px-6"
             >
-              Try again
+              {t('common.tryAgain')}
             </button>
           </div>
         ) : speciesList === null ? (
           <div className="flex justify-center py-20">
-            <LoadingSpinner label="Loading collection..." />
+            <LoadingSpinner label={t('species.loading')} />
           </div>
         ) : speciesList.length === 0 ? (
           <motion.div
@@ -413,25 +440,25 @@ function SpeciesListContent() {
               />
             </div>
             <p className="text-xl font-old-standard text-ink mb-2">
-              Nothing recorded yet
+              {t('species.emptyTitle')}
             </p>
             <p className="text-base font-garamond italic text-ink-soft mb-6">
-              Head outside and photograph a{specimenNoun === 'insect' ? 'n' : ''} {specimenNoun} to begin your collection.
+              {emptyPrompt}
             </p>
             <Link
               href={`/camera?type=${encodeURIComponent(type)}`}
               className="btn-primary text-base py-2.5 px-6"
             >
-              Make an observation
+              {t('species.makeObservation')}
             </Link>
           </motion.div>
         ) : filteredSpecies.length === 0 ? (
           <div className="folio-card rounded-xl max-w-sm mx-auto px-6 py-10 text-center mt-6">
             <p className="font-old-standard text-lg text-ink mb-1.5">
-              No matching species
+              {t('species.noMatchesTitle')}
             </p>
             <p className="font-garamond italic text-base text-ink-soft mb-4">
-              Try a different name or clear your search filter.
+              {t('species.noMatchesBody')}
             </p>
             <button
               type="button"
@@ -441,7 +468,7 @@ function SpeciesListContent() {
               }}
               className="btn-secondary text-sm py-2 px-5"
             >
-              Clear filters
+              {t('species.clearFilters')}
             </button>
           </div>
         ) : (
@@ -451,7 +478,7 @@ function SpeciesListContent() {
             className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-6"
           >
             {filteredSpecies.map((species, index) => {
-              const rarity = getRarityTheme(species.rarity);
+              const rarity = getRarityTheme(species.rarity, language);
               const imgUrl =
                 cachedImageUrls[species.id] || resolveMediaUrl(species.illustration_url);
               return (

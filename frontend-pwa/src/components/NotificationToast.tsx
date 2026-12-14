@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import PosterIcon from '@/components/PosterIcon';
 import { CloseIcon, NotificationTypeIcon } from '@/components/ui/ArchivalIcons';
 import { EASE_FOLIO } from '@/lib/motion';
+import { useT } from '@/lib/i18n';
 import {
   GameNotification,
   getNotificationTarget,
@@ -13,6 +14,7 @@ import {
 } from '@/contexts/NotificationContext';
 
 function ToastEmblem({ notification }: { notification: GameNotification }) {
+  const { t } = useT();
   if (
     notification.notification_type === 'badge_unlocked' &&
     notification.data?.poster_id
@@ -20,7 +22,7 @@ function ToastEmblem({ notification }: { notification: GameNotification }) {
     return (
       <PosterIcon
         posterId={notification.data.poster_id}
-        posterName={notification.data.poster_name || 'Field guide'}
+        posterName={notification.data.poster_name || t('poster.title')}
         level={notification.data.new_level || 'Bronze'}
         seenCount={notification.data.seen_count ?? 1}
         totalCount={notification.data.total_count ?? 1}
@@ -39,6 +41,7 @@ function ToastEmblem({ notification }: { notification: GameNotification }) {
 
 function SingleToast({ notification }: { notification: GameNotification }) {
   const router = useRouter();
+  const { t } = useT();
   const { dismissToast, markAsRead } = useNotifications();
 
   useEffect(() => {
@@ -87,7 +90,7 @@ function SingleToast({ notification }: { notification: GameNotification }) {
       </button>
       <button
         type="button"
-        aria-label="Dismiss notification"
+        aria-label={t('notifications.dismissToastAria')}
         onClick={() => dismissToast(notification.id)}
         className="text-ink-muted hover:text-ink p-1.5 rounded-full hover:bg-ink/5 transition-colors flex-shrink-0"
       >

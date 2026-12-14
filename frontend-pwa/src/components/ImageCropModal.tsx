@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CloseIcon } from '@/components/ui/ArchivalIcons';
+import { useT } from '@/lib/i18n';
 
 const MAX_OUTPUT_DIM = 1600;
 const JPEG_QUALITY = 0.85;
@@ -59,6 +60,7 @@ export default function ImageCropModal({
   onApply,
   onCancel,
 }: ImageCropModalProps) {
+  const { t } = useT();
   const dialogRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -139,7 +141,7 @@ export default function ImageCropModal({
       const w = img.naturalWidth || img.width;
       const h = img.naturalHeight || img.height;
       if (!w || !h) {
-        setLoadError('Could not load this photo for cropping.');
+        setLoadError(t('crop.loadError'));
         return;
       }
       imgRef.current = img;
@@ -149,7 +151,7 @@ export default function ImageCropModal({
     };
     img.onerror = () => {
       if (!cancelled) {
-        setLoadError('Could not load this photo for cropping.');
+        setLoadError(t('crop.loadError'));
       }
     };
     img.src = toDataUrl(imageSrc);
@@ -157,7 +159,7 @@ export default function ImageCropModal({
     return () => {
       cancelled = true;
     };
-  }, [imageSrc, initialAspect]);
+  }, [imageSrc, initialAspect, t]);
 
   // Redraw interactive canvas whenever image, crop rect, or container size changes
   useEffect(() => {
@@ -511,7 +513,7 @@ export default function ImageCropModal({
       offscreen.height = outH;
       const ctx = offscreen.getContext('2d');
       if (!ctx) {
-        setLoadError('Could not process the cropped photo.');
+        setLoadError(t('crop.processError'));
         setIsApplying(false);
         return;
       }
@@ -522,7 +524,7 @@ export default function ImageCropModal({
       const dataUrl = offscreen.toDataURL('image/jpeg', JPEG_QUALITY);
       onApply(dataUrl);
     } catch {
-      setLoadError('Could not process the cropped photo.');
+      setLoadError(t('crop.processError'));
       setIsApplying(false);
     }
   };
@@ -546,12 +548,12 @@ export default function ImageCropModal({
       >
         <div className="flex items-center justify-between px-4 py-3 border-b border-ink/15">
           <h2 id="crop-modal-title" className="font-old-standard text-lg text-ink">
-            Crop photo
+            {t('crop.title')}
           </h2>
           <button
             type="button"
             onClick={onCancel}
-            aria-label="Close crop dialog"
+            aria-label={t('crop.closeAria')}
             className="w-8 h-8 rounded-md flex items-center justify-center text-ink-muted hover:text-ink hover:bg-ink/5 transition-colors"
           >
             <CloseIcon size={17} />
@@ -559,7 +561,7 @@ export default function ImageCropModal({
         </div>
 
         <div className="px-4 pt-3 pb-2 flex items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1.5" role="group" aria-label="Aspect ratio">
+          <div className="inline-flex items-center gap-1.5" role="group" aria-label={t('crop.aspectGroupAria')}>
             <button
               type="button"
               onClick={() => handleSelectAspect('free')}
@@ -570,7 +572,7 @@ export default function ImageCropModal({
                   : 'folio-plate text-ink-soft hover:text-ink border-ink/20'
               }`}
             >
-              Free
+              {t('crop.free')}
             </button>
             <button
               type="button"
@@ -582,7 +584,7 @@ export default function ImageCropModal({
                   : 'folio-plate text-ink-soft hover:text-ink border-ink/20'
               }`}
             >
-              Square
+              {t('crop.square')}
             </button>
           </div>
 
@@ -592,7 +594,7 @@ export default function ImageCropModal({
             disabled={!imgSize}
             className="text-sm font-garamond text-oxblood hover:underline underline-offset-2 disabled:opacity-40"
           >
-            Reset
+            {t('common.reset')}
           </button>
         </div>
 
@@ -607,7 +609,7 @@ export default function ImageCropModal({
               </p>
             ) : !imgSize ? (
               <p className="font-garamond italic text-sm text-vellum-tint/75">
-                Loading photo...
+                {t('crop.loading')}
               </p>
             ) : (
               <canvas
@@ -618,12 +620,12 @@ export default function ImageCropModal({
                 onPointerCancel={handlePointerUpOrCancel}
                 style={{ cursor }}
                 className="touch-none select-none block"
-                aria-label="Interactive photo crop area"
+                aria-label={t('crop.canvasAria')}
               />
             )}
           </div>
           <p className="mt-2 text-xs font-garamond italic text-ink-muted text-center">
-            Drag the corners or move the frame to focus on the subject.
+            {t('crop.hint')}
           </p>
         </div>
 
@@ -633,7 +635,7 @@ export default function ImageCropModal({
             onClick={onCancel}
             className="btn-secondary text-base py-2 px-4"
           >
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -641,7 +643,7 @@ export default function ImageCropModal({
             disabled={!cropRect || !!loadError || isApplying}
             className="btn-primary text-base py-2 px-5"
           >
-            {isApplying ? 'Applying...' : 'Apply crop'}
+            {isApplying ? t('crop.applying') : t('crop.apply')}
           </button>
         </div>
       </div>

@@ -3,6 +3,7 @@
 import axios from 'axios';
 import { api, endpoints } from '@/lib/api';
 import { resolveMediaUrl } from '@/lib/media';
+import { getCurrentLanguage, translate } from '@/lib/i18nCore';
 
 export const GUIDE_CACHE_DB_NAME = 'nature_go_guide_cache_v1';
 export const GUIDE_CACHE_DB_VERSION = 1;
@@ -409,11 +410,11 @@ export async function syncFieldGuideOffline(
 ): Promise<OfflineCacheMeta> {
   const db = await openGuideCacheDB();
   if (!db) {
-    throw new Error('Offline storage is unavailable in this browser session.');
+    throw new Error(translate(getCurrentLanguage(), 'settings.offlineSyncNoStorage'));
   }
 
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    throw new Error('You are currently offline. Connect to the internet to download your field guide.');
+    throw new Error(translate(getCurrentLanguage(), 'settings.offlineSyncOffline'));
   }
 
   onProgress?.({ phase: 'lists', completed: 0, total: 0, mediaCount: 0 });
@@ -513,7 +514,7 @@ export async function syncFieldGuideOffline(
   if (total > 0) {
     await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
     if (savedSpeciesCount === 0) {
-      throw new Error('Could not save species data. Check your connection and try again.');
+      throw new Error(translate(getCurrentLanguage(), 'settings.offlineSyncFailed'));
     }
   }
 

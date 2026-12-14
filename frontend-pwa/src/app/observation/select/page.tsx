@@ -17,6 +17,7 @@ import AchievementModal, { Achievements } from '@/lib/AchievementModal';
 import TopBar from '@/components/ui/TopBar';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { EASE_FOLIO, folioContainer, folioItem } from '@/lib/motion';
+import { useT } from '@/lib/i18n';
 
 const PROBABILITY_THRESHOLD = 0.00005;
 const NUM_CANDIDATES = 10;
@@ -49,6 +50,7 @@ export default function ObservationSelectPage() {
   const { enqueueNotifications, markAsRead } = useNotifications();
   const { profileMethods } = useUserProfile();
   const isOnline = useOnlineStatus();
+  const { t } = useT();
 
   const [isLoading, setIsLoading] = useState(!observationState.data);
   const [isConfirming, setIsConfirming] = useState(false);
@@ -119,8 +121,8 @@ export default function ObservationSelectPage() {
       setIsNetworkFailure(networkErr);
       setIdentifyError(
         networkErr
-          ? 'Connection lost before identification finished. Save it offline and identify it when you are back online.'
-          : 'Could not identify this photo. Please try again.'
+          ? t('select.networkError')
+          : t('select.identifyError')
       );
     } finally {
       setIsLoading(false);
@@ -135,6 +137,7 @@ export default function ObservationSelectPage() {
     observationState.queueId,
     observationMethods,
     updateSpecimen,
+    t,
   ]);
 
   useEffect(() => {
@@ -210,7 +213,7 @@ export default function ObservationSelectPage() {
       setSatchelSaveError(
         err instanceof Error
           ? err.message
-          : 'Could not save this observation offline.'
+          : t('select.saveOfflineError')
       );
       setIsSavingToSatchel(false);
     }
@@ -297,7 +300,7 @@ export default function ObservationSelectPage() {
       }
     } catch (err) {
       console.error('Failed to confirm species:', err);
-      setConfirmError('Failed to save observation. Please try again.');
+      setConfirmError(t('select.confirmError'));
       setIsConfirming(false);
     }
   };
@@ -307,7 +310,7 @@ export default function ObservationSelectPage() {
   if (!observationState.draftHydrated) {
     return (
       <div className="page-background min-h-screen flex items-center justify-center p-6">
-        <LoadingSpinner size="lg" label="Loading..." />
+        <LoadingSpinner size="lg" label={t('common.loading')} />
       </div>
     );
   }
@@ -344,7 +347,7 @@ export default function ObservationSelectPage() {
           observationMethods.clearObservation();
           router.replace(fromQueue ? '/queue' : '/camera');
         }}
-        title="Identification"
+        title={t('select.title')}
       />
 
       <div className="max-w-md mx-auto px-5 pt-2">
@@ -353,7 +356,7 @@ export default function ObservationSelectPage() {
             <div className="w-full h-44 relative rounded-lg overflow-hidden">
               <Image
                 src={`data:image/jpeg;base64,${observationState.image}`}
-                alt="Captured photo"
+                alt={t('confirm.capturedAlt')}
                 fill
                 className="object-cover"
               />
@@ -367,7 +370,7 @@ export default function ObservationSelectPage() {
                   >
                     <Image
                       src={`data:image/jpeg;base64,${photo.image}`}
-                      alt={`Additional photo ${index + 1}`}
+                      alt={t('confirm.extraPhotoAlt', { index: index + 1 })}
                       fill
                       className="object-cover"
                     />
@@ -380,7 +383,7 @@ export default function ObservationSelectPage() {
 
         {isLoading ? (
           <div className="folio-card rounded-xl py-12 px-6 flex flex-col items-center">
-            <LoadingSpinner size="lg" label="Identifying..." />
+            <LoadingSpinner size="lg" label={t('select.identifying')} />
           </div>
         ) : identifyError ? (
           <div className="folio-card rounded-xl p-7 text-center">
@@ -400,7 +403,7 @@ export default function ObservationSelectPage() {
                   disabled={isSavingToSatchel}
                   className="btn-primary text-base py-2.5 px-7 w-full"
                 >
-                  {isSavingToSatchel ? 'Saving...' : 'Save offline'}
+                  {isSavingToSatchel ? t('common.saving') : t('confirm.saveOffline')}
                 </button>
               )}
               <button
@@ -413,17 +416,17 @@ export default function ObservationSelectPage() {
                     : 'btn-primary text-base py-2.5 px-7'
                 }
               >
-                Try again
+                {t('common.tryAgain')}
               </button>
             </div>
           </div>
         ) : emptyResults ? (
           <div className="folio-card rounded-xl p-7 text-center">
             <p className="font-old-standard text-xl text-ink mb-2">
-              No close match found
+              {t('select.noMatchTitle')}
             </p>
             <p className="font-garamond italic text-base text-ink-soft mb-6">
-              Try taking another photo a little closer or in clearer light.
+              {t('select.noMatchHint')}
             </p>
             <button
               type="button"
@@ -434,13 +437,13 @@ export default function ObservationSelectPage() {
               }}
               className="btn-primary text-base py-2.5 px-7"
             >
-              {observationState.queueId ? 'Back to pending observations' : 'Try again'}
+              {observationState.queueId ? t('select.backToPending') : t('common.tryAgain')}
             </button>
           </div>
         ) : (
           <div>
             <h1 className="text-xl font-old-standard text-center text-ink mb-4">
-              Select the matching species
+              {t('select.heading')}
             </h1>
 
             {confirmError && (
@@ -458,7 +461,7 @@ export default function ObservationSelectPage() {
                     disabled={isConfirming}
                     className="btn-primary text-sm py-1.5 px-4 flex-shrink-0"
                   >
-                    Retry
+                    {t('common.retry')}
                   </button>
                 )}
               </div>
@@ -512,7 +515,7 @@ export default function ObservationSelectPage() {
                       disabled={isConfirming}
                       className="px-4 py-2 rounded-md bg-verdigris hover:bg-verdigris-dark text-vellum-tint font-garamond text-base font-medium transition-colors disabled:opacity-45 flex-shrink-0"
                     >
-                      {isConfirming && lastSelectedIndex === originalIndex ? '...' : 'Select'}
+                      {isConfirming && lastSelectedIndex === originalIndex ? '...' : t('common.select')}
                     </button>
                   </motion.div>
                 );

@@ -14,20 +14,10 @@ import {
   OfflineSyncProgress,
   syncFieldGuideOffline,
 } from '@/lib/offlineCache';
+import { Language, useT } from '@/lib/i18n';
 import TopBar from '@/components/ui/TopBar';
 import RuleDivider from '@/components/ui/RuleDivider';
 import { EASE_FOLIO, SPRING_TACTILE } from '@/lib/motion';
-
-function formatRelativeTime(timestamp: number): string {
-  const diffMs = Math.max(0, Date.now() - timestamp);
-  const minutes = Math.floor(diffMs / 60000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
-}
 
 function ToggleSwitch({
   checked,
@@ -63,10 +53,16 @@ function ToggleSwitch({
   );
 }
 
+const LANGUAGE_OPTIONS: { value: Language; labelKey: 'settings.languageEnglish' | 'settings.languageFrench' }[] = [
+  { value: 'en', labelKey: 'settings.languageEnglish' },
+  { value: 'fr', labelKey: 'settings.languageFrench' },
+];
+
 export default function SettingsPage() {
   const router = useRouter();
   const { authState } = useAuth();
-  const { settings, setAutoPlayAudio, setBrowserNotifications } = useSettings();
+  const { settings, setAutoPlayAudio, setBrowserNotifications, setLanguage } = useSettings();
+  const { t, language, formatRelativeTime } = useT();
   const isOnline = useOnlineStatus();
   const [supportsBrowserNotifs, setSupportsBrowserNotifs] = useState(false);
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(
@@ -92,7 +88,7 @@ export default function SettingsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [language]);
 
   useEffect(() => {
     const supported = typeof window !== 'undefined' && 'Notification' in window;
@@ -116,6 +112,15 @@ export default function SettingsPage() {
   if (authState.isLoading || !authState.userToken) return null;
 
   const isDenied = notifPermission === 'denied';
+
+  const handleLanguageChange = (nextLang: Language) => {
+    if (nextLang === language) return;
+    setLanguage(nextLang);
+    // Changing language clears the offline field guide cache so old-language copies aren't served
+    setCacheMeta(null);
+    setOfflineNotice(null);
+    setOfflineError(null);
+  };
 
   const handleToggleBrowserNotifications = async () => {
     if (!settings.browserNotifications && supportsBrowserNotifs) {
@@ -148,14 +153,14 @@ export default function SettingsPage() {
       setCacheMeta(meta);
       setOfflineNotice(
         meta.speciesCount === 0
-          ? 'Offline copy updated. No species recorded yet.'
-          : `Saved ${meta.speciesCount} species for offline use.`
+          ? t('settings.offlineUpdatedEmpty')
+          : t('settings.offlineSavedCount', { count: meta.speciesCount })
       );
     } catch (err) {
       setOfflineError(
         err instanceof Error
           ? err.message
-          : 'Could not download your field guide. Please try again.'
+          : t('settings.offlineDownloadError')
       );
     } finally {
       setIsSyncingOffline(false);
@@ -171,24 +176,30 @@ export default function SettingsPage() {
     try {
       await clearOfflineFieldGuideCache();
       setCacheMeta(null);
-      setOfflineNotice('Offline field guide cleared.');
+      setOfflineNotice(t('settings.offlineCleared'));
     } catch {
-      setOfflineError('Could not clear offline data.');
+      setOfflineError(t('settings.offlineClearError'));
     } finally {
       setIsClearingOffline(false);
     }
   };
 
   const offlineStatusText = cacheMeta
-    ? `${cacheMeta.speciesCount} species saved · updated ${formatRelativeTime(cacheMeta.lastSyncedAt)}`
-    : 'Not downloaded';
+    ? t('settings.offlineStatus', {
+        count: cacheMeta.speciesCount,
+        time: formatRelativeTime(cacheMeta.lastSyncedAt),
+      })
+    : t('settings.offlineNotDownloaded');
 
   const progressText =
     syncProgress?.phase === 'lists'
-      ? 'Fetching your species lists...'
+      ? t('settings.offlineFetchingLists')
       : syncProgress && syncProgress.total > 0
-        ? `Saving ${syncProgress.completed} of ${syncProgress.total} species...`
-        : 'Saving offline copy...';
+        ? t('settings.offlineSavingProgress', {
+            completed: syncProgress.completed,
+            total: syncProgress.total,
+          })
+        : t('settings.offlineSaving');
 
   const progressPercent =
     syncProgress && syncProgress.total > 0
@@ -202,7 +213,7 @@ export default function SettingsPage() {
       <div className="max-w-lg mx-auto px-5 pt-5">
         <header className="text-center mb-7">
           <h1 className="text-[30px] font-old-standard tracking-[0.14em] uppercase text-ink leading-none">
-            Settings
+            {t('settings.title')}
           </h1>
           <RuleDivider className="mt-3" width="sm" />
         </header>
@@ -214,19 +225,60 @@ export default function SettingsPage() {
           transition={{ duration: 0.38, ease: EASE_FOLIO }}
           className="border-y border-ink/18 divide-y divide-ink/12"
         >
+          {/* Language switcher */}
+          <section aria-labelledby="language-heading" className="py-5">
+            <div className="flex items-start justify-between gap-4 flex-wrap">
+              <div className="flex-1 min-w-[200px]">
+                <h2
+                  id="language-heading"
+                  className="font-garamond font-medium text-[19px] text-ink leading-snug"
+                >
+                  {t('settings.languageTitle')}
+                </h2>
+                <p className="text-[15px] text-ink-soft font-garamond italic mt-0.5">
+                  {t('settings.languageDescription')}
+                </p>
+              </div>
+              <div
+                role="group"
+                aria-labelledby="language-heading"
+                className="inline-flex items-center rounded-[3px] border border-ink/22 bg-vellum-tint/60 p-0.5 flex-shrink-0 self-center"
+              >
+                {LANGUAGE_OPTIONS.map((opt) => {
+                  const active = language === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => handleLanguageChange(opt.value)}
+                      aria-pressed={active}
+                      className={`px-3.5 py-1.5 rounded-[2px] text-sm font-garamond transition-colors ${
+                        active
+                          ? 'bg-oxblood text-vellum-tint font-medium shadow-sm'
+                          : 'text-ink-soft hover:text-ink'
+                      }`}
+                    >
+                      {t(opt.labelKey)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+
           <div className="flex items-center justify-between gap-4 py-5">
             <div>
               <p className="font-garamond font-medium text-[19px] text-ink leading-snug">
-                Auto-play audio descriptions
+                {t('settings.autoPlayTitle')}
               </p>
               <p className="text-[15px] text-ink-soft font-garamond italic mt-0.5">
-                Play spoken field notes automatically when opening a species
+                {t('settings.autoPlayDescription')}
               </p>
             </div>
             <ToggleSwitch
               checked={settings.autoPlayAudio}
               onToggle={() => setAutoPlayAudio(!settings.autoPlayAudio)}
-              label="Auto-play audio descriptions"
+              label={t('settings.autoPlayTitle')}
             />
           </div>
 
@@ -235,22 +287,22 @@ export default function SettingsPage() {
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <p className="font-garamond font-medium text-[19px] text-ink leading-snug">
-                    Browser notifications
+                    {t('settings.browserNotifsTitle')}
                   </p>
                   <p className="text-[15px] text-ink-soft font-garamond italic mt-0.5">
-                    Show device alerts for new notifications
+                    {t('settings.browserNotifsDescription')}
                   </p>
                 </div>
                 <ToggleSwitch
                   checked={!isDenied && settings.browserNotifications}
                   onToggle={handleToggleBrowserNotifications}
                   disabled={isDenied}
-                  label="Browser notifications"
+                  label={t('settings.browserNotifsTitle')}
                 />
               </div>
               {isDenied && (
                 <p role="status" className="mt-2.5 text-sm font-garamond text-madder leading-snug">
-                  Notifications are blocked for this site. To turn them on, allow notifications for Nature GO in your browser or device site settings and reload this page.
+                  {t('settings.browserNotifsDenied')}
                 </p>
               )}
             </div>
@@ -263,18 +315,16 @@ export default function SettingsPage() {
                   id="offline-guide-heading"
                   className="font-garamond font-medium text-[19px] text-ink leading-snug"
                 >
-                  Offline field guide
+                  {t('settings.offlineGuideTitle')}
                 </h2>
                 <p className="text-[15px] text-ink-soft font-garamond italic mt-0.5">
-                  Save your recorded species, notes, and illustrations to browse without a connection
+                  {t('settings.offlineGuideDescription')}
                 </p>
               </div>
             </div>
 
             <p className="mt-3 text-sm font-garamond text-ink-soft tabular-nums">
-              {offlineSupported
-                ? offlineStatusText
-                : 'Offline storage is unavailable in this browser session.'}
+              {offlineSupported ? offlineStatusText : t('settings.offlineUnavailable')}
             </p>
 
             {isSyncingOffline && (
@@ -307,7 +357,7 @@ export default function SettingsPage() {
 
             {!isOnline && offlineSupported && (
               <p className="mt-2 text-xs font-garamond italic text-ink-muted">
-                You are offline. Connect to the internet to download or update your offline copy.
+                {t('settings.offlineBanner')}
               </p>
             )}
 
@@ -320,10 +370,10 @@ export default function SettingsPage() {
                   className="btn-primary text-sm py-2 px-4 disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   {isSyncingOffline
-                    ? 'Downloading...'
+                    ? t('settings.offlineDownloading')
                     : cacheMeta
-                      ? 'Update offline copy'
-                      : 'Download for offline use'}
+                      ? t('settings.offlineUpdate')
+                      : t('settings.offlineDownload')}
                 </button>
 
                 {cacheMeta && (
@@ -333,7 +383,7 @@ export default function SettingsPage() {
                     disabled={isSyncingOffline || isClearingOffline}
                     className="btn-secondary text-sm py-2 px-4 disabled:opacity-45 disabled:cursor-not-allowed"
                   >
-                    {isClearingOffline ? 'Clearing...' : 'Clear offline data'}
+                    {isClearingOffline ? t('settings.offlineClearing') : t('settings.offlineClear')}
                   </button>
                 )}
               </div>

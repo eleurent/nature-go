@@ -11,11 +11,13 @@ import TopBar from '@/components/ui/TopBar';
 import RuleDivider from '@/components/ui/RuleDivider';
 import { CheckIcon } from '@/components/ui/ArchivalIcons';
 import { folioContainer, folioItem, SPRING_TACTILE } from '@/lib/motion';
+import { useT } from '@/lib/i18n';
 
 export default function CharacterSelectionPage() {
   const router = useRouter();
   const { authState } = useAuth();
   const { profileState, profileMethods } = useUserProfile();
+  const { t } = useT();
   const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +59,7 @@ export default function CharacterSelectionPage() {
       }
     } catch (err) {
       console.error('Failed to update avatar:', err);
-      setError('Could not save your naturalist portrait. Please try again.');
+      setError(t('character.saveError'));
     } finally {
       setIsLoading(false);
     }
@@ -78,11 +80,11 @@ export default function CharacterSelectionPage() {
           className="text-center mb-6"
         >
           <h1 className="text-[28px] font-old-standard tracking-wide text-ink">
-            Choose your naturalist
+            {t('character.title')}
           </h1>
           <RuleDivider className="my-3" width="sm" />
           <p className="font-garamond italic text-base text-ink-soft">
-            Select a portrait for your field journal
+            {t('character.subtitle')}
           </p>
         </motion.div>
 
@@ -106,7 +108,7 @@ export default function CharacterSelectionPage() {
                   setError(null);
                   setSelectedAvatar(name);
                 }}
-                aria-label={`Select naturalist portrait ${name.replace('_', ' ')}`}
+                aria-label={t('character.selectAria', { name: name.replace('_', ' ') })}
                 aria-pressed={isSelected}
                 className={`relative aspect-[3/4] rounded-[3px] p-2 flex items-end justify-center overflow-hidden transition-all duration-200 ${
                   isSelected
@@ -155,7 +157,11 @@ export default function CharacterSelectionPage() {
             disabled={!selectedAvatar || isLoading}
             className="btn-primary text-lg py-3 w-full"
           >
-            {isLoading ? 'Saving...' : hadExistingAvatarRef.current ? 'Save portrait' : 'Continue'}
+            {isLoading
+              ? t('common.saving')
+              : hadExistingAvatarRef.current
+                ? t('character.savePortrait')
+                : t('common.continue')}
           </button>
         </div>
       </div>

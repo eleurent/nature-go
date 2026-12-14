@@ -8,10 +8,12 @@ import { useAuth } from '@/contexts/AuthContext';
 import TopBar from '@/components/ui/TopBar';
 import RuleDivider from '@/components/ui/RuleDivider';
 import { folioContainer, folioItem } from '@/lib/motion';
+import { useT } from '@/lib/i18n';
 
 export default function SignUpPage() {
   const router = useRouter();
   const { authState, authMethods } = useAuth();
+  const { t } = useT();
   const [formData, setFormData] = useState({
     username: '',
     password: '',
@@ -41,12 +43,12 @@ export default function SignUpPage() {
     setError('');
 
     if (formData.password !== formData.confirmPassword) {
-      setError('Passwords do not match.');
+      setError(t('auth.passwordsMismatch'));
       return;
     }
 
     if (formData.password.length < 6) {
-      setError('Password must be at least 6 characters.');
+      setError(t('auth.passwordTooShort'));
       return;
     }
 
@@ -66,7 +68,7 @@ export default function SignUpPage() {
 
   return (
     <div className="page-background min-h-screen flex flex-col">
-      <TopBar onBack={() => router.push('/')} backLabel="Home" />
+      <TopBar onBack={() => router.push('/')} backLabel={t('common.home')} />
 
       <div className="flex-1 flex flex-col items-center justify-center px-5 py-6 pb-12">
         <motion.div
@@ -77,7 +79,7 @@ export default function SignUpPage() {
         >
           <motion.div variants={folioItem} className="text-center mb-6">
             <h1 className="text-3xl font-old-standard tracking-wide text-ink">
-              Create account
+              {t('auth.createAccountTitle')}
             </h1>
             <RuleDivider className="mt-3" width="sm" />
           </motion.div>
@@ -86,7 +88,7 @@ export default function SignUpPage() {
             <motion.div variants={folioItem} className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor="first_name" className="block font-garamond text-base text-ink-soft mb-1">
-                  First name
+                  {t('auth.firstName')}
                 </label>
                 <input
                   id="first_name"
@@ -100,7 +102,7 @@ export default function SignUpPage() {
               </div>
               <div>
                 <label htmlFor="last_name" className="block font-garamond text-base text-ink-soft mb-1">
-                  Last name
+                  {t('auth.lastName')}
                 </label>
                 <input
                   id="last_name"
@@ -116,7 +118,7 @@ export default function SignUpPage() {
 
             <motion.div variants={folioItem}>
               <label htmlFor="username" className="block font-garamond text-base text-ink-soft mb-1">
-                Username
+                {t('auth.username')}
               </label>
               <input
                 id="username"
@@ -134,7 +136,7 @@ export default function SignUpPage() {
 
             <motion.div variants={folioItem}>
               <label htmlFor="password" className="block font-garamond text-base text-ink-soft mb-1">
-                Password
+                {t('auth.password')}
               </label>
               <input
                 id="password"
@@ -150,7 +152,7 @@ export default function SignUpPage() {
 
             <motion.div variants={folioItem}>
               <label htmlFor="confirmPassword" className="block font-garamond text-base text-ink-soft mb-1">
-                Confirm password
+                {t('auth.confirmPassword')}
               </label>
               <input
                 id="confirmPassword"
@@ -180,14 +182,14 @@ export default function SignUpPage() {
               className="btn-primary text-lg py-3 mt-2 w-full"
               disabled={isLoading}
             >
-              {isLoading ? 'Creating account...' : 'Create account'}
+              {isLoading ? t('auth.creatingAccount') : t('landing.createAccount')}
             </motion.button>
           </form>
 
           <motion.p variants={folioItem} className="text-center mt-6 font-garamond text-base text-ink-soft">
-            Already have an account?{' '}
+            {t('auth.alreadyHaveAccount')}{' '}
             <Link href="/signin" className="text-oxblood font-medium underline underline-offset-4 hover:text-oxblood-dark">
-              Sign in
+              {t('landing.signIn')}
             </Link>
           </motion.p>
         </motion.div>

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeftIcon, CloseIcon } from './ArchivalIcons';
 import { SPRING_TACTILE } from '@/lib/motion';
+import { useT } from '@/lib/i18n';
 
 interface TopBarProps {
   onBack?: () => void;
@@ -22,13 +23,16 @@ interface TopBarProps {
  */
 export default function TopBar({
   onBack,
-  backLabel = 'Back',
+  backLabel,
   backVariant = 'arrow',
   title,
   rightSlot,
   floating = false,
   className = '',
 }: TopBarProps) {
+  const { t } = useT();
+  const resolvedBackLabel = backLabel ?? t('common.back');
+  const closeLabel = t('common.close');
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
@@ -53,7 +57,7 @@ export default function TopBar({
                 whileTap={{ scale: 0.95 }}
                 transition={SPRING_TACTILE}
                 onClick={onBack}
-                aria-label={backVariant === 'close' ? 'Close' : backLabel}
+                aria-label={backVariant === 'close' ? closeLabel : resolvedBackLabel}
                 className="btn-pill-nav"
               >
                 {backVariant === 'close' ? (
@@ -61,7 +65,7 @@ export default function TopBar({
                 ) : (
                   <>
                     <ArrowLeftIcon size={15} />
-                    <span>{backLabel}</span>
+                    <span>{resolvedBackLabel}</span>
                   </>
                 )}
               </motion.button>
@@ -94,7 +98,7 @@ export default function TopBar({
                 whileTap={{ scale: 0.94 }}
                 transition={SPRING_TACTILE}
                 onClick={onBack}
-                aria-label={backVariant === 'close' ? 'Close' : backLabel}
+                aria-label={backVariant === 'close' ? closeLabel : resolvedBackLabel}
                 className="inline-flex items-center gap-1.5 py-1 pr-2 -ml-1 font-garamond text-[17px] text-ink/85 hover:text-oxblood transition-colors"
               >
                 {backVariant === 'close' ? (
@@ -102,7 +106,7 @@ export default function TopBar({
                 ) : (
                   <>
                     <ArrowLeftIcon size={16} />
-                    <span>{backLabel}</span>
+                    <span>{resolvedBackLabel}</span>
                   </>
                 )}
               </motion.button>

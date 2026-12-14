@@ -1,3 +1,5 @@
+import { Language, translate } from '@/lib/i18nCore';
+
 export interface RarityTheme {
   label: string;
   text: string;
@@ -51,10 +53,31 @@ export const RARITY_THEMES: Record<string, RarityTheme> = {
   },
 };
 
-export function getRarityTheme(rarity?: string | null): RarityTheme {
-  if (!rarity) return RARITY_THEMES.Common;
-  return RARITY_THEMES[rarity] || {
-    ...RARITY_THEMES.Common,
-    label: rarity.charAt(0).toUpperCase() + rarity.slice(1).toLowerCase(),
+export function getRarityLabel(rarity?: string | null, language: Language = 'en'): string {
+  if (!rarity) return translate(language, 'rarity.common');
+  switch (rarity) {
+    case 'Very Common':
+      return translate(language, 'rarity.veryCommon');
+    case 'Common':
+      return translate(language, 'rarity.common');
+    case 'Uncommon':
+      return translate(language, 'rarity.uncommon');
+    case 'Rare':
+      return translate(language, 'rarity.rare');
+    case 'Legendary':
+      return translate(language, 'rarity.legendary');
+    default:
+      return rarity.charAt(0).toUpperCase() + rarity.slice(1).toLowerCase();
+  }
+}
+
+export function getRarityTheme(
+  rarity?: string | null,
+  language: Language = 'en'
+): RarityTheme {
+  const base = rarity ? RARITY_THEMES[rarity] || RARITY_THEMES.Common : RARITY_THEMES.Common;
+  return {
+    ...base,
+    label: getRarityLabel(rarity, language),
   };
 }

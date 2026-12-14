@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { storage } from './storage';
+import { getCurrentLanguage, Language, setCurrentLanguage } from './i18nCore';
 
 const isLocalHostname = (hostname: string): boolean => {
   if (
@@ -44,6 +45,23 @@ let onUnauthorizedCallback: (() => void) | null = null;
 export const setOnUnauthorized = (cb: (() => void) | null) => {
   onUnauthorizedCallback = cb;
 };
+
+export const setApiLanguage = (lang: Language) => {
+  setCurrentLanguage(lang);
+  api.defaults.headers.common['Accept-Language'] = lang;
+};
+
+api.interceptors.request.use((config) => {
+  const lang = getCurrentLanguage();
+  if (config.headers) {
+    if (typeof (config.headers as { set?: unknown }).set === 'function') {
+      (config.headers as { set: (k: string, v: string) => void }).set('Accept-Language', lang);
+    } else {
+      (config.headers as Record<string, string>)['Accept-Language'] = lang;
+    }
+  }
+  return config;
+});
 
 api.interceptors.response.use(
   (response) => response,

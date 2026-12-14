@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNotifications } from '@/contexts/NotificationContext';
 import { SPRING_TACTILE } from '@/lib/motion';
+import { useT } from '@/lib/i18n';
 
 interface NotificationBellProps {
   className?: string;
@@ -14,6 +15,7 @@ interface NotificationBellProps {
 
 export default function NotificationBell({ className = '', subtle = false }: NotificationBellProps) {
   const { unreadCount } = useNotifications();
+  const { t } = useT();
 
   return (
     <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.93 }} transition={SPRING_TACTILE}>
@@ -21,8 +23,8 @@ export default function NotificationBell({ className = '', subtle = false }: Not
         href="/notifications"
         aria-label={
           unreadCount > 0
-            ? `Dispatches (${unreadCount} unread)`
-            : 'Dispatches'
+            ? t('notifications.bellUnreadAria', { count: unreadCount })
+            : t('notifications.bellAria')
         }
         className={`relative inline-flex items-center justify-center rounded-full transition-colors ${
           subtle

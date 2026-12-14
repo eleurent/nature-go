@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { getRarityTheme } from '@/lib/rarity';
+import { useT } from '@/lib/i18n';
 
 interface RarityBadgeProps {
   rarity?: string | null;
@@ -14,8 +15,9 @@ export default function RarityBadge({
   size = 'md',
   className = '',
 }: RarityBadgeProps) {
+  const { language } = useT();
   if (!rarity) return null;
-  const theme = getRarityTheme(rarity);
+  const theme = getRarityTheme(rarity, language);
 
   return (
     <span

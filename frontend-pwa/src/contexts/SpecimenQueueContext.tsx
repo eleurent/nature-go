@@ -12,6 +12,7 @@ import React, {
 } from 'react';
 import axios from 'axios';
 import { api, endpoints } from '@/lib/api';
+import { getCurrentLanguage, translate } from '@/lib/i18nCore';
 import { useAuth } from '@/contexts/AuthContext';
 import type { ObservationData } from '@/contexts/ObservationContext';
 import {
@@ -84,9 +85,10 @@ const SpecimenQueueContext = createContext<SpecimenQueueContextType | undefined>
 );
 
 function extractApiError(err: unknown): string {
+  const lang = getCurrentLanguage();
   if (axios.isAxiosError(err)) {
     if (!err.response) {
-      return 'Network unavailable. Retry once connected.';
+      return translate(lang, 'queue.errNetwork');
     }
     const data = err.response.data;
     if (data && typeof data === 'object') {
@@ -96,14 +98,14 @@ function extractApiError(err: unknown): string {
       if (typeof errorField === 'string' && errorField.trim()) return errorField;
     }
     if (err.response.status === 429) {
-      return 'Too many requests — please wait a moment and try again.';
+      return translate(lang, 'queue.errRateLimit');
     }
     if (err.response.status >= 500) {
-      return 'Identification service temporarily unavailable.';
+      return translate(lang, 'queue.errServer');
     }
-    return `Identification failed (HTTP ${err.response.status}).`;
+    return translate(lang, 'queue.errHttp', { status: err.response.status });
   }
-  return err instanceof Error ? err.message : 'Could not identify this photo.';
+  return err instanceof Error ? err.message : translate(lang, 'queue.errGeneric');
 }
 
 const BATCH_PACING_MS = 350;
@@ -173,7 +175,7 @@ export function SpecimenQueueProvider({ children }: { children: ReactNode }) {
       }
 
       if (!imageBlob) {
-        throw new Error('No photo provided.');
+        throw new Error(translate(getCurrentLanguage(), 'queue.errNoPhoto'));
       }
 
       const specimen: QueuedSpecimen = {
@@ -242,14 +244,15 @@ export function SpecimenQueueProvider({ children }: { children: ReactNode }) {
   );
 
   const identifyOne = useCallback(async (id: string): Promise<IdentifyOneResult> => {
+    const lang = getCurrentLanguage();
     if (identifyingIdsRef.current.has(id)) {
-      return { ok: false, error: 'Already identifying this observation.' };
+      return { ok: false, error: translate(lang, 'queue.errAlreadyIdentifying') };
     }
 
     const item =
       itemsRef.current.find((entry) => entry.id === id) ?? (await getSpecimen(id));
     if (!item) {
-      return { ok: false, error: 'Pending observation not found.' };
+      return { ok: false, error: translate(lang, 'queue.errNotFound') };
     }
 
     if (item.status === 'ready' && item.identificationResponse) {
@@ -264,12 +267,12 @@ export function SpecimenQueueProvider({ children }: { children: ReactNode }) {
       return {
         ok: false,
         needsLocation: true,
-        error: 'Pin a location before identifying.',
+        error: translate(lang, 'queue.errNeedsLocation'),
       };
     }
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      return { ok: false, error: 'Offline — reconnect to identify.' };
+      return { ok: false, error: translate(lang, 'queue.errOffline') };
     }
 
     identifyingIdsRef.current.add(id);

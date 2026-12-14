@@ -8,10 +8,12 @@ import { useAuth } from '@/contexts/AuthContext';
 import TopBar from '@/components/ui/TopBar';
 import RuleDivider from '@/components/ui/RuleDivider';
 import { folioContainer, folioItem } from '@/lib/motion';
+import { useT } from '@/lib/i18n';
 
 export default function SignInPage() {
   const router = useRouter();
   const { authState, authMethods } = useAuth();
+  const { t } = useT();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -39,7 +41,7 @@ export default function SignInPage() {
 
   return (
     <div className="page-background min-h-screen flex flex-col">
-      <TopBar onBack={() => router.push('/')} backLabel="Home" />
+      <TopBar onBack={() => router.push('/')} backLabel={t('common.home')} />
 
       <div className="flex-1 flex flex-col items-center justify-center px-5 pb-12 pt-4">
         <motion.div
@@ -50,7 +52,7 @@ export default function SignInPage() {
         >
           <motion.div variants={folioItem} className="text-center mb-7">
             <h1 className="text-3xl font-old-standard tracking-wide text-ink">
-              Sign in
+              {t('auth.signInTitle')}
             </h1>
             <RuleDivider className="mt-3" width="sm" />
           </motion.div>
@@ -58,7 +60,7 @@ export default function SignInPage() {
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <motion.div variants={folioItem}>
               <label htmlFor="username" className="block font-garamond text-base text-ink-soft mb-1">
-                Username
+                {t('auth.username')}
               </label>
               <input
                 id="username"
@@ -75,7 +77,7 @@ export default function SignInPage() {
 
             <motion.div variants={folioItem}>
               <label htmlFor="password" className="block font-garamond text-base text-ink-soft mb-1">
-                Password
+                {t('auth.password')}
               </label>
               <input
                 id="password"
@@ -104,14 +106,14 @@ export default function SignInPage() {
               className="btn-primary text-lg py-3 mt-2 w-full"
               disabled={isLoading}
             >
-              {isLoading ? 'Signing in...' : 'Sign in'}
+              {isLoading ? t('auth.signingIn') : t('landing.signIn')}
             </motion.button>
           </form>
 
           <motion.p variants={folioItem} className="text-center mt-6 font-garamond text-base text-ink-soft">
-            New here?{' '}
+            {t('auth.newHere')}{' '}
             <Link href="/signup" className="text-oxblood font-medium underline underline-offset-4 hover:text-oxblood-dark">
-              Create an account
+              {t('auth.createAnAccount')}
             </Link>
           </motion.p>
         </motion.div>

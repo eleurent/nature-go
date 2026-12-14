@@ -9,10 +9,12 @@ import { useAuth } from '@/contexts/AuthContext';
 import RuleDivider from '@/components/ui/RuleDivider';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { folioContainer, folioItem, EASE_FOLIO } from '@/lib/motion';
+import { useT } from '@/lib/i18n';
 
 export default function LandingPage() {
   const router = useRouter();
   const { authState } = useAuth();
+  const { t } = useT();
 
   useEffect(() => {
     if (authState.userToken) {
@@ -23,7 +25,7 @@ export default function LandingPage() {
   if (authState.isLoading) {
     return (
       <div className="page-background flex items-center justify-center">
-        <LoadingSpinner label="Opening journal..." />
+        <LoadingSpinner label={t('landing.openingJournal')} />
       </div>
     );
   }
@@ -54,7 +56,7 @@ export default function LandingPage() {
           variants={folioItem}
           className="font-old-standard text-[11px] uppercase tracking-[0.3em] text-ink-muted"
         >
-          Natural history · {naturalistYear}
+          {t('landing.eyebrow', { year: naturalistYear })}
         </motion.p>
 
         <div className="w-full max-w-[290px] my-auto py-8">
@@ -64,7 +66,7 @@ export default function LandingPage() {
           >
             <Image
               src="/images/logo-leaf.png"
-              alt="Nature GO leaf emblem"
+              alt={t('landing.logoAlt')}
               width={96}
               height={112}
               className="object-contain drop-shadow-[0_3px_8px_rgba(36,25,17,0.12)]"
@@ -87,7 +89,7 @@ export default function LandingPage() {
             variants={folioItem}
             className="text-[19px] font-garamond italic text-ink-soft leading-relaxed mb-9"
           >
-            Identify birds and plants in the wild, and keep your own field collection.
+            {t('landing.tagline')}
           </motion.p>
 
           <motion.div
@@ -96,10 +98,10 @@ export default function LandingPage() {
             className="flex flex-col gap-3 w-full"
           >
             <Link href="/signin" className="btn-primary text-lg py-3 w-full">
-              Sign in
+              {t('landing.signIn')}
             </Link>
             <Link href="/signup" className="btn-secondary text-lg py-3 w-full">
-              Create account
+              {t('landing.createAccount')}
             </Link>
           </motion.div>
         </div>
@@ -108,7 +110,7 @@ export default function LandingPage() {
           variants={folioItem}
           className="font-garamond italic text-xs tracking-[0.14em] text-ink-muted"
         >
-          Oxford · Field journal
+          {t('landing.footer')}
         </motion.p>
       </motion.main>
     </div>
