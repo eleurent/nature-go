@@ -3,10 +3,14 @@ import logging
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
-from django.db.models import Min
+from django.db.models import Min, Q
 
 from generation.gemini import generate_image
-from generation.illustration_generation import generate_user_illustration
+from generation.illustration_generation import (
+    generate_user_illustration,
+    prepare_user_illustration_job,
+    save_user_illustration_bytes,
+)
 from observation.models import Observation, Species, UserSpeciesIllustration
 
 logger = logging.getLogger(__name__)
@@ -93,8 +97,14 @@ class Command(BaseCommand):
         total_generated = 0
         total_skipped = 0
         total_failed = 0
+        dry_run_planned = 0
 
         for user in users:
+            if limit is not None:
+                used = dry_run_planned if dry_run else total_generated
+                if used >= limit:
+                    break
+
             obs_qs = Observation.objects.filter(
                 user=user, species__isnull=False
             ).exclude(image="")
@@ -104,7 +114,12 @@ class Command(BaseCommand):
             species_ids = obs_qs.values_list("species_id", flat=True).distinct()
             species_qs = (
                 Species.objects.filter(id__in=species_ids)
-                .annotate(first_seen=Min("observation__datetime"))
+                .annotate(
+                    first_seen=Min(
+                        "observation__datetime",
+                        filter=Q(observation__user=user),
+                    )
+                )
                 .order_by("-first_seen", "id")
             )
             species_list = list(species_qs)
@@ -118,20 +133,23 @@ class Command(BaseCommand):
             )
 
             to_process = []
+            user_skipped = 0
             for sp in species_list:
                 if not force and sp.id in existing_ids:
                     total_skipped += 1
+                    user_skipped += 1
                     continue
                 to_process.append(sp)
 
             if limit is not None:
-                remaining = max(0, limit - total_generated)
+                used = dry_run_planned if dry_run else total_generated
+                remaining = max(0, limit - used)
                 to_process = to_process[:remaining]
 
             self.stdout.write(
                 f"User '{user.username}': {len(species_list)} observed species "
                 f"({len(to_process)} to {'regenerate' if force else 'generate'}, "
-                f"{len(species_list) - len(to_process) if limit is None else len(existing_ids) if not force else 0} skipped)."
+                f"{user_skipped} skipped)."
             )
 
             if dry_run:
@@ -140,26 +158,24 @@ class Command(BaseCommand):
                     self.stdout.write(
                         f"  [DRY RUN] [{idx}/{len(to_process)}] {action} {sp} ({sp.scientificNameWithoutAuthor})"
                     )
+                dry_run_planned += len(to_process)
                 continue
 
             if not to_process:
                 continue
 
-            def _run_one(sp):
-                return sp, generate_user_illustration(
-                    generate_image,
-                    user=user,
-                    species=sp,
-                    force=force,
-                )
-
-            if workers == 1:
+            if workers == 1 or len(to_process) <= 1:
                 for idx, sp in enumerate(to_process, start=1):
                     self.stdout.write(
                         f"  [{idx}/{len(to_process)}] Generating sketch for {sp}..."
                     )
                     try:
-                        _, result = _run_one(sp)
+                        result = generate_user_illustration(
+                            generate_image,
+                            user=user,
+                            species=sp,
+                            force=force,
+                        )
                         if result:
                             total_generated += 1
                             self.stdout.write(
@@ -176,33 +192,76 @@ class Command(BaseCommand):
                             self.style.ERROR(f"    Error for {sp}: {e}")
                         )
             else:
+                # Prepare all DB reads and prompts on the main thread; run only
+                # Gemini image HTTP calls in worker threads; write SQLite sequentially
+                # on the main thread.
+                jobs = []
+                for sp in to_process:
+                    existing, resolved_obs, image_path, prompt_text = (
+                        prepare_user_illustration_job(
+                            user=user,
+                            species=sp,
+                            force=force,
+                        )
+                    )
+                    if resolved_obs is None:
+                        if existing is not None:
+                            total_skipped += 1
+                        else:
+                            total_failed += 1
+                            self.stdout.write(
+                                self.style.WARNING(f"  Skipped (missing photo): {sp}")
+                            )
+                        continue
+                    jobs.append((sp, existing, resolved_obs, image_path, prompt_text))
+
+                if not jobs:
+                    continue
+
                 completed = 0
                 with ThreadPoolExecutor(max_workers=workers) as executor:
-                    futures = {executor.submit(_run_one, sp): sp for sp in to_process}
+                    futures = {
+                        executor.submit(
+                            generate_image,
+                            prompt_text,
+                            reference_image_path=image_path,
+                        ): (sp, existing, resolved_obs)
+                        for sp, existing, resolved_obs, image_path, prompt_text in jobs
+                    }
                     for future in as_completed(futures):
-                        sp = futures[future]
+                        sp, existing, resolved_obs = futures[future]
                         completed += 1
                         try:
-                            _, result = future.result()
+                            raw_bytes = future.result()
+                            if raw_bytes:
+                                result = save_user_illustration_bytes(
+                                    user=user,
+                                    species=sp,
+                                    observation=resolved_obs,
+                                    raw_bytes=raw_bytes,
+                                    existing=existing,
+                                )
+                            else:
+                                result = None
                             if result:
                                 total_generated += 1
                                 self.stdout.write(
                                     self.style.SUCCESS(
-                                        f"  [{completed}/{len(to_process)}] OK: {sp} -> {result.illustration.name}"
+                                        f"  [{completed}/{len(jobs)}] OK: {sp} -> {result.illustration.name}"
                                     )
                                 )
                             else:
                                 total_failed += 1
                                 self.stdout.write(
                                     self.style.WARNING(
-                                        f"  [{completed}/{len(to_process)}] Failed: {sp}"
+                                        f"  [{completed}/{len(jobs)}] Failed: {sp}"
                                     )
                                 )
                         except Exception as e:
                             total_failed += 1
                             self.stdout.write(
                                 self.style.ERROR(
-                                    f"  [{completed}/{len(to_process)}] Error for {sp}: {e}"
+                                    f"  [{completed}/{len(jobs)}] Error for {sp}: {e}"
                                 )
                             )
 

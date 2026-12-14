@@ -1,12 +1,14 @@
+import tempfile
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from notifications.models import Notification
-from notifications.services import notify_level_up
+from notifications.services import notify_level_up, notify_new_species
 from observation.models import Observation, Species
 from university.models import MultipleChoiceQuestion, Quiz
 from user_profile.models import Profile
@@ -120,9 +122,26 @@ class NotificationAPITests(APITestCase):
         self.assertEqual(notif.title, 'Reached Level 11!')
         self.assertEqual(notif.message.count('Distinguished Professor'), 1)
 
+    def test_notify_new_species_uses_correct_indefinite_article(self):
+        species = Species.objects.create(
+            type=Species.BIRD_TYPE,
+            scientificNameWithoutAuthor='Ardea cinerea',
+            commonNames=['Grey Heron'],
+            genus='Ardea',
+            family='Ardeidae',
+        )
+        uncommon_notif = notify_new_species(self.user, species, rarity='Uncommon')
+        self.assertIn('Discovered an uncommon bird', uncommon_notif.message)
+
+        rare_notif = notify_new_species(self.user, species, rarity='Rare')
+        self.assertIn('Discovered a rare bird', rare_notif.message)
+
 
 class ProgressionNotificationTests(APITestCase):
     def setUp(self):
+        self._tmp_media = tempfile.TemporaryDirectory()
+        self._media_override = override_settings(MEDIA_ROOT=self._tmp_media.name)
+        self._media_override.enable()
         self.user = User.objects.create_user(
             username='darwin', password='StrongPassword123!'
         )
@@ -138,6 +157,10 @@ class ProgressionNotificationTests(APITestCase):
             family='Columbidae',
             rarity_gpt=3.5,  # Uncommon -> 10 XP + 50 New = 60 XP (enough for Level 1 -> Level 2 at 70? Wait: level_xp(2)=70)
         )
+
+    def tearDown(self):
+        self._media_override.disable()
+        self._tmp_media.cleanup()
 
     @patch('observation.views.rate_observation_rarity')
     def test_observation_confirm_creates_level_badge_species_and_milestone_notifications(self, _mock_rate):

@@ -1,12 +1,14 @@
 """Context-aware rarity scoring using Gemini with regional/seasonal caching."""
 
 from datetime import datetime
+import inspect
 import json
 import logging
 import math
 import typing as tp
 
 from django.db import IntegrityError
+from pydantic import BaseModel
 
 from generation.prompts.rarity_prompt import OBSERVATION_RARITY_PROMPT
 from observation.models import (
@@ -35,6 +37,28 @@ RARE_THRESHOLD = 3.00
 LEGENDARY_THRESHOLD = 3.70
 LEGENDARY_MIN_SCARCITY = 3.5
 VAGRANT_MIN_SCARCITY = 4.0
+
+
+class RarityRatingResponse(BaseModel):
+    local_scarcity: float
+    encounter_difficulty: float
+    charisma: float
+    is_vagrant: bool
+    reason: str
+
+
+def _supports_response_schema(fn: tp.Callable) -> bool:
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return False
+    return (
+        "response_schema" in sig.parameters
+        or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD
+            for p in sig.parameters.values()
+        )
+    )
 
 
 def _clamp(value: float, low: float = 1.0, high: float = 5.0) -> float:
@@ -177,20 +201,35 @@ def parse_rarity_response(raw_text: str) -> tp.Optional[dict]:
     if not isinstance(payload, dict):
         return None
 
+    raw_scarcity = payload.get("local_scarcity")
+    raw_difficulty = payload.get("encounter_difficulty")
+    raw_charisma = payload.get("charisma")
+    if (
+        isinstance(raw_scarcity, bool)
+        or isinstance(raw_difficulty, bool)
+        or isinstance(raw_charisma, bool)
+    ):
+        logger.warning("Boolean rarity sub-scores rejected in response.")
+        return None
+
     try:
-        local_scarcity = _clamp(float(payload["local_scarcity"]))
-        encounter_difficulty = _clamp(float(payload["encounter_difficulty"]))
-        charisma = _clamp(float(payload["charisma"]))
+        parsed_scarcity = float(payload["local_scarcity"])
+        parsed_difficulty = float(payload["encounter_difficulty"])
+        parsed_charisma = float(payload["charisma"])
     except (KeyError, TypeError, ValueError) as exc:
         logger.warning("Invalid rarity sub-scores in response: %s", exc)
         return None
 
     if not (
-        math.isfinite(local_scarcity)
-        and math.isfinite(encounter_difficulty)
-        and math.isfinite(charisma)
+        math.isfinite(parsed_scarcity)
+        and math.isfinite(parsed_difficulty)
+        and math.isfinite(parsed_charisma)
     ):
         return None
+
+    local_scarcity = _clamp(parsed_scarcity)
+    encounter_difficulty = _clamp(parsed_difficulty)
+    charisma = _clamp(parsed_charisma)
 
     raw_vagrant = payload.get("is_vagrant", False)
     if isinstance(raw_vagrant, str):
@@ -240,27 +279,12 @@ def build_rarity_prompt(
     )
 
 
-def get_or_create_regional_rarity(
-    species: Species,
-    location: tp.Any = None,
-    dt: tp.Optional[datetime] = None,
-    generate_text_fn: tp.Optional[tp.Callable[[str], str]] = None,
-    force: bool = False,
-) -> tp.Optional[RegionalRarity]:
-    """Fetch cached RegionalRarity or generate one via Gemini."""
-    region_key, bucket_coords = bucket_location(location)
-    latitude = bucket_coords[0] if bucket_coords is not None else None
-    season = get_season(dt, latitude=latitude)
-
-    if not force:
-        cached = RegionalRarity.objects.filter(
-            species=species,
-            region_key=region_key,
-            season=season,
-        ).first()
-        if cached is not None:
-            return cached
-
+def fetch_rarity_scores(
+    prompt: str,
+    generate_text_fn: tp.Optional[tp.Callable] = None,
+    label: str = "",
+) -> tp.Optional[dict]:
+    """Call Gemini (pure HTTP, no DB access) and parse rarity sub-scores."""
     if generate_text_fn is None:
         try:
             from generation.gemini import generate_text as default_generate_text
@@ -269,23 +293,31 @@ def get_or_create_regional_rarity(
             logger.warning("Gemini client unavailable for rarity scoring: %s", exc)
             return None
 
-    prompt = build_rarity_prompt(species, bucket_coords, season)
     try:
-        raw_response = generate_text_fn(prompt)
+        if _supports_response_schema(generate_text_fn):
+            raw_response = generate_text_fn(
+                prompt, response_schema=RarityRatingResponse
+            )
+        else:
+            raw_response = generate_text_fn(prompt)
     except Exception as exc:
         logger.warning(
-            "Gemini rarity scoring failed for %s (%s, %s): %s",
-            species,
-            region_key,
-            season,
+            "Gemini rarity scoring failed%s: %s",
+            f" for {label}" if label else "",
             exc,
         )
         return None
 
-    parsed = parse_rarity_response(raw_response)
-    if parsed is None:
-        return None
+    return parse_rarity_response(raw_response)
 
+
+def save_regional_rarity(
+    species: Species,
+    region_key: str,
+    season: str,
+    parsed: dict,
+) -> tp.Optional[RegionalRarity]:
+    """Persist parsed rarity sub-scores to RegionalRarity (main-thread DB write)."""
     try:
         regional_rarity, _ = RegionalRarity.objects.update_or_create(
             species=species,
@@ -300,6 +332,40 @@ def get_or_create_regional_rarity(
             season=season,
         ).first()
     return regional_rarity
+
+
+def get_or_create_regional_rarity(
+    species: Species,
+    location: tp.Any = None,
+    dt: tp.Optional[datetime] = None,
+    generate_text_fn: tp.Optional[tp.Callable[[str], str]] = None,
+    force: bool = False,
+) -> tp.Optional[RegionalRarity]:
+    """Fetch cached RegionalRarity or generate one via Gemini."""
+    coords = parse_coordinates(location)
+    region_key, bucket_coords = bucket_location(location)
+    latitude = coords[0] if coords is not None else None
+    season = get_season(dt, latitude=latitude)
+
+    if not force:
+        cached = RegionalRarity.objects.filter(
+            species=species,
+            region_key=region_key,
+            season=season,
+        ).first()
+        if cached is not None:
+            return cached
+
+    prompt = build_rarity_prompt(species, bucket_coords, season)
+    parsed = fetch_rarity_scores(
+        prompt,
+        generate_text_fn=generate_text_fn,
+        label=f"{species} ({region_key}, {season})",
+    )
+    if parsed is None:
+        return None
+
+    return save_regional_rarity(species, region_key, season, parsed)
 
 
 def rate_observation_rarity(

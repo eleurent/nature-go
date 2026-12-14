@@ -87,12 +87,12 @@ class Species(models.Model):
             return RARITY_LEGENDARY
 
         if self.type == self.INSECT_TYPE:
-            # Insect Gemini identification prompt uses a 1.0-5.0 scale.
-            if rgpt <= 3.4:
+            # Insect Gemini identification prompt & CSV use a 1.0-5.0 scale.
+            if rgpt <= 2.6:
                 return RARITY_COMMON
-            elif rgpt <= 3.8:
+            elif rgpt <= 3.3:
                 return RARITY_UNCOMMON
-            elif rgpt <= 4.6:
+            elif rgpt <= 4.2:
                 return RARITY_RARE
             return RARITY_LEGENDARY
 

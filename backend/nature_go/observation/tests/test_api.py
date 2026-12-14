@@ -222,3 +222,46 @@ class ObservationUpdateValidationTests(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         mock_gen.assert_not_called()
         mock_save.assert_not_called()
+
+    @patch('observation.views.gemini.gemini_identify_insect')
+    @patch('observation.views.gemini.gemini_identify_few_shot')
+    def test_create_preserves_client_datetime_and_passes_observed_at(
+        self, mock_bird_id, mock_insect_id
+    ):
+        from datetime import datetime, timezone
+
+        mock_bird_id.return_value = IdentificationResponse(candidates=[], raw_response='[]')
+        mock_insect_id.return_value = IdentificationResponse(candidates=[], raw_response='[]')
+        img_b64 = base64.b64encode(_make_jpeg_bytes()).decode('ascii')
+        captured_iso = '2026-03-14T08:15:00Z'
+        expected_dt = datetime(2026, 3, 14, 8, 15, 0, tzinfo=timezone.utc)
+
+        bird_resp = self.client.post(
+            '/api/species/observation/',
+            {
+                'image': img_b64,
+                'type': Species.BIRD_TYPE,
+                'organ': 'whole',
+                'datetime': captured_iso,
+            },
+            format='json',
+        )
+        self.assertEqual(bird_resp.status_code, status.HTTP_201_CREATED)
+        bird_obs = Observation.objects.get(pk=bird_resp.data['id'])
+        self.assertEqual(bird_obs.datetime, expected_dt)
+        self.assertEqual(mock_bird_id.call_args.kwargs['observed_at'], expected_dt)
+
+        insect_resp = self.client.post(
+            '/api/species/observation/',
+            {
+                'image': img_b64,
+                'type': Species.INSECT_TYPE,
+                'organ': 'whole',
+                'datetime': captured_iso,
+            },
+            format='json',
+        )
+        self.assertEqual(insect_resp.status_code, status.HTTP_201_CREATED)
+        insect_obs = Observation.objects.get(pk=insect_resp.data['id'])
+        self.assertEqual(insect_obs.datetime, expected_dt)
+        self.assertEqual(mock_insect_id.call_args.kwargs['observed_at'], expected_dt)
