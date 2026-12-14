@@ -7,6 +7,14 @@ import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocation } from '@/contexts/LocationContext';
 import { api, endpoints } from '@/lib/api';
+import {
+  MAP_TILE_ATTRIBUTION,
+  MAP_TILE_CROSS_ORIGIN,
+  MAP_TILE_MAX_ZOOM,
+  MAP_TILE_REFERRER_POLICY,
+  MAP_TILE_SUBDOMAINS,
+  MAP_TILE_URL,
+} from '@/lib/map';
 import TopBar from '@/components/ui/TopBar';
 
 const MapContainer = dynamic(
@@ -202,8 +210,12 @@ export default function MapPage() {
             {userLocation && <ChangeView center={userLocation} zoom={10} />}
             <TileLayer
               className="archival-map-tiles"
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              attribution={MAP_TILE_ATTRIBUTION}
+              url={MAP_TILE_URL}
+              subdomains={MAP_TILE_SUBDOMAINS}
+              maxZoom={MAP_TILE_MAX_ZOOM}
+              crossOrigin={MAP_TILE_CROSS_ORIGIN}
+              referrerPolicy={MAP_TILE_REFERRER_POLICY}
             />
             {validObservations.map((obs) => (
               <Marker
