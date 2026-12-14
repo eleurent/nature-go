@@ -1,41 +1,89 @@
 import json
-import requests
+import logging
 import os
 import requests
 from observation.models import Species, IdentificationCandidate, IdentificationResponse
+
+logger = logging.getLogger(__name__)
 
 PLANTNET_API_KEY = os.environ.get('PLANTNET_API_KEY', None)
 
 
 def parse_plantnet(plantnet_response: dict) -> IdentificationResponse:
     candidates = []
-    for result in plantnet_response['results']:
-        species_data = result['species']
-        species_data = dict(
-            type=Species.PLANT_TYPE,
-            scientificNameWithoutAuthor=species_data['scientificNameWithoutAuthor'],
-            scientificNameAuthorship=species_data['scientificNameAuthorship'],
-            commonNames=species_data['commonNames'],
-            genus=species_data['genus']['scientificNameWithoutAuthor'],
-            family=species_data['family']['scientificNameWithoutAuthor'],
+    for result in (plantnet_response or {}).get('results', []):
+        raw_species = result.get('species') or {}
+        sci_name = (raw_species.get('scientificNameWithoutAuthor') or '').strip()
+        if not sci_name:
+            continue
+
+        authorship = (raw_species.get('scientificNameAuthorship') or '').strip()
+        common_names = [
+            name for name in (raw_species.get('commonNames') or [])
+            if isinstance(name, str) and name.strip()
+        ]
+        genus = ((raw_species.get('genus') or {}).get('scientificNameWithoutAuthor') or '').strip()
+        family = ((raw_species.get('family') or {}).get('scientificNameWithoutAuthor') or '').strip()
+        gbif_id = str((result.get('gbif') or {}).get('id') or '').strip()
+        powo_id = str((result.get('powo') or {}).get('id') or '').strip()
+
+        species, created = Species.objects.get_or_create(
+            scientificNameWithoutAuthor=sci_name,
+            defaults={
+                'type': Species.PLANT_TYPE,
+                'scientificNameAuthorship': authorship,
+                'commonNames': common_names,
+                'genus': genus,
+                'family': family,
+                'gbif_id': gbif_id,
+                'powo_id': powo_id,
+            },
         )
-        species, created = Species.objects.update_or_create(
-            scientificNameWithoutAuthor=species_data['scientificNameWithoutAuthor'],
-            defaults=species_data)
+        if not created:
+            if species.type != Species.PLANT_TYPE:
+                logger.warning(
+                    'Skipping PlantNet homonym %r (existing type=%s, expected=%s)',
+                    sci_name,
+                    species.type,
+                    Species.PLANT_TYPE,
+                )
+                continue
+            updated_fields = []
+            if not species.commonNames and common_names:
+                species.commonNames = common_names
+                updated_fields.append('commonNames')
+            if not species.scientificNameAuthorship and authorship:
+                species.scientificNameAuthorship = authorship
+                updated_fields.append('scientificNameAuthorship')
+            if not species.genus and genus:
+                species.genus = genus
+                updated_fields.append('genus')
+            if not species.family and family:
+                species.family = family
+                updated_fields.append('family')
+            if not species.gbif_id and gbif_id:
+                species.gbif_id = gbif_id
+                updated_fields.append('gbif_id')
+            if not species.powo_id and powo_id:
+                species.powo_id = powo_id
+                updated_fields.append('powo_id')
+            if updated_fields:
+                species.save(update_fields=updated_fields)
+
         candidates.append(IdentificationCandidate(species=species, confidence=result['score']))
     return IdentificationResponse(candidates=candidates)
 
 
 def plantnet_identify(image_path: str, organ: str, mock: bool = False):
-    """Identify a plant though the plantnet API
+    """Identify a plant through the PlantNet API.
 
     Args:
         image_path (str): path to an image file
-        organ (str): organ depicted in the image, in [leaf, flower, fruit, bark]
+        organ (str): organ depicted in the image, in [leaf, flower, fruit, bark, auto, whole]
         mock (bool, optional): Mock API call, for testing. Defaults to False.
 
     Returns:
-        dict: PlantNet API response
+        IdentificationResponse: PlantNet API identification candidates
     """
     if mock:
         return plantnet_identify_mock()
@@ -45,17 +93,19 @@ def plantnet_identify(image_path: str, organ: str, mock: bool = False):
         'lang': 'en',
         'api-key': PLANTNET_API_KEY
     }
-    data = {'organs': [organ]}
+    plantnet_organ = 'auto' if organ in ('whole', 'auto', '', None) else organ
+    data = {'organs': [plantnet_organ]}
+    filename = os.path.basename(image_path)
     try:
         with open(image_path, 'rb') as image_data:
             files = [
-                ('images', (image_path, image_data))
+                ('images', (filename, image_data))
             ]
             response = requests.post(url, files=files, data=data, params=params, timeout=30)
         response.raise_for_status()
     except requests.exceptions.HTTPError as e:
-        if e.response.status_code == 404:
-            # No result found, see https://my.plantnet.org/doc/faq#Rejection
+        if e.response is not None and e.response.status_code == 404:
+            # No result found, see https://my-api.plantnet.org/doc/faq#Rejection
             return IdentificationResponse(candidates=[])
         else:
             raise e
@@ -65,4 +115,6 @@ def plantnet_identify(image_path: str, organ: str, mock: bool = False):
 
 
 def plantnet_identify_mock():
-    return parse_plantnet(json.load(open('observation/identification/mock_plantnet_response.json')))
+    mock_path = os.path.join(os.path.dirname(__file__), 'mock_plantnet_response.json')
+    with open(mock_path, 'r', encoding='utf-8') as f:
+        return parse_plantnet(json.load(f))

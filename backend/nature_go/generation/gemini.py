@@ -1,29 +1,91 @@
-import mimetypes
-import struct
 import base64
+from io import BytesIO
+import logging
+import mimetypes
+import shutil
+import struct
+import threading
+import time
 from google import genai
 from google.genai import types
-import logging
 
 
 # Initialize a logger for this module
 logger = logging.getLogger(__name__)
 
-# Global client for google.genai, initialized when the module is loaded.
+# Global client for google.genai, lazily initialized behind a lock.
 # Ensure API key is configured (e.g., GOOGLE_API_KEY environment variable).
+_client_lock = threading.Lock()
 client = None
 
+_TRANSIENT_STATUS_CODES = {429, 503}
 
-def generate_text(contents, model_name="gemini-4-hydrogen"):
-  global client
-  if client is None:
-    client = genai.Client()
-  response = client.models.generate_content(
-      model=model_name,
-      contents=contents,
-      config=types.GenerateContentConfig(response_mime_type="application/json"),
-  )
-  return response.text
+
+def _get_client():
+    """Return a lazily initialized, thread-safe google.genai Client."""
+    global client
+    if client is None:
+        with _client_lock:
+            if client is None:
+                client = genai.Client()
+    return client
+
+
+def _is_transient_error(exc: Exception) -> bool:
+    """Return True if an exception represents a retryable 429/503 transient failure."""
+    for attr in ("code", "status_code"):
+        val = getattr(exc, attr, None)
+        if isinstance(val, int):
+            return val in _TRANSIENT_STATUS_CODES
+    resp = getattr(exc, "response", None)
+    resp_status = getattr(resp, "status_code", None)
+    if isinstance(resp_status, int):
+        return resp_status in _TRANSIENT_STATUS_CODES
+
+    msg = str(exc).lower()
+    return (
+        "429" in msg
+        or "503" in msg
+        or "resource_exhausted" in msg
+        or "service unavailable" in msg
+    )
+
+
+def _call_with_retry(fn, max_attempts: int = 3, base_delay: float = 1.0):
+    """Execute a Gemini API callable with bounded exponential backoff on 429/503 errors."""
+    last_exc = None
+    for attempt in range(max_attempts):
+        try:
+            return fn()
+        except Exception as exc:
+            last_exc = exc
+            if not _is_transient_error(exc) or attempt >= max_attempts - 1:
+                raise
+            delay = base_delay * (2 ** attempt)
+            logger.warning(
+                "Transient Gemini API error (attempt %d/%d): %s; retrying in %.1fs",
+                attempt + 1,
+                max_attempts,
+                exc,
+                delay,
+            )
+            time.sleep(delay)
+    raise last_exc
+
+
+def generate_text(contents, model_name="gemini-4-hydrogen", response_schema=None):
+    config_kwargs = {"response_mime_type": "application/json"}
+    if response_schema is not None:
+        config_kwargs["response_schema"] = response_schema
+    config = types.GenerateContentConfig(**config_kwargs)
+    response = _call_with_retry(
+        lambda: _get_client().models.generate_content(
+            model=model_name,
+            contents=contents,
+            config=config,
+        )
+    )
+    return response.text
 
 
 def generate_image(
@@ -32,70 +94,105 @@ def generate_image(
     transparent: bool = True,
     reference_image_path: str | None = None,
 ) -> bytes | None:
-  try:
-    global client
-    if client is None:
-      client = genai.Client()
+    try:
+        genai_client = _get_client()
 
-    contents: list = [text]
-    if reference_image_path:
-      from PIL import Image, ImageOps
+        contents: list = [text]
+        if reference_image_path:
+            from PIL import Image, ImageOps
 
-      with Image.open(reference_image_path) as ref_img:
-        ref_img = ImageOps.exif_transpose(ref_img).convert("RGB")
-        ref_img.thumbnail((1536, 1536))
-      contents.append(ref_img)
+            with Image.open(reference_image_path) as ref_img:
+                ref_img = ImageOps.exif_transpose(ref_img).convert("RGB")
+                ref_img.thumbnail((1536, 1536))
+            contents.append(ref_img)
 
-    image_config_kwargs = {"aspect_ratio": "1:1"}
-    if transparent:
-      image_config_kwargs["background"] = types.Background.TRANSPARENT
+        image_config_kwargs = {"aspect_ratio": "1:1"}
+        if transparent:
+            image_config_kwargs["background"] = types.Background.TRANSPARENT
 
-    response = client.models.generate_content(
-        model=model_name,
-        contents=contents,
-        config=types.GenerateContentConfig(
+        config = types.GenerateContentConfig(
             response_modalities=["IMAGE"],
             image_config=types.ImageConfig(**image_config_kwargs),
             http_options=types.HttpOptions(api_version="v1beta"),
-        ),
-    )
+        )
+        response = _call_with_retry(
+            lambda: genai_client.models.generate_content(
+                model=model_name,
+                contents=contents,
+                config=config,
+            )
+        )
 
-    logger.info("Image generation API call completed.")
+        logger.info("Image generation API call completed.")
 
-    if response.candidates and response.candidates[0].content and response.candidates[0].content.parts:
-      for part in response.candidates[0].content.parts:
-        if part.inline_data and part.inline_data.data:
-          image_bytes = part.inline_data.data
-          if isinstance(image_bytes, str):
-            image_bytes = base64.b64decode(image_bytes)
-          elif image_bytes[:4] == b"iVBO":  # Base64-encoded PNG signature
-            logger.info("Detected base64-encoded image, decoding...")
-            image_bytes = base64.b64decode(image_bytes)
+        if response.candidates and response.candidates[0].content and response.candidates[0].content.parts:
+            for part in response.candidates[0].content.parts:
+                if part.inline_data and part.inline_data.data:
+                    image_bytes = part.inline_data.data
+                    if isinstance(image_bytes, str):
+                        image_bytes = base64.b64decode(image_bytes)
+                    elif image_bytes[:4] == b"iVBO":  # Base64-encoded PNG signature
+                        logger.info("Detected base64-encoded image, decoding...")
+                        image_bytes = base64.b64decode(image_bytes)
 
-          # Ensure PNG bytes if the model returned another image format (e.g. JPEG)
-          if image_bytes[:8] != b"\x89PNG\r\n\x1a\n":
-            from io import BytesIO
-            from PIL import Image
-            img = Image.open(BytesIO(image_bytes))
-            buf = BytesIO()
-            img.save(buf, format="PNG")
-            image_bytes = buf.getvalue()
+                    # Ensure PNG bytes if the model returned another image format (e.g. JPEG)
+                    if image_bytes[:8] != b"\x89PNG\r\n\x1a\n":
+                        from PIL import Image
+                        with Image.open(BytesIO(image_bytes)) as img:
+                            buf = BytesIO()
+                            img.save(buf, format="PNG")
+                            image_bytes = buf.getvalue()
 
-          logger.info("Successfully generated illustration.")
-          return image_bytes
+                    logger.info("Successfully generated illustration.")
+                    return image_bytes
 
-    logger.warning("No images were generated by the API.")
-    return None
+        logger.warning("No images were generated by the API.")
+        return None
 
-  except Exception as e:
-    logger.error(f"An error occurred in generate_image: {e}", exc_info=True)
-    return None
+    except Exception as e:
+        logger.error(f"An error occurred in generate_image: {e}", exc_info=True)
+        return None
 
 
-def generate_audio(text: str, style: str | None = None, model_name: str = "gemini-3.8-flash-lite-tts"):
-    global client
-    if client is None:
-        client = genai.Client()
+def compress_audio_if_available(
+    audio_bytes: bytes,
+    file_extension: str,
+    bitrate: str = "64k",
+) -> tuple[bytes, str]:
+    """Compress WAV audio to MP3 if both pydub and ffmpeg are available; otherwise keep WAV."""
+    if not audio_bytes or file_extension != ".wav" or audio_bytes[:4] != b"RIFF":
+        return audio_bytes, file_extension
+
+    if shutil.which("ffmpeg") is None:
+        logger.debug("ffmpeg not available on PATH; keeping uncompressed WAV audio.")
+        return audio_bytes, file_extension
+
+    try:
+        from pydub import AudioSegment
+    except ImportError:
+        logger.debug("pydub not installed; keeping uncompressed WAV audio.")
+        return audio_bytes, file_extension
+
+    try:
+        segment = AudioSegment.from_wav(BytesIO(audio_bytes))
+        buf = BytesIO()
+        segment.export(buf, format="mp3", bitrate=bitrate)
+        mp3_bytes = buf.getvalue()
+        if mp3_bytes and len(mp3_bytes) < len(audio_bytes):
+            return mp3_bytes, ".mp3"
+    except Exception as exc:
+        logger.warning("Audio compression to MP3 failed; falling back to WAV: %s", exc)
+
+    return audio_bytes, file_extension
+
+
+def generate_audio(
+    text: str,
+    style: str | None = None,
+    model_name: str = "gemini-3.8-flash-lite-tts",
+    compress: bool = True,
+):
+    genai_client = _get_client()
 
     part_kwargs = {"text": text}
     if style:
@@ -118,10 +215,12 @@ def generate_audio(text: str, style: str | None = None, model_name: str = "gemin
         ),
     )
 
-    response = client.models.generate_content(
-        model=model_name,
-        contents=contents,
-        config=generate_content_config,
+    response = _call_with_retry(
+        lambda: genai_client.models.generate_content(
+            model=model_name,
+            contents=contents,
+            config=generate_content_config,
+        )
     )
 
     if (
@@ -140,12 +239,22 @@ def generate_audio(text: str, style: str | None = None, model_name: str = "gemin
 
                 # Gemini 3.8 TTS unary requests return WAV (RIFF) by default
                 if raw_bytes[:4] == b"RIFF":
-                    return raw_bytes, ".wav"
-
-                file_extension = mimetypes.guess_extension(inline_data.mime_type) if inline_data.mime_type else None
-                if file_extension is None:
                     file_extension = ".wav"
-                    raw_bytes = convert_to_wav(raw_bytes, inline_data.mime_type or "audio/L16;rate=24000")
+                else:
+                    file_extension = (
+                        mimetypes.guess_extension(inline_data.mime_type)
+                        if inline_data.mime_type
+                        else None
+                    )
+                    if file_extension is None:
+                        file_extension = ".wav"
+                        raw_bytes = convert_to_wav(
+                            raw_bytes,
+                            inline_data.mime_type or "audio/L16;rate=24000",
+                        )
+
+                if compress and file_extension == ".wav":
+                    return compress_audio_if_available(raw_bytes, file_extension)
                 return raw_bytes, file_extension
 
     return None, None
@@ -209,7 +318,7 @@ def parse_audio_mime_type(mime_type: str) -> dict[str, int | None]:
 
     # Extract rate from parameters
     parts = mime_type.split(";")
-    for param in parts: # Skip the main type part
+    for param in parts:  # Skip the main type part
         param = param.strip()
         if param.lower().startswith("rate="):
             try:
@@ -217,11 +326,11 @@ def parse_audio_mime_type(mime_type: str) -> dict[str, int | None]:
                 rate = int(rate_str)
             except (ValueError, IndexError):
                 # Handle cases like "rate=" with no value or non-integer value
-                pass # Keep rate as default
+                pass  # Keep rate as default
         elif param.startswith("audio/L"):
             try:
                 bits_per_sample = int(param.split("L", 1)[1])
             except (ValueError, IndexError):
-                pass # Keep bits_per_sample as default if conversion fails
+                pass  # Keep bits_per_sample as default if conversion fails
 
     return {"bits_per_sample": bits_per_sample, "rate": rate}

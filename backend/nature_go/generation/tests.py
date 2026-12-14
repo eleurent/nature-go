@@ -345,3 +345,373 @@ class UserAnchoredIllustrationTests(APITestCase):
         self.assertFalse(
             UserSpeciesIllustration.objects.filter(user=self.user_a, species=self.species).exists()
         )
+
+
+class GeminiClientAndAudioCompressionTests(TestCase):
+    def tearDown(self):
+        gemini_generation.client = None
+
+    @patch("generation.gemini.time.sleep")
+    @patch("generation.gemini.genai.Client")
+    def test_generate_text_supports_response_schema_and_retries_transient_errors(
+        self, mock_client_cls, mock_sleep
+    ):
+        from google.genai import errors as genai_errors
+        from generation.description_generation import DescriptionResponse
+
+        transient_429 = genai_errors.APIError(429, {"error": {"message": "Rate limit"}})
+        transient_503 = genai_errors.APIError(503, {"error": {"message": "Unavailable"}})
+        mock_ok = MagicMock(text='{"paragraphs": ["A", "B", "C"]}')
+
+        mock_client = MagicMock()
+        mock_client.models.generate_content.side_effect = [
+            transient_429,
+            transient_503,
+            mock_ok,
+        ]
+        mock_client_cls.return_value = mock_client
+
+        result = gemini_generation.generate_text(
+            "Tell me about robins",
+            response_schema=DescriptionResponse,
+        )
+        self.assertEqual(result, '{"paragraphs": ["A", "B", "C"]}')
+        self.assertEqual(mock_client.models.generate_content.call_count, 3)
+        self.assertEqual(mock_sleep.call_count, 2)
+        config = mock_client.models.generate_content.call_args.kwargs["config"]
+        self.assertEqual(config.response_schema, DescriptionResponse)
+
+    @patch("generation.gemini.time.sleep")
+    @patch("generation.gemini.genai.Client")
+    def test_generate_text_does_not_retry_non_transient_400_error(
+        self, mock_client_cls, mock_sleep
+    ):
+        from google.genai import errors as genai_errors
+
+        bad_req = genai_errors.APIError(400, {"error": {"message": "Bad request"}})
+        mock_client = MagicMock()
+        mock_client.models.generate_content.side_effect = bad_req
+        mock_client_cls.return_value = mock_client
+
+        with self.assertRaises(genai_errors.APIError):
+            gemini_generation.generate_text("Bad prompt")
+
+        self.assertEqual(mock_client.models.generate_content.call_count, 1)
+        mock_sleep.assert_not_called()
+
+    def test_compress_audio_falls_back_to_wav_when_ffmpeg_unavailable(self):
+        wav_bytes = gemini_generation.convert_to_wav(b"\x00\x00" * 2400, "audio/L16;rate=24000")
+        with patch("generation.gemini.shutil.which", return_value=None):
+            out_bytes, ext = gemini_generation.compress_audio_if_available(wav_bytes, ".wav")
+        self.assertEqual(ext, ".wav")
+        self.assertEqual(out_bytes, wav_bytes)
+
+    @patch("generation.gemini.shutil.which", return_value=None)
+    @patch("generation.gemini.genai.Client")
+    def test_generate_audio_decodes_wav_and_falls_back_cleanly(self, mock_client_cls, _mock_which):
+        wav_bytes = gemini_generation.convert_to_wav(b"\x00\x00" * 1200, "audio/L16;rate=24000")
+        mock_part = MagicMock()
+        mock_part.inline_data.data = wav_bytes
+        mock_part.inline_data.mime_type = "audio/wav"
+        mock_response = MagicMock()
+        mock_response.candidates = [MagicMock(content=MagicMock(parts=[mock_part]))]
+
+        mock_client = MagicMock()
+        mock_client.models.generate_content.return_value = mock_response
+        mock_client_cls.return_value = mock_client
+
+        out_bytes, ext = gemini_generation.generate_audio(
+            "European Robin. A bold little songbird.",
+            style="composed 19th-century naturalist",
+        )
+        self.assertEqual(ext, ".wav")
+        self.assertEqual(out_bytes, wav_bytes)
+
+
+class WikipediaUtilsTests(TestCase):
+    @patch("generation.utils.requests.get")
+    def test_is_wikipedia_species_page_sets_timeout_and_user_agent(self, mock_get):
+        from generation import utils as gen_utils
+
+        mock_resp = MagicMock()
+        mock_resp.text = (
+            '<table class="infobox"><a href="/wiki/Taxonomy">Scientific classification</a></table>'
+        )
+        mock_get.return_value = mock_resp
+
+        fake_page = MagicMock(url="https://en.wikipedia.org/wiki/Erithacus_rubecula")
+        self.assertTrue(gen_utils.is_wikipedia_species_page(fake_page))
+        call_kwargs = mock_get.call_args.kwargs
+        self.assertEqual(call_kwargs["timeout"], 10)
+        self.assertIn("User-Agent", call_kwargs["headers"])
+        self.assertIn("NatureGO", call_kwargs["headers"]["User-Agent"])
+
+    @patch("generation.utils.wikipedia.page")
+    def test_get_wikipedia_species_page_handles_disambiguation_redirect_and_request_errors(
+        self, mock_wiki_page
+    ):
+        import requests
+        import wikipedia
+        from generation import utils as gen_utils
+
+        for exc in (
+            wikipedia.exceptions.DisambiguationError("Robin", ["European robin", "American robin"]),
+            wikipedia.exceptions.RedirectError("Old name"),
+            wikipedia.exceptions.PageError("Missing"),
+            requests.RequestException("network timeout"),
+        ):
+            mock_wiki_page.side_effect = exc
+            self.assertEqual(
+                gen_utils.get_wikipedia_species_page("Robin", "Erithacus rubecula"),
+                "",
+            )
+
+
+class DescriptionGenerationTests(TestCase):
+    def test_summary_v9_is_gender_neutral(self):
+        from generation.prompts import description_prompt
+
+        self.assertIn("their logbook", description_prompt.summary_v9)
+        self.assertNotIn("his logbook", description_prompt.summary_v9)
+
+    @patch("generation.description_generation.utils.get_wikipedia_species_page", return_value="")
+    def test_generate_descriptions_handles_empty_common_names_empty_material_and_pydantic_schema(
+        self, _mock_wiki
+    ):
+        import json
+        from generation.description_generation import (
+            DescriptionResponse,
+            generate_descriptions,
+        )
+
+        species = Species(
+            type=Species.BIRD_TYPE,
+            scientificNameWithoutAuthor="Alcedo atthis",
+            commonNames=[],
+            genus="Alcedo",
+            family="Alcedinidae",
+        )
+
+        captured = {}
+
+        def fake_generate_text(contents, response_schema=None):
+            captured["prompt"] = contents[0]
+            captured["schema"] = response_schema
+            return json.dumps({
+                "paragraphs": [
+                    "Today, I observed a flash of turquoise by the stream.",
+                    "It dives headfirst for minnows.",
+                    "A true jewel of the riverbank.",
+                ]
+            })
+
+        descriptions, raw = generate_descriptions(fake_generate_text, species)
+        self.assertEqual(captured["schema"], DescriptionResponse)
+        self.assertIn("Alcedo atthis", captured["prompt"])
+        self.assertIn("established natural history knowledge", captured["prompt"])
+        self.assertEqual(len(descriptions), 3)
+        self.assertTrue(descriptions[0].startswith("[DATE], I observed"))
+        self.assertTrue(raw)
+
+    def test_generate_descriptions_returns_empty_list_on_failure(self):
+        from generation.description_generation import generate_descriptions
+
+        species = Species(
+            type=Species.PLANT_TYPE,
+            scientificNameWithoutAuthor="Bellis perennis",
+            commonNames=[],
+            genus="Bellis",
+            family="Asteraceae",
+        )
+
+        def failing_generate_text(contents, response_schema=None):
+            raise ValueError("API error")
+
+        descs, raw = generate_descriptions(failing_generate_text, species, material="Daisy facts")
+        self.assertEqual(descs, [])
+        self.assertIsInstance(descs, list)
+        self.assertEqual(raw, "")
+
+        # Malformed JSON also returns ([], "")
+        descs_bad, raw_bad = generate_descriptions(
+            lambda contents: "{bad json",
+            species,
+            material="Daisy facts",
+        )
+        self.assertEqual(descs_bad, [])
+        self.assertEqual(raw_bad, "")
+
+
+class QuestionGenerationTests(TestCase):
+    def test_question_prompt_few_shot_json_blocks_are_valid_and_unambiguous(self):
+        import json
+        import re
+        from generation.prompts import question_prompt
+
+        blocks = re.findall(r"```json\s*(.*?)\s*```", question_prompt.question_prompt_few_shot, re.S)
+        self.assertEqual(len(blocks), 2)
+        for block in blocks:
+            parsed = json.loads(block)
+            self.assertIsInstance(parsed, list)
+            for item in parsed:
+                self.assertIn("question", item)
+                self.assertGreaterEqual(len(item["choices"]), 2)
+                self.assertTrue(0 <= item["correct_choice"] < len(item["choices"]))
+
+        # Verify Edelweiss family question does not ambiguously list both Daisy and Sunflower
+        edelweiss_qs = json.loads(blocks[0])
+        family_q = edelweiss_qs[2]
+        choices_lower = [c.lower() for c in family_q["choices"]]
+        self.assertFalse(
+            any("daisy" in c for c in choices_lower) and any("sunflower" in c for c in choices_lower)
+        )
+
+    def test_generate_questions_handles_dollar_signs_and_validates_bounds(self):
+        import json
+        from generation.question_generation import QuizQuestion, generate_questions
+
+        species = Species(
+            type=Species.PLANT_TYPE,
+            scientificNameWithoutAuthor="Leontopodium nivale",
+            commonNames=[],
+            genus="Leontopodium",
+            family="Asteraceae",
+        )
+
+        captured = {}
+
+        def fake_generate_text(contents, response_schema=None):
+            captured["prompt"] = contents[0]
+            captured["schema"] = response_schema
+            return json.dumps([
+                {
+                    "question": "Valid question?",
+                    "choices": ["Alpha", "Beta", "Gamma"],
+                    "correct_choice": 1,
+                },
+                {
+                    "question": "Out of bounds positive?",
+                    "choices": ["A", "B"],
+                    "correct_choice": 5,
+                },
+                {
+                    "question": "Out of bounds negative?",
+                    "choices": ["A", "B"],
+                    "correct_choice": -1,
+                },
+                {
+                    "question": "Too few choices?",
+                    "choices": ["Only one"],
+                    "correct_choice": 0,
+                },
+                {
+                    "question": "Boolean choice?",
+                    "choices": ["A", "B"],
+                    "correct_choice": True,
+                },
+            ])
+
+        material_with_dollars = "Historically traded for $50 per specimen ($invalid_var and $$)."
+        questions, _ = generate_questions(
+            fake_generate_text,
+            species,
+            material=material_with_dollars,
+        )
+
+        self.assertEqual(captured["schema"], list[QuizQuestion])
+        self.assertIn("$50", captured["prompt"])
+        self.assertIn("Leontopodium nivale", captured["prompt"])
+        self.assertEqual(len(questions), 1)
+        self.assertEqual(questions[0]["question"], "Valid question?")
+        self.assertEqual(questions[0]["correct_choice"], 1)
+
+
+class AudioDescriptionAndSpeciesSizeTests(TestCase):
+    def setUp(self):
+        self._tmp_media = tempfile.TemporaryDirectory()
+        self._media_override = override_settings(MEDIA_ROOT=self._tmp_media.name)
+        self._media_override.enable()
+
+    def tearDown(self):
+        self._media_override.disable()
+        self._tmp_media.cleanup()
+
+    def test_clean_transcript_text_strips_date_placeholders(self):
+        from generation.audio_description_generation import clean_transcript_text
+
+        self.assertEqual(
+            clean_transcript_text("[DATE], I encountered a bright robin."),
+            "I encountered a bright robin.",
+        )
+        self.assertEqual(
+            clean_transcript_text("[DATE], while walking by the marsh, I heard its call."),
+            "While walking by the marsh, I heard its call.",
+        )
+        self.assertEqual(
+            clean_transcript_text("On [DATE], we catalogued a rare beetle."),
+            "We catalogued a rare beetle.",
+        )
+        self.assertEqual(
+            clean_transcript_text("Spotted on [DATE] near the oak tree."),
+            "Spotted near the oak tree.",
+        )
+
+    @patch("generation.audio_description_generation.gemini.generate_audio")
+    def test_generate_audio_description_strips_date_and_uses_naturalist_style(self, mock_gen_audio):
+        from generation.audio_description_generation import (
+            NATURALIST_STYLE_DIRECTION,
+            generate_audio_description,
+        )
+
+        mock_gen_audio.return_value = (b"ID3fake-mp3-bytes", ".mp3")
+        species = Species.objects.create(
+            type=Species.BIRD_TYPE,
+            scientificNameWithoutAuthor="Erithacus rubecula",
+            commonNames=["European Robin"],
+            genus="Erithacus",
+            family="Muscicapidae",
+            descriptions=["[DATE], I noticed this bold little songbird in the hedgerow."],
+        )
+
+        ok = generate_audio_description(species)
+        self.assertTrue(ok)
+        mock_gen_audio.assert_called_once()
+        sent_text = mock_gen_audio.call_args.args[0]
+        sent_style = mock_gen_audio.call_args.kwargs["style"]
+        self.assertNotIn("[DATE]", sent_text)
+        self.assertIn("European Robin (Erithacus rubecula).", sent_text)
+        self.assertIn("I noticed this bold little songbird", sent_text)
+        self.assertEqual(sent_style, NATURALIST_STYLE_DIRECTION)
+        species.refresh_from_db()
+        self.assertTrue(species.audio_description.name.endswith(".mp3"))
+
+    @patch("generation.species_data_generation.generate_text")
+    def test_species_size_validates_range_and_catches_api_errors(self, mock_gen_text):
+        from generation.species_data_generation import (
+            generate_bird_size,
+            generate_insect_size,
+        )
+
+        mock_gen_text.return_value = '{"body_length_cm": 25}'
+        self.assertEqual(generate_bird_size("American Robin"), 25.0)
+
+        mock_gen_text.return_value = '{"body_length_cm": 0.7}'
+        self.assertEqual(generate_insect_size("Seven-spot Ladybird"), 0.7)
+
+        for bad_payload in (
+            '{"body_length_cm": 0}',
+            '{"body_length_cm": -5}',
+            '{"body_length_cm": 500}',
+            '{"body_length_cm": 9999}',
+            '{"body_length_cm": true}',
+            '{"body_length_cm": null}',
+            "not json",
+        ):
+            mock_gen_text.return_value = bad_payload
+            self.assertIsNone(generate_bird_size("Test Bird"))
+            self.assertIsNone(generate_insect_size("Test Insect"))
+
+        mock_gen_text.side_effect = RuntimeError("Gemini outage")
+        self.assertIsNone(generate_bird_size("Test Bird"))
+        self.assertIsNone(generate_insect_size("Test Insect"))
+

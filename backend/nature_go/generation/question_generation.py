@@ -1,47 +1,160 @@
-import typing as tp
+import inspect
 import json
+import logging
 from string import Template
+import typing as tp
+from pydantic import BaseModel, ValidationError, model_validator
 from .prompts import question_prompt
 from . import utils
 
-def parse_questions(questions: str):
-    start_index = questions.find("[")
-    end_index = questions.rfind("]")
-    json_string = questions[start_index:end_index + 1]
+logger = logging.getLogger(__name__)
+
+
+class QuizQuestion(BaseModel):
+    question: str
+    choices: list[str]
+    correct_choice: int
+
+    @model_validator(mode="after")
+    def validate_bounds(self) -> "QuizQuestion":
+        self.question = self.question.strip()
+        if not self.question:
+            raise ValueError("question must not be empty")
+        self.choices = [
+            c.strip() for c in self.choices if isinstance(c, str) and c.strip()
+        ]
+        if len(self.choices) < 2:
+            raise ValueError("choices must contain at least 2 options")
+        if not (0 <= self.correct_choice < len(self.choices)):
+            raise ValueError(
+                f"correct_choice {self.correct_choice} out of bounds for {len(self.choices)} choices"
+            )
+        return self
+
+
+def _supports_response_schema(fn: tp.Callable) -> bool:
     try:
-        data = json.loads(json_string)
-    except json.decoder.JSONDecodeError as e:
-        print(questions)
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return False
+    return (
+        "response_schema" in sig.parameters
+        or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD
+            for p in sig.parameters.values()
+        )
+    )
+
+
+def _strip_code_fences(raw_text: str) -> str:
+    text = raw_text.strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if len(lines) >= 2:
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
+    return text
+
+
+def parse_questions(questions: str) -> list[dict]:
+    if not isinstance(questions, str) or not questions.strip():
+        logger.warning("Empty or non-string question response received.")
         return []
-    return data
+
+    cleaned = _strip_code_fences(questions)
+    data = None
+    try:
+        data = json.loads(cleaned)
+    except json.JSONDecodeError:
+        start_index = cleaned.find("[")
+        end_index = cleaned.rfind("]")
+        if start_index != -1 and end_index > start_index:
+            try:
+                data = json.loads(cleaned[start_index:end_index + 1])
+            except json.JSONDecodeError as exc:
+                logger.warning("Failed to decode question JSON: %s", exc)
+                return []
+        else:
+            logger.warning("Failed to locate JSON array in question response.")
+            return []
+
+    if isinstance(data, dict) and isinstance(data.get("questions"), list):
+        raw_items = data["questions"]
+    elif isinstance(data, list):
+        raw_items = data
+    else:
+        logger.warning("Unexpected question JSON structure: %s", type(data).__name__)
+        return []
+
+    valid_questions: list[dict] = []
+    for item in raw_items:
+        if not isinstance(item, dict):
+            logger.warning("Skipping non-dict question item: %r", item)
+            continue
+        if isinstance(item.get("correct_choice"), bool):
+            logger.warning("Skipping question with boolean correct_choice: %r", item)
+            continue
+        try:
+            validated = QuizQuestion.model_validate(item)
+        except ValidationError as exc:
+            logger.warning("Skipping invalid question item: %s", exc)
+            continue
+        valid_questions.append(validated.model_dump())
+
+    return valid_questions
 
 
-def generate_questions(generate_text: tp.Callable, species, material: str | None = None, prompt: str=question_prompt.question_prompt_few_shot):
-    common_name = species.commonNames[0] if species.commonNames else species.scientificNameWithoutAuthor
+def generate_questions(
+    generate_text: tp.Callable,
+    species,
+    material: str | None = None,
+    prompt: str = question_prompt.question_prompt_few_shot,
+):
+    if not isinstance(prompt, str):
+        raise TypeError(f"Prompt must be a string, got {type(prompt)}")
+    if not callable(generate_text):
+        raise TypeError(f"generate_text is not callable, it is {type(generate_text)}")
+
     scientific_name = species.scientificNameWithoutAuthor
-    if not material:
+    first_common = (species.commonNames[0] if species.commonNames else "") or ""
+    common_name = first_common.strip() or scientific_name
+
+    if not material or not material.strip():
         material = utils.get_wikipedia_species_page(common_name, scientific_name)
 
-    if not isinstance(prompt, str):
-        # This check is important as Template() expects a string.
-        raise TypeError(f"Prompt must be a string, got {type(prompt)}")
+    if not material or not material.strip():
+        material = (
+            f"Use established natural history facts about {common_name} ({scientific_name})."
+        )
 
-    current_prompt_str = Template(prompt).substitute(species_name=common_name, material=material)
+    current_prompt_str = Template(prompt).safe_substitute(
+        species_name=common_name,
+        material=material,
+    )
 
-    response_content = None
     try:
-        if not callable(generate_text):
-            # This check should ideally not be needed if type hints are respected.
-            raise TypeError(f"generate_text is not callable, it is {type(generate_text)}")
-        response_content = generate_text(contents=[current_prompt_str])
-    except TypeError as te:
-        print(f"TypeError during generate_text call in generate_questions: {te}")
+        if _supports_response_schema(generate_text):
+            response_content = generate_text(
+                contents=[current_prompt_str],
+                response_schema=list[QuizQuestion],
+            )
+        else:
+            response_content = generate_text(contents=[current_prompt_str])
+    except TypeError as exc:
+        logger.error("TypeError during generate_text call in generate_questions: %s", exc)
         raise
+    except Exception as exc:
+        logger.error("Failed to generate questions for %s: %s", scientific_name, exc)
+        return [], ""
 
     if not isinstance(response_content, str):
-        print(f"Warning: response_content from generate_text is not a string. Type: {type(response_content)}")
+        logger.warning(
+            "response_content from generate_text is not a string. Type: %s",
+            type(response_content),
+        )
         return [], ""
 
     questions = parse_questions(response_content)
     return questions, response_content
-

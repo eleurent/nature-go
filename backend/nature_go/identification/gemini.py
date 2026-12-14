@@ -1,9 +1,12 @@
+from datetime import date, datetime
 import json
 import logging
+import math
+import threading
 import typing as tp
 import PIL.Image
+import PIL.ImageOps
 from google import genai
-from django.db.models import Q
 from pydantic import BaseModel
 
 from identification import gbif
@@ -15,7 +18,161 @@ from observation.models import (
 
 logger = logging.getLogger(__name__)
 
+_client_lock = threading.Lock()
 client = None
+
+MAX_IDENTIFICATION_IMAGE_DIM = 1536
+
+_MONTH_NAMES = (
+    '',
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+)
+
+
+def _get_client():
+    """Return a lazily initialized thread-safe Gemini client."""
+    global client
+    if client is None:
+        with _client_lock:
+            if client is None:
+                client = genai.Client()
+    return client
+
+
+def _load_image_for_gemini(image_path: str) -> PIL.Image.Image:
+    """Open, EXIF-orient, detach from file handle, and downscale an image for Gemini."""
+    with PIL.Image.open(image_path) as raw_img:
+        image = PIL.ImageOps.exif_transpose(raw_img)
+        if image is raw_img:
+            image = raw_img.copy()
+        image.thumbnail((MAX_IDENTIFICATION_IMAGE_DIM, MAX_IDENTIFICATION_IMAGE_DIM))
+    return image
+
+
+def _parse_numeric_coordinates(location: tp.Any) -> tp.Optional[tp.Tuple[float, float]]:
+    """Strictly validate numeric (latitude, longitude) coordinates from location metadata."""
+    if not isinstance(location, dict):
+        return None
+    raw_lat = location.get('latitude')
+    raw_lon = location.get('longitude')
+    if (
+        raw_lat is None
+        or raw_lon is None
+        or isinstance(raw_lat, bool)
+        or isinstance(raw_lon, bool)
+    ):
+        return None
+    try:
+        lat = float(raw_lat)
+        lon = float(raw_lon)
+    except (TypeError, ValueError):
+        return None
+    if not (math.isfinite(lat) and math.isfinite(lon)):
+        return None
+    if lat < -90.0 or lat > 90.0 or lon < -180.0 or lon > 180.0:
+        return None
+    return lat, lon
+
+
+def _extract_month(observed_at: tp.Any) -> tp.Optional[int]:
+    """Extract a valid calendar month (1-12) from a date/datetime or ISO string."""
+    if observed_at is None:
+        return None
+    if isinstance(observed_at, (datetime, date)):
+        return observed_at.month
+    if isinstance(observed_at, str):
+        cleaned = observed_at.strip()
+        if not cleaned:
+            return None
+        try:
+            if cleaned.endswith('Z'):
+                cleaned = cleaned[:-1] + '+00:00'
+            return datetime.fromisoformat(cleaned).month
+        except ValueError:
+            return None
+    return None
+
+
+def _month_to_season(month: int, latitude: tp.Optional[float] = None) -> str:
+    """Return meteorological season, flipping for the Southern Hemisphere."""
+    if month in (3, 4, 5):
+        season = 'spring'
+    elif month in (6, 7, 8):
+        season = 'summer'
+    elif month in (9, 10, 11):
+        season = 'autumn'
+    else:
+        season = 'winter'
+
+    if latitude is not None and latitude < 0:
+        flip = {
+            'spring': 'autumn',
+            'summer': 'winter',
+            'autumn': 'spring',
+            'winter': 'summer',
+        }
+        return flip[season]
+    return season
+
+
+def _format_metadata(
+    location: tp.Any,
+    observed_at: tp.Optional[tp.Any] = None,
+) -> str:
+    """Format strictly validated numeric coordinates and optional month/season for prompts."""
+    parts = []
+    coords = _parse_numeric_coordinates(location)
+    latitude = None
+    if coords is not None:
+        latitude, longitude = coords
+        parts.append(f'Location (latitude, longitude): {latitude:.4f}, {longitude:.4f}')
+
+    month = _extract_month(observed_at)
+    if month is not None and 1 <= month <= 12:
+        season = _month_to_season(month, latitude=latitude)
+        parts.append(f'Observed: {_MONTH_NAMES[month]} ({season})')
+
+    if not parts:
+        return 'Metadata: none'
+    return 'Metadata: ' + '; '.join(parts)
+
+
+def _parse_candidates_json(raw_text: tp.Optional[str]) -> list[dict]:
+    """Safely parse Gemini JSON list output without crashing on None or malformed JSON."""
+    if not raw_text or not isinstance(raw_text, str):
+        logger.warning('Gemini identification returned empty or non-string response text.')
+        return []
+    cleaned = raw_text.strip()
+    if cleaned.startswith('```'):
+        lines = cleaned.splitlines()
+        if len(lines) >= 2:
+            lines = lines[1:]
+        if lines and lines[-1].strip() == '```':
+            lines = lines[:-1]
+        cleaned = '\n'.join(lines).strip()
+    try:
+        parsed = json.loads(cleaned)
+    except (json.JSONDecodeError, TypeError) as exc:
+        logger.warning('Failed to decode Gemini identification JSON: %s', exc)
+        return []
+    if not isinstance(parsed, list):
+        logger.warning(
+            'Expected JSON list from Gemini identification, got %s',
+            type(parsed).__name__,
+        )
+        return []
+    return [item for item in parsed if isinstance(item, dict)]
 
 
 class IdentificationCandidate(BaseModel):
@@ -34,9 +191,14 @@ class InsectIdentificationCandidate(BaseModel):
     confidence: float
 
 
-PROMPT_PREFIX = """Identify the species in the picture, along with a confidence score in (0, 1), taking metadata into account.
+PROMPT_PREFIX = """Identify the bird species in the picture, taking location and seasonal metadata into account when provided.
 
-Be comprehensive. Return an empty list if there are no species.
+Return up to 5 likely species-level candidates ordered by confidence score in (0, 1). Return an empty list if there is no bird in the picture.
+
+For each candidate, provide:
+- commonName: the widely recognized English common name (e.g. "Common kingfisher", "European robin").
+- scientificName: the canonical binomial Latin species name without authorship or subspecies (e.g. "Alcedo atthis", "Erithacus rubecula").
+- confidence: confidence score in (0, 1).
 
 """
 
@@ -218,29 +380,78 @@ def get_or_create_insect_species(
     return species
 
 
+def _find_existing_birds(
+    scientific_name: str,
+    common_name: str = '',
+) -> list[Species]:
+    """Find matching bird Species by normalized binomial, protonym, or exact common name."""
+    normalized_name = _normalize_binomial(scientific_name)
+    if normalized_name:
+        direct = Species.objects.filter(
+            type=Species.BIRD_TYPE,
+            scientificNameWithoutAuthor__iexact=normalized_name,
+        ).first()
+        if direct is not None:
+            return [direct]
+
+        # SQLite & PostgreSQL safe protonym lookup
+        target_lower = normalized_name.lower()
+        protonym_candidates = Species.objects.filter(
+            type=Species.BIRD_TYPE,
+            protonyms__icontains=normalized_name,
+        )
+        for species in protonym_candidates:
+            for protonym in (species.protonyms or []):
+                if isinstance(protonym, str) and (
+                    protonym.strip().lower() == target_lower
+                    or _normalize_binomial(protonym).lower() == target_lower
+                ):
+                    return [species]
+
+    # SQLite & PostgreSQL safe common name fallback (pass string, never list, to __icontains)
+    cleaned_common = (common_name or '').strip()
+    if cleaned_common:
+        common_lower = cleaned_common.lower()
+        common_candidates = Species.objects.filter(
+            type=Species.BIRD_TYPE,
+            commonNames__icontains=cleaned_common,
+        )
+        matched = [
+            species
+            for species in common_candidates
+            if any(
+                isinstance(cn, str) and cn.strip().lower() == common_lower
+                for cn in (species.commonNames or [])
+            )
+        ]
+        if matched:
+            return matched
+
+    return []
+
+
 def gemini_identify_few_shot(
     image_path: str,
-    location: str,
-    model_id: str = 'gemini-4-hydrogen'
-):
-    """Identify a species through the Gemini API
+    location: tp.Any,
+    model_id: str = 'gemini-4-hydrogen',
+    observed_at: tp.Optional[tp.Any] = None,
+) -> IdentificationResponse:
+    """Identify a bird species through the Gemini API.
 
     Args:
         image_path (str): path to an image file
-        location (str): gps coordinates to include as metadata
+        location (dict | Any): gps coordinates to include as metadata
+        model_id (str): Gemini model identifier
+        observed_at (datetime | date | str | None): optional observation timestamp for season/month context
 
     Returns:
         IdentificationResponse: identification response for the input image
     """
+    image = _load_image_for_gemini(image_path)
+    metadata = _format_metadata(location, observed_at=observed_at)
+    contents = (PROMPT_PREFIX, metadata, image)
 
-    image = PIL.Image.open(image_path)
-    metadata = "Metadata: " + str(location)
-    contents = (PROMPT_PREFIX, metadata, image,)
-
-    global client
-    if client is None:
-        client = genai.Client()
-    response = client.models.generate_content(
+    response = _get_client().models.generate_content(
         model=model_id,
         contents=contents,
         config={
@@ -249,16 +460,45 @@ def gemini_identify_few_shot(
         },
     )
 
-    # Parse response
-    candidates = []
-    candidates_data = json.loads(response.text)
+    candidates_data = _parse_candidates_json(getattr(response, 'text', None))
+    candidates_by_species_id: dict[int, ModelIdentificationCandidate] = {}
+
     for candidate_data in candidates_data:
-        query = Q(scientificNameWithoutAuthor=candidate_data['scientificName'])
-        if not Species.objects.filter(query).exists():
-            query |= Q(commonNames__icontains=[candidate_data['commonName']])
-        species = Species.objects.filter(query).all()
-        candidates.extend([ModelIdentificationCandidate(species=s, confidence=candidate_data['confidence']/len(species)) for s in species])
-    return IdentificationResponse(candidates=candidates, raw_response=response.text)
+        matched_species = _find_existing_birds(
+            scientific_name=candidate_data.get('scientificName', ''),
+            common_name=candidate_data.get('commonName', ''),
+        )
+        if not matched_species:
+            continue
+
+        try:
+            confidence = float(candidate_data.get('confidence', 0.0))
+        except (TypeError, ValueError):
+            confidence = 0.0
+        if not math.isfinite(confidence):
+            confidence = 0.0
+        confidence = max(0.0, min(1.0, confidence))
+
+        share = confidence / len(matched_species)
+        for species in matched_species:
+            if species.id in candidates_by_species_id:
+                existing_cand = candidates_by_species_id[species.id]
+                existing_cand.confidence = min(1.0, existing_cand.confidence + share)
+            else:
+                candidates_by_species_id[species.id] = ModelIdentificationCandidate(
+                    species=species,
+                    confidence=share,
+                )
+
+    candidates = sorted(
+        candidates_by_species_id.values(),
+        key=lambda c: c.confidence,
+        reverse=True,
+    )
+    return IdentificationResponse(
+        candidates=candidates,
+        raw_response=getattr(response, 'text', None),
+    )
 
 
 def gemini_identify_insect(
@@ -266,16 +506,14 @@ def gemini_identify_insect(
     location: tp.Any,
     model_id: str = 'gemini-4-hydrogen',
     use_gbif: bool = True,
+    observed_at: tp.Optional[tp.Any] = None,
 ) -> IdentificationResponse:
     """Identify an insect or terrestrial arthropod via Gemini, creating new Species on-the-fly."""
-    image = PIL.Image.open(image_path)
-    metadata = "Metadata: " + str(location)
+    image = _load_image_for_gemini(image_path)
+    metadata = _format_metadata(location, observed_at=observed_at)
     contents = (INSECT_PROMPT_PREFIX, metadata, image)
 
-    global client
-    if client is None:
-        client = genai.Client()
-    response = client.models.generate_content(
+    response = _get_client().models.generate_content(
         model=model_id,
         contents=contents,
         config={
@@ -284,7 +522,7 @@ def gemini_identify_insect(
         },
     )
 
-    candidates_data = json.loads(response.text)
+    candidates_data = _parse_candidates_json(getattr(response, 'text', None))
     candidates_by_species_id: dict[int, ModelIdentificationCandidate] = {}
 
     for candidate_data in candidates_data:
@@ -294,6 +532,8 @@ def gemini_identify_insect(
         try:
             confidence = float(candidate_data.get('confidence', 0.0))
         except (TypeError, ValueError):
+            confidence = 0.0
+        if not math.isfinite(confidence):
             confidence = 0.0
         confidence = max(0.0, min(1.0, confidence))
 
@@ -311,5 +551,8 @@ def gemini_identify_insect(
         key=lambda c: c.confidence,
         reverse=True,
     )
-    return IdentificationResponse(candidates=candidates, raw_response=response.text)
+    return IdentificationResponse(
+        candidates=candidates,
+        raw_response=getattr(response, 'text', None),
+    )
 
