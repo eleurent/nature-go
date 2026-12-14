@@ -1,5 +1,6 @@
 from io import BytesIO
 import os
+import subprocess
 import tempfile
 from unittest.mock import MagicMock, patch
 
@@ -401,10 +402,130 @@ class GeminiClientAndAudioCompressionTests(TestCase):
 
     def test_compress_audio_falls_back_to_wav_when_ffmpeg_unavailable(self):
         wav_bytes = gemini_generation.convert_to_wav(b"\x00\x00" * 2400, "audio/L16;rate=24000")
-        with patch("generation.gemini.shutil.which", return_value=None):
+        with (
+            patch("generation.gemini.shutil.which", return_value=None),
+            patch("generation.gemini.subprocess.run") as mock_run,
+        ):
             out_bytes, ext = gemini_generation.compress_audio_if_available(wav_bytes, ".wav")
         self.assertEqual(ext, ".wav")
         self.assertEqual(out_bytes, wav_bytes)
+        mock_run.assert_not_called()
+
+    def test_compress_audio_transcodes_wav_to_mp3_via_ffmpeg(self):
+        wav_bytes = gemini_generation.convert_to_wav(b"\x00\x00" * 2400, "audio/L16;rate=24000")
+        fake_mp3 = b"ID3fake-compressed-mp3-bytes"
+        completed = subprocess.CompletedProcess(
+            args=["/usr/bin/ffmpeg"],
+            returncode=0,
+            stdout=fake_mp3,
+            stderr=b"",
+        )
+        with (
+            patch("generation.gemini.shutil.which", return_value="/usr/bin/ffmpeg"),
+            patch("generation.gemini.subprocess.run", return_value=completed) as mock_run,
+        ):
+            out_bytes, ext = gemini_generation.compress_audio_if_available(wav_bytes, ".wav")
+
+        self.assertEqual(ext, ".mp3")
+        self.assertEqual(out_bytes, fake_mp3)
+        mock_run.assert_called_once_with(
+            [
+                "/usr/bin/ffmpeg",
+                "-y",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-f",
+                "wav",
+                "-i",
+                "pipe:0",
+                "-codec:a",
+                "libmp3lame",
+                "-b:a",
+                "64k",
+                "-f",
+                "mp3",
+                "pipe:1",
+            ],
+            input=wav_bytes,
+            capture_output=True,
+            timeout=30,
+        )
+
+    def test_compress_audio_falls_back_to_wav_on_ffmpeg_nonzero_exit(self):
+        wav_bytes = gemini_generation.convert_to_wav(b"\x00\x00" * 2400, "audio/L16;rate=24000")
+        failed = subprocess.CompletedProcess(
+            args=["/usr/bin/ffmpeg"],
+            returncode=1,
+            stdout=b"",
+            stderr=b"Unknown encoder 'libmp3lame'",
+        )
+        with (
+            patch("generation.gemini.shutil.which", return_value="/usr/bin/ffmpeg"),
+            patch("generation.gemini.subprocess.run", return_value=failed),
+        ):
+            out_bytes, ext = gemini_generation.compress_audio_if_available(wav_bytes, ".wav")
+
+        self.assertEqual(ext, ".wav")
+        self.assertEqual(out_bytes, wav_bytes)
+
+    def test_compress_audio_falls_back_to_wav_on_ffmpeg_timeout(self):
+        wav_bytes = gemini_generation.convert_to_wav(b"\x00\x00" * 2400, "audio/L16;rate=24000")
+        with (
+            patch("generation.gemini.shutil.which", return_value="/usr/bin/ffmpeg"),
+            patch(
+                "generation.gemini.subprocess.run",
+                side_effect=subprocess.TimeoutExpired(cmd="ffmpeg", timeout=30),
+            ),
+        ):
+            out_bytes, ext = gemini_generation.compress_audio_if_available(wav_bytes, ".wav")
+
+        self.assertEqual(ext, ".wav")
+        self.assertEqual(out_bytes, wav_bytes)
+
+    def test_compress_audio_skips_non_wav_or_non_riff_bytes(self):
+        fake_mp3 = b"ID3already-mp3"
+        with (
+            patch("generation.gemini.shutil.which") as mock_which,
+            patch("generation.gemini.subprocess.run") as mock_run,
+        ):
+            out_bytes, ext = gemini_generation.compress_audio_if_available(fake_mp3, ".mp3")
+            self.assertEqual((out_bytes, ext), (fake_mp3, ".mp3"))
+
+            out_bytes2, ext2 = gemini_generation.compress_audio_if_available(b"NOTRIFF", ".wav")
+            self.assertEqual((out_bytes2, ext2), (b"NOTRIFF", ".wav"))
+
+        mock_which.assert_not_called()
+        mock_run.assert_not_called()
+
+    @patch("generation.gemini.shutil.which", return_value="/usr/bin/ffmpeg")
+    @patch("generation.gemini.subprocess.run")
+    @patch("generation.gemini.genai.Client")
+    def test_generate_audio_returns_compressed_mp3_when_ffmpeg_available(
+        self, mock_client_cls, mock_run, _mock_which
+    ):
+        wav_bytes = gemini_generation.convert_to_wav(b"\x00\x00" * 1200, "audio/L16;rate=24000")
+        fake_mp3 = b"ID3fake-mp3-stream"
+        mock_run.return_value = subprocess.CompletedProcess(
+            args=["/usr/bin/ffmpeg"], returncode=0, stdout=fake_mp3, stderr=b""
+        )
+        mock_part = MagicMock()
+        mock_part.inline_data.data = wav_bytes
+        mock_part.inline_data.mime_type = "audio/wav"
+        mock_response = MagicMock()
+        mock_response.candidates = [MagicMock(content=MagicMock(parts=[mock_part]))]
+
+        mock_client = MagicMock()
+        mock_client.models.generate_content.return_value = mock_response
+        mock_client_cls.return_value = mock_client
+
+        out_bytes, ext = gemini_generation.generate_audio(
+            "European Robin. A bold little songbird.",
+            style="composed 19th-century naturalist",
+        )
+        self.assertEqual(ext, ".mp3")
+        self.assertEqual(out_bytes, fake_mp3)
+        mock_run.assert_called_once()
 
     @patch("generation.gemini.shutil.which", return_value=None)
     @patch("generation.gemini.genai.Client")
