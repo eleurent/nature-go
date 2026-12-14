@@ -3,9 +3,13 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
+import { motion } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { AVATAR_PATHS, AVATAR_NAMES } from '@/lib/avatars';
+import RuleDivider from '@/components/ui/RuleDivider';
+import { CheckIcon } from '@/components/ui/ArchivalIcons';
+import { folioContainer, folioItem, SPRING_TACTILE } from '@/lib/motion';
 
 export default function CharacterSelectionPage() {
   const router = useRouter();
@@ -25,7 +29,7 @@ export default function CharacterSelectionPage() {
 
   const handleSelectAvatar = async () => {
     if (!selectedAvatar) return;
-    
+
     setIsLoading(true);
     try {
       await profileMethods.updateAvatarAsync(selectedAvatar);
@@ -42,50 +46,85 @@ export default function CharacterSelectionPage() {
   }
 
   return (
-    <div className="page-background min-h-screen flex flex-col items-center py-12 px-6">
-      <h1 className="text-3xl font-old-standard tracking-wider mb-2">
-        Choose Your Character
-      </h1>
-      <p className="font-old-standard text-nature-brown/70 mb-8">
-        Select the naturalist you wish to become
-      </p>
+    <div className="page-background min-h-screen flex flex-col">
+      <div className="flex-1 max-w-md w-full mx-auto px-5 pt-10 pb-28">
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="text-center mb-6"
+        >
+          <h1 className="text-[28px] font-old-standard tracking-wide text-ink">
+            Choose your naturalist
+          </h1>
+          <RuleDivider className="my-3" width="sm" />
+          <p className="font-garamond italic text-base text-ink-soft">
+            Select a portrait for your field journal
+          </p>
+        </motion.div>
 
-      <div className="grid grid-cols-3 gap-4 max-w-md mb-8">
-        {AVATAR_NAMES.map((name) => (
-          <button
-            key={name}
-            onClick={() => setSelectedAvatar(name)}
-            className={`relative p-2 rounded-lg transition-all ${
-              selectedAvatar === name
-                ? 'bg-nature-dark/20 ring-2 ring-nature-dark'
-                : 'hover:bg-nature-brown/10'
-            }`}
-          >
-            <Image
-              src={AVATAR_PATHS[name].full}
-              alt={name}
-              width={100}
-              height={120}
-              className="object-contain"
-            />
-            {selectedAvatar === name && (
-              <div className="absolute top-1 right-1 w-5 h-5 bg-nature-dark rounded-full flex items-center justify-center">
-                <span className="text-white text-xs">✓</span>
-              </div>
-            )}
-          </button>
-        ))}
+        <motion.div
+          variants={folioContainer}
+          initial="hidden"
+          animate="visible"
+          className="grid grid-cols-3 gap-3"
+        >
+          {AVATAR_NAMES.map((name) => {
+            const isSelected = selectedAvatar === name;
+            return (
+              <motion.button
+                key={name}
+                variants={folioItem}
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.96 }}
+                transition={SPRING_TACTILE}
+                onClick={() => setSelectedAvatar(name)}
+                aria-label={`Select naturalist portrait ${name.replace('_', ' ')}`}
+                aria-pressed={isSelected}
+                className={`relative aspect-[3/4] rounded-[3px] p-2 flex items-end justify-center overflow-hidden transition-all duration-200 ${
+                  isSelected
+                    ? 'bg-vellum-tint/85 ring-2 ring-oxblood border border-oxblood/50 shadow-folio'
+                    : 'bg-vellum/35 border border-ink/18 hover:border-ink/40 hover:bg-vellum/60'
+                }`}
+              >
+                <div className="relative w-full h-full">
+                  <Image
+                    src={AVATAR_PATHS[name].full}
+                    alt={name.replace('_', ' ')}
+                    fill
+                    className="object-contain object-bottom drop-shadow-[0_3px_6px_rgba(36,25,17,0.14)]"
+                  />
+                </div>
+                {isSelected && (
+                  <motion.div
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    transition={SPRING_TACTILE}
+                    className="absolute top-1.5 right-1.5 w-5 h-5 bg-oxblood text-vellum-tint rounded-full flex items-center justify-center shadow-sm"
+                  >
+                    <CheckIcon size={12} />
+                  </motion.div>
+                )}
+              </motion.button>
+            );
+          })}
+        </motion.div>
       </div>
 
-      <button
-        onClick={handleSelectAvatar}
-        disabled={!selectedAvatar || isLoading}
-        className={`btn-primary text-xl py-3 px-12 ${
-          !selectedAvatar ? 'opacity-50 cursor-not-allowed' : ''
-        }`}
+      {/* Sticky bottom action bar */}
+      <div
+        className="fixed bottom-0 left-0 right-0 z-20 px-5 pt-5 pb-6 bg-gradient-to-t from-vellum-warm via-vellum-warm/95 to-transparent"
+        style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 20px), 20px)' }}
       >
-        {isLoading ? 'Saving...' : 'Continue'}
-      </button>
+        <div className="max-w-md mx-auto">
+          <button
+            onClick={handleSelectAvatar}
+            disabled={!selectedAvatar || isLoading}
+            className="btn-primary text-lg py-3 w-full"
+          >
+            {isLoading ? 'Saving...' : 'Continue'}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

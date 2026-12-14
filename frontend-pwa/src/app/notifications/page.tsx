@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   GameNotification,
@@ -9,6 +10,11 @@ import {
   useNotifications,
 } from '@/contexts/NotificationContext';
 import PosterIcon from '@/components/PosterIcon';
+import TopBar from '@/components/ui/TopBar';
+import RuleDivider from '@/components/ui/RuleDivider';
+import LoadingSpinner from '@/components/ui/LoadingSpinner';
+import { EnvelopeIcon, NotificationTypeIcon } from '@/components/ui/ArchivalIcons';
+import { EASE_FOLIO, SPRING_TACTILE } from '@/lib/motion';
 
 type FilterTab = 'all' | 'unread' | 'achievements' | 'discoveries';
 
@@ -33,28 +39,19 @@ function NotificationEmblem({ notif }: { notif: GameNotification }) {
     return (
       <PosterIcon
         posterId={notif.data.poster_id}
-        posterName={notif.data.poster_name || 'Field Guide'}
+        posterName={notif.data.poster_name || 'Field guide'}
         level={notif.data.new_level || 'Bronze'}
         seenCount={notif.data.seen_count ?? 1}
         totalCount={notif.data.total_count ?? 1}
-        size={48}
+        size={44}
         showLabel={false}
       />
     );
   }
 
-  const iconMap: Record<string, string> = {
-    level_up: '🎖️',
-    badge_unlocked: '🏅',
-    new_species: '🔬',
-    quiz_completed: '📜',
-    milestone: '🧭',
-    info: '✉️',
-  };
-
   return (
-    <div className="w-12 h-12 rounded-full bg-amber-800/10 border border-amber-800/20 flex items-center justify-center text-2xl flex-shrink-0">
-      {iconMap[notif.notification_type] || '✉️'}
+    <div className="w-11 h-11 rounded-full bg-vellum-deep/65 border border-ink/18 flex items-center justify-center flex-shrink-0">
+      <NotificationTypeIcon type={notif.notification_type} size={20} />
     </div>
   );
 }
@@ -112,145 +109,169 @@ export default function NotificationsPage() {
     }
   };
 
+  const tabs: { key: FilterTab; label: string }[] = [
+    { key: 'all', label: 'All' },
+    { key: 'unread', label: unreadCount > 0 ? `Unread (${unreadCount})` : 'Unread' },
+    { key: 'achievements', label: 'Badges' },
+    { key: 'discoveries', label: 'Field' },
+  ];
+
   return (
-    <div className="page-background min-h-screen pb-12">
-      <button
-        onClick={() => router.back()}
-        className="fixed top-4 left-4 z-10 bg-white/80 px-3 py-1 rounded shadow"
-      >
-        ← Back
-      </button>
-
-      {unreadCount > 0 && (
-        <button
-          onClick={markAllAsRead}
-          className="fixed top-4 right-4 z-10 bg-white/80 px-3 py-1 rounded shadow text-sm font-old-standard text-nature-dark hover:bg-white"
-        >
-          Mark all read
-        </button>
-      )}
-
-      <div className="pt-16 px-4 max-w-lg mx-auto">
-        <div className="text-center mb-6">
-          <h1 className="text-2xl font-old-standard tracking-wider text-nature-brown">
-            ❧ Dispatches ❧
-          </h1>
-          <p className="text-sm font-old-standard text-nature-brown/60 mt-1">
-            Commendations, rank promotions, and field notices
-          </p>
-        </div>
-
-        <div className="flex flex-wrap justify-center gap-2 mb-6">
-          {(
-            [
-              { key: 'all', label: 'All' },
-              { key: 'unread', label: `Unread (${unreadCount})` },
-              { key: 'achievements', label: 'Ranks & Badges' },
-              { key: 'discoveries', label: 'Field & Exams' },
-            ] as { key: FilterTab; label: string }[]
-          ).map((tab) => (
+    <div className="page-background min-h-screen pb-14">
+      <TopBar
+        onBack={() => router.back()}
+        rightSlot={
+          unreadCount > 0 ? (
             <button
-              key={tab.key}
-              onClick={() => setFilter(tab.key)}
-              className={`px-3 py-1 rounded-full text-xs font-old-standard border transition-colors ${
-                filter === tab.key
-                  ? 'bg-nature-dark text-white border-nature-dark'
-                  : 'bg-white/70 text-nature-brown border-nature-brown/20 hover:bg-white'
-              }`}
+              onClick={markAllAsRead}
+              className="font-garamond text-sm text-oxblood font-medium hover:underline underline-offset-4 whitespace-nowrap"
             >
-              {tab.label}
+              Mark all read
             </button>
-          ))}
+          ) : undefined
+        }
+      />
+
+      <div className="max-w-lg mx-auto px-5 pt-5">
+        <header className="text-center mb-6">
+          <h1 className="text-[30px] font-old-standard tracking-[0.14em] uppercase text-ink leading-none">
+            Dispatches
+          </h1>
+          <RuleDivider className="my-3" width="sm" />
+          <p className="text-base font-garamond italic text-ink-soft">
+            Promotions, field guides, and recent activity
+          </p>
+        </header>
+
+        {/* Book-chapter underlined filter tabs with gliding oxblood ink rule */}
+        <div className="grid grid-cols-4 border-b border-ink/15 mb-4">
+          {tabs.map((tab) => {
+            const active = filter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setFilter(tab.key)}
+                className={`relative pb-2.5 text-[15px] font-garamond transition-colors text-center truncate ${
+                  active ? 'text-oxblood font-semibold' : 'text-ink-muted hover:text-ink'
+                }`}
+              >
+                <span>{tab.label}</span>
+                {active && (
+                  <motion.span
+                    layoutId="dispatchFilterUnderline"
+                    transition={SPRING_TACTILE}
+                    className="absolute left-2 right-2 -bottom-[1px] h-[2px] bg-oxblood"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
 
         {isLoading && notifications.length === 0 ? (
-          <div className="flex justify-center py-12">
-            <div className="animate-spin rounded-full h-10 w-10 border-4 border-nature-dark border-t-transparent" />
+          <div className="flex justify-center py-16">
+            <LoadingSpinner label="Checking dispatches..." />
           </div>
         ) : filtered.length === 0 ? (
-          <div
-            className="rounded-xl p-8 text-center border border-amber-900/15 shadow-sm"
-            style={{ backgroundColor: '#fdf4e3' }}
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="py-12 px-4 text-center"
           >
-            <div className="text-4xl mb-3">📜</div>
-            <p className="font-old-standard text-lg text-nature-brown">
-              {filter === 'unread'
-                ? 'All dispatches have been read.'
-                : 'No dispatches from the Royal Society yet.'}
+            <div className="w-12 h-12 rounded-full border border-ink/20 mx-auto mb-3 flex items-center justify-center">
+              <EnvelopeIcon size={21} className="text-ink-muted" />
+            </div>
+            <p className="font-old-standard text-lg text-ink">
+              {filter === 'unread' ? 'All caught up.' : 'No dispatches yet.'}
             </p>
-            <p className="font-old-standard text-sm text-nature-brown/60 mt-2">
-              Venture into the field or sit an examination to earn your next promotion or badge.
+            <p className="font-garamond italic text-base text-ink-soft mt-1.5">
+              Record observations or take an exam to earn promotions and field guide badges.
             </p>
-          </div>
+          </motion.div>
         ) : (
-          <div className="space-y-3">
-            {filtered.map((notif) => (
-              <div
-                key={notif.id}
-                onClick={() => handleItemClick(notif)}
-                className={`relative rounded-xl p-4 border transition-all cursor-pointer shadow-sm ${
-                  notif.is_read
-                    ? 'bg-white/70 border-nature-brown/15 hover:bg-white/90'
-                    : 'border-amber-800/35 hover:shadow-md'
-                }`}
-                style={!notif.is_read ? { backgroundColor: '#fdf4e3' } : undefined}
-              >
-                <div className="flex items-start gap-3">
-                  <NotificationEmblem notif={notif} />
+          /* Editorial ledger entries separated by fine ink hairlines directly on paper */
+          <div className="divide-y divide-ink/12">
+            <AnimatePresence initial={false}>
+              {filtered.map((notif, i) => (
+                <motion.div
+                  key={notif.id}
+                  layout
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, x: -20, height: 0 }}
+                  transition={{ duration: 0.3, delay: Math.min(i * 0.04, 0.2), ease: EASE_FOLIO }}
+                  onClick={() => handleItemClick(notif)}
+                  className={`relative py-4 px-3 -mx-3 cursor-pointer transition-colors ${
+                    notif.is_read
+                      ? 'opacity-80 hover:opacity-100 hover:bg-vellum-tint/30'
+                      : 'bg-vellum-tint/45 hover:bg-vellum-tint/70'
+                  }`}
+                >
+                  {!notif.is_read && (
+                    <div
+                      className="absolute left-0 top-3 bottom-3 w-[2.5px] bg-oxblood"
+                      aria-hidden="true"
+                    />
+                  )}
 
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      {!notif.is_read && (
-                        <span
-                          className="w-2 h-2 rounded-full bg-nature-dark flex-shrink-0"
-                          aria-label="Unread"
-                        />
-                      )}
-                      <h2 className="font-old-standard font-bold text-base text-nature-brown truncate">
-                        {notif.title}
-                      </h2>
-                    </div>
+                  <div className="flex items-start gap-3.5 pl-1">
+                    <NotificationEmblem notif={notif} />
 
-                    {notif.message && (
-                      <p className="font-old-standard text-sm text-nature-brown/80 mt-1">
-                        {notif.message}
-                      </p>
-                    )}
-
-                    <div className="flex items-center justify-between mt-2">
-                      <span className="text-xs font-old-standard text-nature-brown/50">
-                        {formatRelativeTime(notif.created_at)}
-                      </span>
-                      <div className="flex items-center gap-3">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
                         {!notif.is_read && (
+                          <span
+                            className="w-1.5 h-1.5 rounded-full bg-oxblood flex-shrink-0"
+                            aria-label="Unread"
+                          />
+                        )}
+                        <h2 className="font-garamond font-semibold text-[18px] text-ink leading-snug truncate">
+                          {notif.title}
+                        </h2>
+                      </div>
+
+                      {notif.message && (
+                        <p className="font-garamond text-[16px] text-ink-soft leading-snug mt-0.5">
+                          {notif.message}
+                        </p>
+                      )}
+
+                      <div className="flex items-center justify-between mt-2">
+                        <span className="text-xs font-garamond italic text-ink-muted">
+                          {formatRelativeTime(notif.created_at)}
+                        </span>
+                        <div className="flex items-center gap-4">
+                          {!notif.is_read && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                markAsRead([notif.id]);
+                              }}
+                              className="text-xs font-garamond font-medium text-oxblood hover:underline underline-offset-2"
+                            >
+                              Mark read
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              markAsRead([notif.id]);
+                              deleteNotification(notif.id);
                             }}
-                            className="text-xs font-old-standard text-nature-dark hover:underline"
+                            aria-label="Delete notification"
+                            className="text-xs font-garamond text-ink-muted hover:text-madder transition-colors"
                           >
-                            Mark read
+                            Remove
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            deleteNotification(notif.id);
-                          }}
-                          aria-label="Delete notification"
-                          className="text-xs font-old-standard text-nature-brown/40 hover:text-red-700"
-                        >
-                          Remove
-                        </button>
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              </div>
-            ))}
+                </motion.div>
+              ))}
+            </AnimatePresence>
           </div>
         )}
       </div>

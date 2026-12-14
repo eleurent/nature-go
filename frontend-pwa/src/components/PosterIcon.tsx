@@ -2,38 +2,37 @@
 
 import React from 'react';
 
-// --- Level color palette ---
+// Museum medal palette: bright antique gold, pewter silver, warm bronze, unengraved vellum
 export const LEVEL_PALETTE = {
   Gold: {
-    ring: '#b8860b',
-    bg: '#fef9e7',
+    ring: '#c8960c',
+    bg: '#fef8dc',
     icon: '#b8860b',
-    label: '#78350f',
+    label: '#8a6006',
   },
   Silver: {
-    ring: '#6b7280',
-    bg: '#f3f4f6',
-    icon: '#374151',
-    label: '#374151',
+    ring: '#646e78',
+    bg: '#f2f3f2',
+    icon: '#404952',
+    label: '#404952',
   },
   Bronze: {
-    ring: '#a0522d',
-    bg: '#f5e6d3',
-    icon: '#78350f',
-    label: '#78350f',
+    ring: '#9c4f26',
+    bg: '#f4e3d0',
+    icon: '#7c3b1a',
+    label: '#6a3216',
   },
   none: {
-    ring: '#c8c0b4',
-    bg: '#ede8df',
-    icon: '#a09888',
-    label: '#a09888',
+    ring: '#b8aa96',
+    bg: '#eee5d3',
+    icon: '#998b78',
+    label: '#847664',
   },
 } as const;
 
-// A simple lettrine fallback when no SVG icon file exists
 function LettrineIcon({ name, color, size }: { name: string; color: string; size: number }) {
   const initial = name.charAt(0).toUpperCase();
-  const fontSize = Math.round(size * 0.45);
+  const fontSize = Math.round(size * 0.44);
   return (
     <text
       x={size / 2}
@@ -67,53 +66,64 @@ export default function PosterIcon({
   level,
   seenCount,
   totalCount,
-  size = 48,
+  size = 50,
   showProgress = true,
   showLabel = true,
 }: PosterIconProps) {
   const [iconLoaded, setIconLoaded] = React.useState(false);
-  const palette = level ? LEVEL_PALETTE[level as keyof typeof LEVEL_PALETTE] : LEVEL_PALETTE.none;
-  const progress = totalCount > 0 ? seenCount / totalCount : 0;
+  const palette = level ? LEVEL_PALETTE[level as keyof typeof LEVEL_PALETTE] || LEVEL_PALETTE.none : LEVEL_PALETTE.none;
+  const progress = totalCount > 0 ? Math.min(1, seenCount / totalCount) : 0;
 
-  // SVG ring dimensions
-  const strokeWidth = size >= 56 ? 3 : 2.5;
-  const radius = (size - strokeWidth) / 2;
+  const strokeWidth = size >= 56 ? 2.75 : 2.25;
+  const radius = (size - strokeWidth - 2) / 2;
+  const innerRadius = radius - 3;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - progress);
 
-  // Icon sizing: extra padding to avoid cropping at circle edge
-  const iconInset = strokeWidth + 4;
+  const iconInset = strokeWidth + 5;
   const iconSize = size - iconInset * 2;
-
-  // SVG icon file path
   const iconSrc = `/images/poster-icons/${posterId}.svg`;
 
   return (
-    <div className="flex flex-col items-center" style={{ width: size + 16 }}>
-      <div className="relative" style={{ width: size, height: size }}>
+    <div className="flex flex-col items-center group" style={{ width: size + 18 }}>
+      <div
+        className="relative transition-transform duration-200 ease-out group-hover:-translate-y-0.5"
+        style={{ width: size, height: size }}
+      >
         <svg
           width={size}
           height={size}
           viewBox={`0 0 ${size} ${size}`}
-          className="block"
+          className="block drop-shadow-[0_1px_2px_rgba(36,25,17,0.12)]"
         >
-          {/* Background circle */}
+          {/* Medallion disc */}
           <circle
             cx={size / 2}
             cy={size / 2}
             r={radius}
             fill={palette.bg}
             stroke={palette.ring}
-            strokeWidth={0.5}
-            opacity={0.5}
+            strokeWidth={0.75}
+            opacity={0.92}
           />
 
-          {/* Lettrine fallback — only shown when SVG icon hasn't loaded */}
+          {/* Fine inner engraved ring */}
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={innerRadius}
+            fill="none"
+            stroke={palette.ring}
+            strokeWidth={0.5}
+            strokeOpacity={0.28}
+          />
+
+          {/* Lettrine fallback */}
           {!iconLoaded && (
             <LettrineIcon name={posterName} color={palette.icon} size={size} />
           )}
 
-          {/* Progress ring (background track) */}
+          {/* Progress track */}
           {showProgress && (
             <circle
               cx={size / 2}
@@ -122,11 +132,11 @@ export default function PosterIcon({
               fill="none"
               stroke={palette.ring}
               strokeWidth={strokeWidth}
-              opacity={0.15}
+              opacity={0.18}
             />
           )}
 
-          {/* Progress ring (filled arc) */}
+          {/* Progress arc */}
           {showProgress && progress > 0 && (
             <circle
               cx={size / 2}
@@ -139,12 +149,11 @@ export default function PosterIcon({
               strokeDashoffset={dashOffset}
               strokeLinecap="round"
               transform={`rotate(-90 ${size / 2} ${size / 2})`}
-              className="transition-all duration-700"
+              className="transition-all duration-700 ease-out"
             />
           )}
         </svg>
 
-        {/* Invisible preload to detect if SVG icon file exists */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={iconSrc}
@@ -153,7 +162,6 @@ export default function PosterIcon({
           style={{ display: 'none' }}
         />
 
-        {/* AI-generated SVG icon, tinted with badge color via CSS mask */}
         {iconLoaded && (
           <div
             style={{
@@ -178,8 +186,8 @@ export default function PosterIcon({
 
       {showLabel && (
         <span
-          className="text-[9px] font-old-standard text-center mt-1 leading-tight line-clamp-2"
-          style={{ width: size + 12, color: palette.label }}
+          className="text-[11px] font-garamond text-center mt-1.5 leading-tight line-clamp-2"
+          style={{ width: size + 16, color: palette.label }}
         >
           {posterName}
         </span>

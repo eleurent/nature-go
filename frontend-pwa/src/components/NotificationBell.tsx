@@ -2,43 +2,56 @@
 
 import React from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useNotifications } from '@/contexts/NotificationContext';
+import { SPRING_TACTILE } from '@/lib/motion';
 
 interface NotificationBellProps {
   className?: string;
+  subtle?: boolean;
 }
 
-export default function NotificationBell({ className = '' }: NotificationBellProps) {
+export default function NotificationBell({ className = '', subtle = false }: NotificationBellProps) {
   const { unreadCount } = useNotifications();
 
   return (
-    <Link
-      href="/notifications"
-      aria-label={
-        unreadCount > 0
-          ? `Dispatches (${unreadCount} unread)`
-          : 'Dispatches'
-      }
-      className={`relative inline-flex items-center justify-center w-10 h-10 rounded-full bg-white/80 border border-nature-brown/20 shadow hover:bg-white transition-colors text-nature-brown ${className}`}
-    >
-      <svg
-        width="20"
-        height="20"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+    <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.93 }} transition={SPRING_TACTILE}>
+      <Link
+        href="/notifications"
+        aria-label={
+          unreadCount > 0
+            ? `Dispatches (${unreadCount} unread)`
+            : 'Dispatches'
+        }
+        className={`relative inline-flex items-center justify-center rounded-full transition-colors ${
+          subtle
+            ? 'w-9 h-9 hover:bg-ink/5'
+            : 'w-10 h-10 border border-ink/25 hover:border-oxblood/45 hover:bg-ink/[0.03]'
+        } ${className}`}
       >
-        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-      </svg>
-      {unreadCount > 0 && (
-        <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-nature-dark text-white text-[10px] font-old-standard font-bold flex items-center justify-center shadow">
-          {unreadCount > 9 ? '9+' : unreadCount}
-        </span>
-      )}
-    </Link>
+        <Image
+          src="/images/bell.png"
+          alt=""
+          width={subtle ? 22 : 24}
+          height={subtle ? 22 : 24}
+          className="object-contain opacity-90"
+        />
+        <AnimatePresence>
+          {unreadCount > 0 && (
+            <motion.span
+              key="badge"
+              initial={{ scale: 0, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0, opacity: 0 }}
+              transition={SPRING_TACTILE}
+              className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-oxblood text-vellum-tint text-[10px] font-garamond font-semibold tabular-nums flex items-center justify-center ring-2 ring-vellum-warm"
+            >
+              {unreadCount > 9 ? '9+' : unreadCount}
+            </motion.span>
+          )}
+        </AnimatePresence>
+      </Link>
+    </motion.div>
   );
 }

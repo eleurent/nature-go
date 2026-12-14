@@ -2,10 +2,13 @@
 
 import { useRef, useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import { motion } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 import { useObservation } from '@/contexts/ObservationContext';
 import { useLocation } from '@/contexts/LocationContext';
 import { extractExifData } from '@/lib/exif';
+import { ArrowLeftIcon } from '@/components/ui/ArchivalIcons';
+import { SPRING_TACTILE } from '@/lib/motion';
 
 export default function CameraPage() {
   const router = useRouter();
@@ -135,27 +138,33 @@ export default function CameraPage() {
   if (authState.isLoading || !authState.userToken) return null;
 
   return (
-    <div className="relative min-h-screen bg-black">
+    <div className="relative min-h-screen bg-[#15110d] overflow-hidden">
       <button
         onClick={() => router.back()}
         aria-label="Go back"
-        className="absolute top-4 left-4 z-10 text-white text-2xl"
+        className="absolute left-4 z-20 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-ink/60 backdrop-blur-md border border-vellum/20 text-vellum-tint font-garamond text-base hover:bg-ink/80 transition-colors"
+        style={{ top: 'max(env(safe-area-inset-top, 16px), 16px)' }}
       >
-        ←
+        <ArrowLeftIcon size={15} />
+        <span>Back</span>
       </button>
 
       {hasPermission === false ? (
-        <div className="flex flex-col items-center justify-center min-h-screen text-white px-6">
-          <p className="text-xl mb-4 text-center">Camera access denied</p>
-          <p className="text-sm text-gray-400 mb-6 text-center">
-            Please enable camera access in your browser settings, or use the gallery button to upload a photo.
-          </p>
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="btn-primary"
-          >
-            Upload from Gallery
-          </button>
+        <div className="flex flex-col items-center justify-center min-h-screen px-6">
+          <div className="folio-card-solid rounded-xl max-w-sm w-full p-7 text-center">
+            <h1 className="font-old-standard text-2xl text-ink mb-2">
+              Camera unavailable
+            </h1>
+            <p className="font-garamond text-base text-ink-soft mb-6 leading-relaxed">
+              Enable camera access in your browser settings, or pick an existing photo from your library.
+            </p>
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              className="btn-primary text-lg py-2.5 w-full"
+            >
+              Upload from gallery
+            </button>
+          </div>
         </div>
       ) : (
         <>
@@ -168,39 +177,59 @@ export default function CameraPage() {
           />
           <canvas ref={canvasRef} className="hidden" />
 
-          <div className="absolute bottom-0 left-0 right-0 flex items-center justify-center pb-12 gap-8">
-            <button
+          {/* Subtle optical viewfinder corner guides */}
+          <div className="pointer-events-none fixed inset-x-8 top-24 bottom-36 z-10">
+            <div className="absolute top-0 left-0 w-6 h-6 border-t-2 border-l-2 border-vellum/55 rounded-tl-sm" />
+            <div className="absolute top-0 right-0 w-6 h-6 border-t-2 border-r-2 border-vellum/55 rounded-tr-sm" />
+            <div className="absolute bottom-0 left-0 w-6 h-6 border-b-2 border-l-2 border-vellum/55 rounded-bl-sm" />
+            <div className="absolute bottom-0 right-0 w-6 h-6 border-b-2 border-r-2 border-vellum/55 rounded-br-sm" />
+          </div>
+
+          <div
+            className="absolute bottom-0 left-0 right-0 z-20 flex items-center justify-center gap-10 pt-10 bg-gradient-to-t from-ink/85 via-ink/40 to-transparent"
+            style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 32px), 32px)' }}
+          >
+            <motion.button
+              whileTap={{ scale: 0.92 }}
+              transition={SPRING_TACTILE}
               onClick={() => fileInputRef.current?.click()}
-              className="text-white p-3"
+              className="w-12 h-12 rounded-full bg-ink/55 backdrop-blur-md border border-vellum/25 text-vellum-tint flex items-center justify-center hover:bg-ink/75 transition-colors"
               title="Gallery"
               aria-label="Choose photo from gallery"
             >
-              <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.7} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
               </svg>
-            </button>
+            </motion.button>
 
-            <button
+            <motion.button
+              whileHover={{ scale: 1.04 }}
+              whileTap={{ scale: 0.9 }}
+              transition={SPRING_TACTILE}
               onClick={capturePhoto}
-              className="w-20 h-20 rounded-full border-4 border-white bg-white/20 hover:bg-white/40 transition-colors"
-              title="Take Photo"
+              className="w-[76px] h-[76px] rounded-full p-1.5 border-[3px] border-vellum-tint/95 bg-ink/30 backdrop-blur-sm shadow-folio-lg"
+              title="Take photo"
               aria-label="Take photo"
-            />
+            >
+              <span className="block w-full h-full rounded-full bg-vellum-tint/95" />
+            </motion.button>
 
-            <button
+            <motion.button
+              whileTap={{ scale: 0.92, rotate: 90 }}
+              transition={SPRING_TACTILE}
               onClick={() => {
                 const nextMode = facingMode === 'user' ? 'environment' : 'user';
                 setFacingMode(nextMode);
                 startCamera(nextMode);
               }}
-              className="text-white p-3"
-              title="Switch Camera"
+              className="w-12 h-12 rounded-full bg-ink/55 backdrop-blur-md border border-vellum/25 text-vellum-tint flex items-center justify-center hover:bg-ink/75 transition-colors"
+              title="Switch camera"
               aria-label="Switch camera"
             >
-              <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.7} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
               </svg>
-            </button>
+            </motion.button>
           </div>
         </>
       )}

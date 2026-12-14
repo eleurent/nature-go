@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("observation", "0032_species_body_length_cm"),
+        ("observation", "0033_userspeciesillustration"),
     ]
 
     operations = [

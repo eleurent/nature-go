@@ -95,6 +95,43 @@ class Observation(models.Model):
         return f'{self.species} observed by {self.user}'
 
 
+class UserSpeciesIllustration(models.Model):
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='species_illustrations',
+    )
+    species = models.ForeignKey(
+        Species,
+        on_delete=models.CASCADE,
+        related_name='user_illustrations',
+    )
+    source_observation = models.ForeignKey(
+        Observation,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='generated_illustrations',
+    )
+    illustration = models.ImageField(
+        upload_to='species/user_illustration',
+        blank=True,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'species'],
+                name='unique_user_species_illustration',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.species} illustration for {self.user}'
+
+
 @dataclass
 class IdentificationCandidate:
     species: Species

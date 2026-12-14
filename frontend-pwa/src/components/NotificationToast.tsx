@@ -2,7 +2,10 @@
 
 import React, { useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { motion, AnimatePresence } from 'framer-motion';
 import PosterIcon from '@/components/PosterIcon';
+import { CloseIcon, NotificationTypeIcon } from '@/components/ui/ArchivalIcons';
+import { EASE_FOLIO } from '@/lib/motion';
 import {
   GameNotification,
   getNotificationTarget,
@@ -17,7 +20,7 @@ function ToastEmblem({ notification }: { notification: GameNotification }) {
     return (
       <PosterIcon
         posterId={notification.data.poster_id}
-        posterName={notification.data.poster_name || 'Field Guide'}
+        posterName={notification.data.poster_name || 'Field guide'}
         level={notification.data.new_level || 'Bronze'}
         seenCount={notification.data.seen_count ?? 1}
         totalCount={notification.data.total_count ?? 1}
@@ -27,18 +30,9 @@ function ToastEmblem({ notification }: { notification: GameNotification }) {
     );
   }
 
-  const icons: Record<string, string> = {
-    level_up: '🎖️',
-    badge_unlocked: '🏅',
-    new_species: '🔬',
-    quiz_completed: '📜',
-    milestone: '🧭',
-    info: '✉️',
-  };
-
   return (
-    <div className="w-10 h-10 rounded-full bg-amber-800/10 border border-amber-800/20 flex items-center justify-center text-xl flex-shrink-0">
-      {icons[notification.notification_type] || '✉️'}
+    <div className="w-10 h-10 rounded-full bg-vellum-deep/80 border border-ink/15 flex items-center justify-center flex-shrink-0">
+      <NotificationTypeIcon type={notification.notification_type} size={19} />
     </div>
   );
 }
@@ -63,20 +57,25 @@ function SingleToast({ notification }: { notification: GameNotification }) {
   };
 
   return (
-    <div
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: -20, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: -14, scale: 0.97 }}
+      transition={{ duration: 0.32, ease: EASE_FOLIO }}
       role="status"
       aria-live="polite"
       onClick={handleOpen}
-      className="pointer-events-auto cursor-pointer flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg border border-amber-900/25 transition-all hover:scale-[1.01]"
-      style={{ backgroundColor: '#fdf4e3' }}
+      className="pointer-events-auto cursor-pointer relative overflow-hidden flex items-center gap-3 px-4 py-3 rounded-xl folio-card-solid"
     >
+      <div className="absolute left-0 top-0 bottom-0 w-1 bg-oxblood/85" aria-hidden="true" />
       <ToastEmblem notification={notification} />
       <div className="flex-1 min-w-0">
-        <p className="font-old-standard font-bold text-sm text-nature-brown truncate">
+        <p className="font-garamond font-semibold text-base text-ink leading-snug truncate">
           {notification.title}
         </p>
         {notification.message && (
-          <p className="font-old-standard text-xs text-nature-brown/75 line-clamp-2">
+          <p className="font-garamond text-sm text-ink-soft leading-snug line-clamp-2 mt-0.5">
             {notification.message}
           </p>
         )}
@@ -88,11 +87,11 @@ function SingleToast({ notification }: { notification: GameNotification }) {
           e.stopPropagation();
           dismissToast(notification.id);
         }}
-        className="text-nature-brown/40 hover:text-nature-brown px-1.5 py-0.5 text-sm flex-shrink-0"
+        className="text-ink-muted hover:text-ink p-1.5 rounded-full hover:bg-ink/5 transition-colors flex-shrink-0"
       >
-        ✕
+        <CloseIcon size={14} />
       </button>
-    </div>
+    </motion.div>
   );
 }
 
@@ -100,9 +99,11 @@ export default function NotificationToast() {
   const pathname = usePathname();
   const { activeToasts } = useNotifications();
 
-  if (activeToasts.length === 0 || pathname?.startsWith('/notifications')) {
+  if (pathname?.startsWith('/notifications')) {
     return null;
   }
+
+  const visible = activeToasts.slice(0, 1);
 
   return (
     <div
@@ -110,9 +111,11 @@ export default function NotificationToast() {
       style={{ top: 'max(env(safe-area-inset-top, 12px), 12px)' }}
     >
       <div className="w-full max-w-sm space-y-2">
-        {activeToasts.slice(0, 1).map((notif) => (
-          <SingleToast key={notif.id} notification={notif} />
-        ))}
+        <AnimatePresence mode="popLayout">
+          {visible.map((notif) => (
+            <SingleToast key={notif.id} notification={notif} />
+          ))}
+        </AnimatePresence>
       </div>
     </div>
   );

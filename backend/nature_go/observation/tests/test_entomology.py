@@ -383,7 +383,7 @@ class EntomologyGenerationAndCsvCommandTests(TestCase):
         ok = generate_illustration(fake_generate_image, insect)
         self.assertTrue(ok)
         self.assertIn('entomological', captured_img_prompts[0])
-        insect.illustration.delete(save=False)
+        insect.illustration_transparent.delete(save=False)
 
         # Question generation handles empty commonNames safely
         unnamed_insect = Species(

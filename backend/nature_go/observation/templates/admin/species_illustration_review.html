@@ -26,15 +26,15 @@
     {% for species in page_obj %}
       <div class="species">
         <h2>{{ species.commonNames }}</h2>
-        {% if species.illustration %}
-          <img style="max-width: 100%;" src="{{ species.illustration.url }}" alt="{{ species.scientificNameWithoutAuthor }} illustration">
+        {% if species.illustration_transparent or species.illustration %}
+          <img style="max-width: 100%;" src="{% if species.illustration_transparent %}{{ species.illustration_transparent.url }}{% else %}{{ species.illustration.url }}{% endif %}" alt="{{ species.scientificNameWithoutAuthor }} illustration">
           <form method="POST" action="" id="deleteIllustration">
             {% csrf_token %}
             <input type="hidden" name="action" value="delete_illustration" />
             <input type="hidden" name="id" value="{{ species.id }}" />
             <button type="submit">Delete illustration</button>
           </form>
-          {% else %}
+        {% else %}
           <p>No illustration available</p>
         {% endif %}
       </div>

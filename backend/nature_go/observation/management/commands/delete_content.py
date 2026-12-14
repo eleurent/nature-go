@@ -2,19 +2,20 @@ from django.core.management.base import BaseCommand
 from observation.models import Species
 from university.models import MultipleChoiceQuestion
 
+
 class Command(BaseCommand):
-    help = 'Deletes specified content (illustrations, transparent illustrations, descriptions, quiz questions) for Species.'
+    help = 'Deletes specified content (illustrations, descriptions, quiz questions) for Species.'
 
     def add_arguments(self, parser):
         parser.add_argument(
             '--illustrations',
             action='store_true',
-            help='Delete all illustration files.'
+            help='Delete all illustration files (both transparent and legacy opaque illustrations).'
         )
         parser.add_argument(
             '--illustrations-transparent',
             action='store_true',
-            help='Delete all transparent illustration files.'
+            help='Delete only transparent illustration files.'
         )
         parser.add_argument(
             '--descriptions',
@@ -26,12 +27,18 @@ class Command(BaseCommand):
             action='store_true',
             help='Delete all quiz questions.'
         )
+        parser.add_argument(
+            '--dry-run',
+            action='store_true',
+            help='Show what would be deleted without modifying the database or deleting files.'
+        )
 
     def handle(self, *args, **options):
         delete_illustrations = options['illustrations']
-        delete_illustrations_transparent = options['illustrations_transparent']
+        delete_illustrations_transparent = options['illustrations_transparent'] or delete_illustrations
         delete_descriptions = options['descriptions']
         delete_quiz = options['quiz']
+        dry_run = options['dry_run']
 
         # If no specific flag is set, default to deleting all content types
         no_flags_set = not (delete_illustrations or delete_illustrations_transparent or delete_descriptions or delete_quiz)
@@ -41,32 +48,46 @@ class Command(BaseCommand):
             delete_descriptions = True
             delete_quiz = True
 
+        if dry_run:
+            self.stdout.write(self.style.WARNING("DRY RUN — no files or database records will be modified."))
+
         content_deleted = False
 
         if delete_illustrations:
-            species_with_illustrations = Species.objects.filter(illustration__isnull=False)
-            if species_with_illustrations.exists():
-                for species in species_with_illustrations:
-                    if species.illustration:
+            species_with_illustrations = (
+                Species.objects.filter(illustration__isnull=False)
+                .exclude(illustration__exact='')
+            )
+            count = species_with_illustrations.count()
+            if count:
+                if dry_run:
+                    self.stdout.write(self.style.WARNING(f"[DRY RUN] Would delete {count} legacy illustration(s)."))
+                else:
+                    for species in species_with_illustrations:
                         species.illustration.delete(save=False)
+                        species.save(update_fields=['illustration'])
                         self.stdout.write(self.style.SUCCESS(f"Successfully deleted illustration for {str(species)}"))
-                        species.save() # Save after this specific modification
-                        content_deleted = True
-                self.stdout.write(self.style.SUCCESS("Finished deleting illustrations."))
+                    self.stdout.write(self.style.SUCCESS(f"Finished deleting {count} illustration(s)."))
+                content_deleted = True
             else:
                 self.stdout.write(self.style.WARNING("No illustrations found to delete."))
 
-
         if delete_illustrations_transparent:
-            species_with_transparent_illustrations = Species.objects.filter(illustration_transparent__isnull=False)
-            if species_with_transparent_illustrations.exists():
-                for species in species_with_transparent_illustrations:
-                    if species.illustration_transparent:
+            species_with_transparent_illustrations = (
+                Species.objects.filter(illustration_transparent__isnull=False)
+                .exclude(illustration_transparent__exact='')
+            )
+            count = species_with_transparent_illustrations.count()
+            if count:
+                if dry_run:
+                    self.stdout.write(self.style.WARNING(f"[DRY RUN] Would delete {count} transparent illustration(s)."))
+                else:
+                    for species in species_with_transparent_illustrations:
                         species.illustration_transparent.delete(save=False)
+                        species.save(update_fields=['illustration_transparent'])
                         self.stdout.write(self.style.SUCCESS(f"Successfully deleted transparent illustration for {str(species)}"))
-                        species.save() # Save after this specific modification
-                        content_deleted = True
-                self.stdout.write(self.style.SUCCESS("Finished deleting transparent illustrations."))
+                    self.stdout.write(self.style.SUCCESS(f"Finished deleting {count} transparent illustration(s)."))
+                content_deleted = True
             else:
                 self.stdout.write(self.style.WARNING("No transparent illustrations found to delete."))
 
@@ -76,48 +97,52 @@ class Command(BaseCommand):
             # Also consider species that only have audio descriptions
             species_with_audio_description = Species.objects.filter(audio_description__isnull=False).exclude(audio_description__exact='')
 
-            processed_species_ids = set()
-
             if species_with_descriptions.exists() or species_with_audio_description.exists():
                 # Combine querysets and remove duplicates
                 all_relevant_species_ids = set(species_with_descriptions.values_list('id', flat=True)) | set(species_with_audio_description.values_list('id', flat=True))
 
-                for species_id in all_relevant_species_ids:
-                    species = Species.objects.get(id=species_id)
-                    modified = False
-                    if species.descriptions and species.descriptions != []:
-                        species.descriptions = []
-                        self.stdout.write(self.style.SUCCESS(f"Successfully deleted text descriptions for {str(species)}"))
-                        modified = True
-                        content_deleted = True
+                if dry_run:
+                    self.stdout.write(self.style.WARNING(f"[DRY RUN] Would delete descriptions/audio for {len(all_relevant_species_ids)} species."))
+                else:
+                    for species_id in all_relevant_species_ids:
+                        species = Species.objects.get(id=species_id)
+                        modified = False
+                        if species.descriptions and species.descriptions != []:
+                            species.descriptions = []
+                            self.stdout.write(self.style.SUCCESS(f"Successfully deleted text descriptions for {str(species)}"))
+                            modified = True
 
-                    if species.audio_description:
-                        species.audio_description.delete(save=False)
-                        self.stdout.write(self.style.SUCCESS(f"Successfully deleted audio description for {str(species)}"))
-                        modified = True
-                        content_deleted = True
+                        if species.audio_description:
+                            species.audio_description.delete(save=False)
+                            self.stdout.write(self.style.SUCCESS(f"Successfully deleted audio description for {str(species)}"))
+                            modified = True
 
-                    if modified:
-                        species.save()
-                self.stdout.write(self.style.SUCCESS("Finished deleting descriptions."))
+                        if modified:
+                            species.save()
+                    self.stdout.write(self.style.SUCCESS("Finished deleting descriptions."))
+                content_deleted = True
             else:
                 self.stdout.write(self.style.WARNING("No descriptions found to delete."))
 
         if delete_quiz:
             questions = MultipleChoiceQuestion.objects.all()
-            if questions.exists():
-                count = questions.count()
-                questions.delete()
-                self.stdout.write(self.style.SUCCESS(f"Successfully deleted {count} quiz questions."))
+            count = questions.count()
+            if count:
+                if dry_run:
+                    self.stdout.write(self.style.WARNING(f"[DRY RUN] Would delete {count} quiz question(s)."))
+                else:
+                    questions.delete()
+                    self.stdout.write(self.style.SUCCESS(f"Successfully deleted {count} quiz questions."))
                 content_deleted = True
             else:
                 self.stdout.write(self.style.WARNING("No quiz questions found to delete."))
 
         if content_deleted:
-            self.stdout.write(self.style.SUCCESS("Content deletion process finished."))
-        elif not no_flags_set : # Some flags were set but no content found for them
-             self.stdout.write(self.style.WARNING("No content found for the specified flags."))
-        # If no_flags_set is true and content_deleted is false, it means the database was empty.
-        # The individual messages for each content type already cover this.
+            if dry_run:
+                self.stdout.write(self.style.SUCCESS("Dry run finished."))
+            else:
+                self.stdout.write(self.style.SUCCESS("Content deletion process finished."))
+        elif not no_flags_set:
+            self.stdout.write(self.style.WARNING("No content found for the specified flags."))
         elif no_flags_set and not content_deleted:
             self.stdout.write(self.style.SUCCESS("No content found in the database to delete."))
