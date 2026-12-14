@@ -18,8 +18,8 @@ module.exports = {
         ink: {
           DEFAULT: '#241911',
           soft: '#4d3b2c',
-          muted: '#7a6653',
-          faint: '#a6947f',
+          muted: '#635140',
+          faint: '#756350',
         },
         vellum: {
           DEFAULT: '#faf4e6',
@@ -42,8 +42,8 @@ module.exports = {
           soft: '#e5edf4',
         },
         ochre: {
-          DEFAULT: '#9b6a20',
-          light: '#c79740',
+          DEFAULT: '#7d5210',
+          light: '#9a6e1f',
           soft: '#f6ebd5',
         },
         madder: {
@@ -52,10 +52,11 @@ module.exports = {
         },
       },
       fontFamily: {
-        'old-standard': ['"Old Standard TT"', 'Georgia', 'serif'],
-        garamond: ['"EB Garamond"', 'Georgia', 'serif'],
-        'special-elite': ['"Special Elite"', 'Courier New', 'monospace'],
-        tinos: ['"EB Garamond"', 'Georgia', 'serif'],
+        'old-standard': ['var(--font-old-standard)', '"Old Standard TT"', 'Georgia', 'serif'],
+        garamond: ['var(--font-garamond)', '"EB Garamond"', 'Georgia', 'serif'],
+        'special-elite': ['var(--font-special-elite)', '"Special Elite"', 'Courier New', 'monospace'],
+        typewriter: ['var(--font-special-elite)', '"Special Elite"', 'Courier New', 'monospace'],
+        tinos: ['var(--font-garamond)', '"EB Garamond"', 'Georgia', 'serif'],
       },
       boxShadow: {
         folio: '0 1px 2px rgba(36, 25, 17, 0.06), 0 6px 20px -6px rgba(36, 25, 17, 0.12)',

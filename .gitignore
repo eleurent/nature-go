@@ -11,6 +11,14 @@ npm-debug.*
 *.orig.*
 web-build/
 
+# Next.js PWA build artifacts
+frontend-pwa/.next/
+frontend-pwa/out/
+frontend-pwa/next-env.d.ts
+frontend-pwa/tsconfig.tsbuildinfo
+frontend-pwa/public/sw.js
+frontend-pwa/public/workbox-*.js
+
 # macOS
 .DS_Store
 

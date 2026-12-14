@@ -98,6 +98,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         api.post(endpoints.auth.logout).catch(() => {});
         setAuthToken(null);
         storage.remove('userToken');
+        if (typeof window !== 'undefined' && 'caches' in window) {
+          caches
+            .keys()
+            .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+            .catch(() => {});
+        }
         dispatch({ type: 'SIGN_OUT' });
       },
       signUp: async (data) => {
@@ -139,9 +145,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           });
           setAuthToken(userToken);
           dispatch({ type: 'RESTORE_TOKEN', token: userToken });
-        } catch {
-          storage.remove('userToken');
-          dispatch({ type: 'RESTORE_TOKEN', token: null });
+        } catch (error: unknown) {
+          const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+          if (status === 401 || status === 403) {
+            setAuthToken(null);
+            storage.remove('userToken');
+            dispatch({ type: 'RESTORE_TOKEN', token: null });
+          } else {
+            // Keep token on offline/network/5xx errors so users aren't logged out offline
+            setAuthToken(userToken);
+            dispatch({ type: 'RESTORE_TOKEN', token: userToken });
+          }
         }
       } else {
         dispatch({ type: 'RESTORE_TOKEN', token: null });
@@ -154,8 +168,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const contextValue = useMemo(
+    () => ({ authState, authMethods }),
+    [authState, authMethods]
+  );
+
   return (
-    <AuthContext.Provider value={{ authState, authMethods }}>
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );

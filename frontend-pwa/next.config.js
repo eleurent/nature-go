@@ -1,5 +1,12 @@
 const defaultRuntimeCaching = require('next-pwa/cache');
 
+const apiNoCache = [
+  {
+    urlPattern: ({ url }) => url.pathname.startsWith('/api/'),
+    handler: 'NetworkOnly',
+  },
+];
+
 const mapTileCaching = [
   {
     urlPattern:
@@ -22,12 +29,28 @@ const mapTileCaching = [
   },
 ];
 
+const safeDefaultRuntimeCaching = defaultRuntimeCaching.filter(
+  (entry) => entry?.options?.cacheName !== 'apis'
+);
+
 const withPWA = require('next-pwa')({
   dest: 'public',
   register: true,
   skipWaiting: true,
   disable: process.env.NODE_ENV === 'development',
-  runtimeCaching: [...mapTileCaching, ...defaultRuntimeCaching],
+  buildExcludes: [
+    /app-build-manifest\.json$/,
+    /middleware-manifest\.json$/,
+    /dynamic-css-manifest\.json$/,
+    /next-font-manifest\.json$/,
+  ],
+  publicExcludes: [
+    '!noprecache/**/*',
+    '!images/avatars/**/*',
+    '!images/poster-icons/**/*',
+    '!icons/icon-512*.png',
+  ],
+  runtimeCaching: [...apiNoCache, ...mapTileCaching, ...safeDefaultRuntimeCaching],
 });
 
 /** @type {import('next').NextConfig} */

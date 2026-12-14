@@ -1,14 +1,35 @@
 import axios from 'axios';
 import { storage } from './storage';
 
-const getApiUrl = () => {
-  if (typeof window !== 'undefined') {
-    if (window.location.hostname === 'localhost' && process.env.NEXT_PUBLIC_API_URL) {
-      return process.env.NEXT_PUBLIC_API_URL;
-    }
-    return window.location.origin + '/';
+const isLocalHostname = (hostname: string): boolean => {
+  if (
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    hostname === '::1' ||
+    hostname === '[::1]' ||
+    hostname.endsWith('.local')
+  ) {
+    return true;
   }
-  return process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/';
+  return (
+    /^192\.168\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
+    /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
+    /^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(hostname)
+  );
+};
+
+const normalizeTrailingSlash = (url: string): string =>
+  url.endsWith('/') ? url : `${url}/`;
+
+const getApiUrl = (): string => {
+  const envUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (typeof window !== 'undefined') {
+    if (isLocalHostname(window.location.hostname) && envUrl) {
+      return normalizeTrailingSlash(envUrl);
+    }
+    return normalizeTrailingSlash(window.location.origin);
+  }
+  return normalizeTrailingSlash(envUrl || 'http://localhost:8000/');
 };
 
 export const API_URL = getApiUrl();
