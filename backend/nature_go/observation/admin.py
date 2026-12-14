@@ -33,8 +33,9 @@ class SpeciesAdmin(admin.ModelAdmin):
     type_filter = request.GET.get('type')
     if type_filter:
       species = species.filter(type=type_filter)
+    allowed_ordering_fields = {f.name for f in Species._meta.concrete_fields}
     ordering = request.GET.get('ordering')
-    if ordering:
+    if ordering and ordering.lstrip('-') in allowed_ordering_fields:
       species = species.order_by(ordering)
     paginator = Paginator(species, 1)
     page_number = request.GET.get('page')

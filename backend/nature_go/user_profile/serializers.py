@@ -1,5 +1,5 @@
 from django.db import models
-from django.db.models import Avg, Case, When, Sum, F
+from django.db.models import Avg, Case, Count, F, Sum, When
 from rest_framework import serializers
 from .models import Profile
 
@@ -52,15 +52,32 @@ class ProfileSerializer(serializers.ModelSerializer):
         return instance.user.quiz_set.count()
 
     def get_quiz_mean_score(self, instance):
-        quizzes = instance.user.quiz_set.all()
+        answered_ids = list(
+            instance.user.quiz_set.annotate(
+                question_count=Count('multiple_choice_questions', distinct=True),
+                answer_count=Count('multiplechoiceuseranswer__question_id', distinct=True),
+            )
+            .filter(question_count__gt=0, answer_count=F('question_count'))
+            .values_list('id', flat=True)
+        )
+        if not answered_ids:
+            return None
 
-        # Annotate each quiz with the number of correct answers
-        quizzes = quizzes.annotate(correct_answers=Sum(Case(
-            When(multiplechoiceuseranswer__user_answer=F('multiplechoiceuseranswer__question__correct_choice'), then=1),
-            default=0,
-            output_field=models.IntegerField()
-        )))
-
-        # Aggregate the average number of correct answers across all quizzes
-        average_correct_answers = quizzes.aggregate(Avg('correct_answers'))['correct_answers__avg']
-        return average_correct_answers
+        return (
+            instance.user.quiz_set.filter(id__in=answered_ids)
+            .annotate(
+                correct_answers=Sum(
+                    Case(
+                        When(
+                            multiplechoiceuseranswer__user_answer=F(
+                                'multiplechoiceuseranswer__question__correct_choice'
+                            ),
+                            then=1,
+                        ),
+                        default=0,
+                        output_field=models.IntegerField(),
+                    )
+                )
+            )
+            .aggregate(Avg('correct_answers'))['correct_answers__avg']
+        )

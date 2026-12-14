@@ -1,9 +1,12 @@
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from notifications.models import Notification
+from notifications.services import notify_level_up
 from observation.models import Observation, Species
 from university.models import MultipleChoiceQuestion, Quiz
 from user_profile.models import Profile
@@ -89,6 +92,34 @@ class NotificationAPITests(APITestCase):
         self.assertEqual(own_del.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(Notification.objects.filter(id=self.n2.id).exists())
 
+    def test_mark_read_string_false_and_ids_cap(self):
+        extra = Notification.objects.create(
+            user=self.user,
+            notification_type=Notification.TYPE_INFO,
+            title='Keep unread',
+        )
+        resp = self.client.post(
+            '/api/notifications/mark_read/',
+            {'all': 'false', 'ids': [self.n1.id]},
+            format='json',
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data['updated'], 1)
+        extra.refresh_from_db()
+        self.assertFalse(extra.is_read)
+
+        too_many_resp = self.client.post(
+            '/api/notifications/mark_read/',
+            {'ids': list(range(501))},
+            format='json',
+        )
+        self.assertEqual(too_many_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_level_11_plus_notification_avoids_duplicate_title(self):
+        notif = notify_level_up(self.user, old_level=10, new_level=11)
+        self.assertEqual(notif.title, 'Reached Level 11!')
+        self.assertEqual(notif.message.count('Distinguished Professor'), 1)
+
 
 class ProgressionNotificationTests(APITestCase):
     def setUp(self):
@@ -108,7 +139,8 @@ class ProgressionNotificationTests(APITestCase):
             rarity_gpt=3.5,  # Uncommon -> 10 XP + 50 New = 60 XP (enough for Level 1 -> Level 2 at 70? Wait: level_xp(2)=70)
         )
 
-    def test_observation_confirm_creates_level_badge_species_and_milestone_notifications(self):
+    @patch('observation.views.rate_observation_rarity')
+    def test_observation_confirm_creates_level_badge_species_and_milestone_notifications(self, _mock_rate):
         # Give user 15 XP so 60 XP from observation crosses level 2 threshold (70 XP)
         self.profile.xp = 15
         self.profile.save()

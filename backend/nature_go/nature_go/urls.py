@@ -31,11 +31,13 @@ urlpatterns = [
     path('api/profile/', include('user_profile.urls')),
     path('api/poster/', include('poster.urls')),
     path('api/notifications/', include('notifications.urls')),
-    path('api-auth/', include('rest_framework.urls')),
 ]
 
 
 if settings.DEBUG:
+  urlpatterns += [
+      path('api-auth/', include('rest_framework.urls')),
+  ]
   urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
   urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
 

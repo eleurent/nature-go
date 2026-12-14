@@ -45,15 +45,25 @@ class NotificationUnreadCountView(APIView):
 
 class NotificationMarkReadView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+    MAX_IDS = 500
 
     def post(self, request):
-        mark_all = bool(request.data.get('all', False))
+        raw_all = request.data.get('all', False)
+        if isinstance(raw_all, str):
+            mark_all = raw_all.strip().lower() in ('true', '1', 'yes')
+        else:
+            mark_all = bool(raw_all)
         ids = request.data.get('ids')
 
         queryset = Notification.objects.filter(user=request.user, is_read=False)
         if mark_all:
             updated = queryset.update(is_read=True)
         elif isinstance(ids, list):
+            if len(ids) > self.MAX_IDS:
+                return Response(
+                    {'error': f'Cannot mark more than {self.MAX_IDS} notifications at once.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             try:
                 clean_ids = [int(i) for i in ids]
             except (TypeError, ValueError):
