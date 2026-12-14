@@ -149,12 +149,17 @@ class RegionalRarity(models.Model):
 
 
 class Observation(models.Model):
+    WHOLE_ORGAN = 'whole'
+    LEAF_ORGAN = 'leaf'
+    FLOWER_ORGAN = 'flower'
+    FRUIT_ORGAN = 'fruit'
+    BARK_ORGAN = 'bark'
     ORGAN_CHOICES = [
-        ('whole', 'whole'),
-        ('leaf', 'leaf'),
-        ('flower', 'flower'),
-        ('fruit', 'fruit'),
-        ('bark', 'bark'),
+        (WHOLE_ORGAN, WHOLE_ORGAN),
+        (LEAF_ORGAN, LEAF_ORGAN),
+        (FLOWER_ORGAN, FLOWER_ORGAN),
+        (FRUIT_ORGAN, FRUIT_ORGAN),
+        (BARK_ORGAN, BARK_ORGAN),
     ]
 
     user = models.ForeignKey(User, on_delete=models.CASCADE)
@@ -186,6 +191,27 @@ class Observation(models.Model):
 
     def __str__(self):
         return f'{self.species} observed by {self.user}'
+
+
+class ObservationPhoto(models.Model):
+    observation = models.ForeignKey(
+        Observation,
+        on_delete=models.CASCADE,
+        related_name='extra_photos',
+    )
+    image = models.ImageField(upload_to='observation/image/')
+    organ = models.CharField(
+        max_length=10,
+        choices=Observation.ORGAN_CHOICES,
+        default=Observation.WHOLE_ORGAN,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at', 'id']
+
+    def __str__(self):
+        return f'Extra photo ({self.organ}) for observation {self.observation_id}'
 
 
 class UserSpeciesIllustration(models.Model):

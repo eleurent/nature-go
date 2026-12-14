@@ -3,7 +3,13 @@ from django.core.paginator import Paginator
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import path
-from .models import Observation, RegionalRarity, Species, UserSpeciesIllustration
+from .models import (
+    Observation,
+    ObservationPhoto,
+    RegionalRarity,
+    Species,
+    UserSpeciesIllustration,
+)
 
 
 class SpeciesAdmin(admin.ModelAdmin):
@@ -54,9 +60,20 @@ class SpeciesAdmin(admin.ModelAdmin):
   delete_illustration.short_description = 'Delete illustration'
 
 
+class ObservationPhotoInline(admin.TabularInline):
+  model = ObservationPhoto
+  extra = 0
+
+
+class ObservationPhotoAdmin(admin.ModelAdmin):
+  list_display = ('id', 'observation', 'organ', 'created_at')
+  list_filter = ['organ']
+
+
 class ObservationAdmin(admin.ModelAdmin):
   list_display = ('id', 'user', 'species', 'rarity', 'datetime')
   list_filter = ['user', 'rarity', 'type']
+  inlines = [ObservationPhotoInline]
 
 
 class RegionalRarityAdmin(admin.ModelAdmin):
@@ -87,5 +104,6 @@ class UserSpeciesIllustrationAdmin(admin.ModelAdmin):
 
 admin.site.register(Species, SpeciesAdmin)
 admin.site.register(Observation, ObservationAdmin)
+admin.site.register(ObservationPhoto, ObservationPhotoAdmin)
 admin.site.register(RegionalRarity, RegionalRarityAdmin)
 admin.site.register(UserSpeciesIllustration, UserSpeciesIllustrationAdmin)
