@@ -10,7 +10,12 @@ import typing as tp
 from django.db import IntegrityError
 from pydantic import BaseModel
 
-from generation.prompts.rarity_prompt import OBSERVATION_RARITY_PROMPT
+from generation.prompts.rarity_prompt import (
+    OBSERVATION_RARITY_FR_ADDENDUM,
+    OBSERVATION_RARITY_PROMPT,
+    RARITY_REASON_TRANSLATION_PROMPT,
+)
+from nature_go.i18n import normalize_language
 from observation.models import (
     Observation,
     RARITY_COMMON,
@@ -44,6 +49,14 @@ class RarityRatingResponse(BaseModel):
     encounter_difficulty: float
     charisma: float
     is_vagrant: bool
+    reason: str
+
+
+class BilingualRarityRatingResponse(RarityRatingResponse):
+    reason_fr: tp.Optional[str] = None
+
+
+class TranslatedRarityReasonResponse(BaseModel):
     reason: str
 
 
@@ -238,13 +251,14 @@ def parse_rarity_response(raw_text: str) -> tp.Optional[dict]:
         is_vagrant = bool(raw_vagrant)
 
     reason = str(payload.get("reason") or "").strip()[:280]
+    reason_fr = str(payload.get("reason_fr") or "").strip()[:280]
     rarity = compute_rarity_tier(
         local_scarcity=local_scarcity,
         encounter_difficulty=encounter_difficulty,
         charisma=charisma,
         is_vagrant=is_vagrant,
     )
-    return {
+    result = {
         "local_scarcity": local_scarcity,
         "encounter_difficulty": encounter_difficulty,
         "charisma": charisma,
@@ -252,12 +266,16 @@ def parse_rarity_response(raw_text: str) -> tp.Optional[dict]:
         "rarity": rarity,
         "reason": reason,
     }
+    if reason_fr:
+        result["reason_fr"] = reason_fr
+    return result
 
 
 def build_rarity_prompt(
     species: Species,
     bucket_coords: tp.Optional[tp.Tuple[int, int]],
     season: str,
+    language: str = "en",
 ) -> str:
     common_name = species.commonNames[0] if species.commonNames else species.scientificNameWithoutAuthor
     if bucket_coords is not None:
@@ -270,19 +288,23 @@ def build_rarity_prompt(
 
     season_context = season if season != "any" else "unspecified season"
 
-    return OBSERVATION_RARITY_PROMPT.format(
+    prompt = OBSERVATION_RARITY_PROMPT.format(
         common_name=common_name,
         scientific_name=species.scientificNameWithoutAuthor,
         species_type=species.type,
         location_context=location_context,
         season_context=season_context,
     )
+    if normalize_language(language) == "fr":
+        prompt = f"{prompt}\n{OBSERVATION_RARITY_FR_ADDENDUM}"
+    return prompt
 
 
 def fetch_rarity_scores(
     prompt: str,
     generate_text_fn: tp.Optional[tp.Callable] = None,
     label: str = "",
+    language: str = "en",
 ) -> tp.Optional[dict]:
     """Call Gemini (pure HTTP, no DB access) and parse rarity sub-scores."""
     if generate_text_fn is None:
@@ -293,10 +315,15 @@ def fetch_rarity_scores(
             logger.warning("Gemini client unavailable for rarity scoring: %s", exc)
             return None
 
+    schema = (
+        BilingualRarityRatingResponse
+        if normalize_language(language) == "fr"
+        else RarityRatingResponse
+    )
     try:
         if _supports_response_schema(generate_text_fn):
             raw_response = generate_text_fn(
-                prompt, response_schema=RarityRatingResponse
+                prompt, response_schema=schema
             )
         else:
             raw_response = generate_text_fn(prompt)
@@ -311,6 +338,55 @@ def fetch_rarity_scores(
     return parse_rarity_response(raw_response)
 
 
+def translate_rarity_reason(
+    english_reason: str,
+    species: Species,
+    language: str = "fr",
+    generate_text_fn: tp.Optional[tp.Callable] = None,
+) -> str:
+    """Translate an English RegionalRarity.reason into the target language (best-effort)."""
+    lang = normalize_language(language)
+    if lang == "en" or not english_reason or not english_reason.strip():
+        return ""
+
+    if generate_text_fn is None:
+        try:
+            from generation.gemini import generate_text as default_generate_text
+            generate_text_fn = default_generate_text
+        except Exception as exc:
+            logger.warning("Gemini client unavailable for rarity reason translation: %s", exc)
+            return ""
+
+    prompt = RARITY_REASON_TRANSLATION_PROMPT.format(
+        species_name=species.get_display_name(lang),
+        scientific_name=species.scientificNameWithoutAuthor,
+        english_reason=english_reason.strip(),
+    )
+    try:
+        if _supports_response_schema(generate_text_fn):
+            raw_response = generate_text_fn(
+                prompt, response_schema=TranslatedRarityReasonResponse
+            )
+        else:
+            raw_response = generate_text_fn(prompt)
+    except Exception as exc:
+        logger.warning("Failed to translate rarity reason for %s: %s", species, exc)
+        return ""
+
+    if not isinstance(raw_response, str) or not raw_response.strip():
+        return ""
+
+    cleaned = _strip_code_fences(raw_response)
+    try:
+        payload = json.loads(cleaned)
+        if isinstance(payload, dict):
+            translated = str(payload.get("reason") or payload.get("reason_fr") or "").strip()
+            return translated[:280]
+    except (json.JSONDecodeError, TypeError):
+        pass
+    return ""
+
+
 def save_regional_rarity(
     species: Species,
     region_key: str,
@@ -318,12 +394,28 @@ def save_regional_rarity(
     parsed: dict,
 ) -> tp.Optional[RegionalRarity]:
     """Persist parsed rarity sub-scores to RegionalRarity (main-thread DB write)."""
+    defaults = {
+        k: v
+        for k, v in parsed.items()
+        if k != "reason_fr"
+    }
+    reason_fr = parsed.get("reason_fr")
+    if reason_fr:
+        existing = RegionalRarity.objects.filter(
+            species=species,
+            region_key=region_key,
+            season=season,
+        ).first()
+        translations = dict((existing.reason_translations or {}) if existing else {})
+        translations["fr"] = str(reason_fr).strip()[:280]
+        defaults["reason_translations"] = translations
+
     try:
         regional_rarity, _ = RegionalRarity.objects.update_or_create(
             species=species,
             region_key=region_key,
             season=season,
-            defaults=parsed,
+            defaults=defaults,
         )
     except IntegrityError:
         regional_rarity = RegionalRarity.objects.filter(
@@ -340,8 +432,10 @@ def get_or_create_regional_rarity(
     dt: tp.Optional[datetime] = None,
     generate_text_fn: tp.Optional[tp.Callable[[str], str]] = None,
     force: bool = False,
+    language: str = "en",
 ) -> tp.Optional[RegionalRarity]:
     """Fetch cached RegionalRarity or generate one via Gemini."""
+    lang = normalize_language(language)
     coords = parse_coordinates(location)
     region_key, bucket_coords = bucket_location(location)
     latitude = coords[0] if coords is not None else None
@@ -354,13 +448,28 @@ def get_or_create_regional_rarity(
             season=season,
         ).first()
         if cached is not None:
+            if lang != "en":
+                translations = cached.reason_translations or {}
+                if not (isinstance(translations, dict) and translations.get(lang)) and cached.reason:
+                    translated = translate_rarity_reason(
+                        cached.reason,
+                        species=species,
+                        language=lang,
+                        generate_text_fn=generate_text_fn,
+                    )
+                    if translated:
+                        updated_translations = dict(translations) if isinstance(translations, dict) else {}
+                        updated_translations[lang] = translated
+                        cached.reason_translations = updated_translations
+                        cached.save(update_fields=["reason_translations", "updated_at"])
             return cached
 
-    prompt = build_rarity_prompt(species, bucket_coords, season)
+    prompt = build_rarity_prompt(species, bucket_coords, season, language=lang)
     parsed = fetch_rarity_scores(
         prompt,
         generate_text_fn=generate_text_fn,
         label=f"{species} ({region_key}, {season})",
+        language=lang,
     )
     if parsed is None:
         return None
@@ -373,17 +482,20 @@ def rate_observation_rarity(
     generate_text_fn: tp.Optional[tp.Callable[[str], str]] = None,
     force: bool = False,
     save: bool = True,
+    language: str = "en",
 ) -> str:
     """Rate an Observation's context-aware rarity (with cache + fallback)."""
     if observation.species is None:
         return RARITY_COMMON
 
+    lang = normalize_language(language)
     regional_rarity = get_or_create_regional_rarity(
         species=observation.species,
         location=observation.location,
         dt=observation.datetime,
         generate_text_fn=generate_text_fn,
         force=force,
+        language=lang,
     )
 
     if regional_rarity is not None:

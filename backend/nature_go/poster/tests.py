@@ -140,3 +140,46 @@ class PosterAPITests(APITestCase):
         self.assertEqual(pigeons_entry['seen_count'], 0)
         pollinators_entry = next(p for p in list_resp.data if p['id'] == 'insects_pollinators')
         self.assertEqual(pollinators_entry['name'], 'Bees, Wasps & Hoverflies')
+
+    def test_all_posters_have_french_localization_and_localized_endpoints(self):
+        from observation.models import SpeciesTranslation
+
+        for poster_id, config in POSTERS.items():
+            self.assertTrue(config.get('name_fr'), f'{poster_id} missing name_fr')
+            self.assertTrue(config.get('description_fr'), f'{poster_id} missing description_fr')
+
+        pigeon = Species.objects.create(
+            type=Species.BIRD_TYPE,
+            scientificNameWithoutAuthor='Columba livia',
+            commonNames=['Rock Dove'],
+            genus='Columba',
+            family='Columbidae',
+        )
+        SpeciesTranslation.objects.create(
+            species=pigeon,
+            language='fr',
+            common_names=['Pigeon biset'],
+        )
+
+        list_fr = self.client.get('/api/poster/', HTTP_ACCEPT_LANGUAGE='fr-FR,fr;q=0.9')
+        self.assertEqual(list_fr.status_code, status.HTTP_200_OK)
+        pigeons_fr = next(p for p in list_fr.data if p['id'] == 'birds_pigeons')
+        self.assertEqual(pigeons_fr['name'], 'Pigeons et tourterelles')
+        self.assertIn('Pigeons bisets', pigeons_fr['description'])
+
+        detail_fr = self.client.get('/api/poster/birds_pigeons/?lang=fr')
+        self.assertEqual(detail_fr.status_code, status.HTTP_200_OK)
+        self.assertEqual(detail_fr.data['poster_name'], 'Pigeons et tourterelles')
+        self.assertIn('Pigeons bisets', detail_fr.data['poster_description'])
+        entry = next(
+            s for s in detail_fr.data['species'] if s['scientific_name'] == 'Columba livia'
+        )
+        self.assertEqual(entry['name'], 'Pigeon biset')
+
+        # English stays untouched
+        detail_en = self.client.get('/api/poster/birds_pigeons/?lang=en')
+        self.assertEqual(detail_en.data['poster_name'], 'Pigeons')
+        entry_en = next(
+            s for s in detail_en.data['species'] if s['scientific_name'] == 'Columba livia'
+        )
+        self.assertEqual(entry_en['name'], 'Rock Dove')

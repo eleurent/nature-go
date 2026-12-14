@@ -19,6 +19,7 @@ class ProfileSerializer(serializers.ModelSerializer):
         fields = [
              'username', 
              'avatar',
+             'language',
              'xp', 
              'level', 
              'content_unlocked', 

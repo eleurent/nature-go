@@ -32,3 +32,16 @@ Break it down into three very small paragraphs of 3-4 sentences with no line bre
 Return a JSON object matching this schema:
 {{"paragraphs": ["paragraph 1", "paragraph 2", "paragraph 3"]}}
 """
+
+summary_v9_fr = """
+Voici quelques notes de référence sur {species_name} ({scientific_name}) :
+{material}
+-----
+Rédige en français naturel et idiomatique une courte note de terrain en trois parties sur cette espèce, à la première personne, comme un extrait du carnet d'expédition d'un ou d'une {job_name} du XVIIIe ou XIXe siècle. Garde un ton subtil, élégant, vivant et accessible (sans jargon excessif ni pastiche ampoulé, et en restant neutre quant au genre de la personne qui écrit). Mets en valeur l'observation sur le terrain, l'histoire naturelle, les anecdotes curieuses ou les usages populaires présents dans les notes. N'indique pas de date précise et ne mentionne jamais que tu résumes un article ou une encyclopédie.
+Découpe le texte en trois très courts paragraphes de 3 à 4 phrases, sans saut de ligne à l'intérieur d'un paragraphe. Chaque paragraphe doit être informatif, fin et plaisant à lire. Un titre affichera déjà le nom de l'espèce, donc ne répète pas son nom dans la première phrase du premier paragraphe.
+
+Indique également dans le champ "common_name" le nom vernaculaire français standard de cette espèce (en casse de phrase française, par exemple « Rouge-gorge familier », « Pâquerette » ou « Paon-du-jour » ; utilise le nom scientifique uniquement s'il n'existe aucun nom français courant).
+
+Retourne uniquement un objet JSON conforme à ce schéma :
+{{"common_name": "Nom français courant", "paragraphs": ["paragraphe 1", "paragraphe 2", "paragraphe 3"]}}
+"""

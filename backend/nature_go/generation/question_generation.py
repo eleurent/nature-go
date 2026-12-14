@@ -4,6 +4,8 @@ import logging
 from string import Template
 import typing as tp
 from pydantic import BaseModel, ValidationError, field_validator, model_validator
+
+from nature_go.i18n import normalize_language
 from .prompts import question_prompt
 from . import utils
 
@@ -145,24 +147,45 @@ def generate_questions(
     generate_text: tp.Callable,
     species,
     material: str | None = None,
-    prompt: str = question_prompt.question_prompt_few_shot,
+    prompt: str | None = None,
+    language: str = "en",
 ):
+    lang = normalize_language(language)
+    if prompt is None:
+        prompt = (
+            question_prompt.question_prompt_few_shot_fr
+            if lang == "fr"
+            else question_prompt.question_prompt_few_shot
+        )
     if not isinstance(prompt, str):
         raise TypeError(f"Prompt must be a string, got {type(prompt)}")
     if not callable(generate_text):
         raise TypeError(f"generate_text is not callable, it is {type(generate_text)}")
 
     scientific_name = species.scientificNameWithoutAuthor
-    first_common = (species.commonNames[0] if species.commonNames else "") or ""
-    common_name = first_common.strip() or scientific_name
+    if lang != "en" and hasattr(species, "get_display_name"):
+        common_name = species.get_display_name(lang) or scientific_name
+    else:
+        first_common = (species.commonNames[0] if species.commonNames else "") or ""
+        common_name = first_common.strip() or scientific_name
 
     if not material or not material.strip():
-        material = utils.get_wikipedia_species_page(common_name, scientific_name)
+        if lang == "en":
+            material = utils.get_wikipedia_species_page(common_name, scientific_name)
+        else:
+            material = utils.get_wikipedia_species_page(
+                common_name, scientific_name, language=lang
+            )
 
     if not material or not material.strip():
-        material = (
-            f"Use established natural history facts about {common_name} ({scientific_name})."
-        )
+        if lang == "fr":
+            material = (
+                f"Appuie-toi sur des connaissances établies d'histoire naturelle concernant {common_name} ({scientific_name})."
+            )
+        else:
+            material = (
+                f"Use established natural history facts about {common_name} ({scientific_name})."
+            )
 
     current_prompt_str = Template(prompt).safe_substitute(
         species_name=common_name,

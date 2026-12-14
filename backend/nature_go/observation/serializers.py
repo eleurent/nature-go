@@ -6,6 +6,7 @@ from PIL import Image, ImageOps, features as pil_features
 from rest_framework import serializers
 from drf_extra_fields.fields import Base64ImageField
 
+from nature_go.i18n import get_request_language, normalize_language
 from observation.models import (
     Observation,
     ObservationPhoto,
@@ -18,6 +19,12 @@ from observation.models import (
 )
 
 MAX_OBSERVATION_IMAGE_DIM = 1600
+
+
+def _get_serializer_lang(serializer) -> str:
+    if 'language' in serializer.context:
+        return normalize_language(serializer.context['language'])
+    return get_request_language(serializer.context.get('request'))
 
 
 def sanitize_observation_image(image_file, max_dim=MAX_OBSERVATION_IMAGE_DIM):
@@ -87,7 +94,7 @@ class ObservationSerializer(serializers.ModelSerializer):
     extra_photos = ObservationPhotoSerializer(many=True, read_only=True)
     species_display_name = serializers.SerializerMethodField()
     rarity = serializers.SerializerMethodField()
-    rarity_reason = serializers.ReadOnlyField()
+    rarity_reason = serializers.SerializerMethodField()
     is_vagrant = serializers.SerializerMethodField()
 
     class Meta:
@@ -124,10 +131,15 @@ class ObservationSerializer(serializers.ModelSerializer):
         return attrs
 
     def get_species_display_name(self, obj):
-        return str(obj.species) if obj.species else ''
+        if not obj.species:
+            return ''
+        return obj.species.get_display_name(_get_serializer_lang(self))
 
     def get_rarity(self, obj):
         return obj.effective_rarity
+
+    def get_rarity_reason(self, obj):
+        return obj.get_rarity_reason(_get_serializer_lang(self))
 
     def get_is_vagrant(self, obj):
         return bool(obj.regional_rarity_id and obj.regional_rarity and obj.regional_rarity.is_vagrant)
@@ -216,6 +228,8 @@ class SpeciesSmallSerializer(serializers.ModelSerializer):
                     'datetime',
                     'regional_rarity_id',
                     'regional_rarity__is_vagrant',
+                    'regional_rarity__reason',
+                    'regional_rarity__reason_translations',
                 )
             )
         if not observations:
@@ -234,7 +248,7 @@ class SpeciesSmallSerializer(serializers.ModelSerializer):
         return best
 
     def get_display_name(self, obj):
-        return str(obj)
+        return obj.get_display_name(_get_serializer_lang(self))
 
 
 class SpeciesListSerializer(SpeciesSmallSerializer):
@@ -258,6 +272,8 @@ class SpeciesListSerializer(SpeciesSmallSerializer):
 
 
 class SpeciesSearchSerializer(SpeciesSmallSerializer):
+    commonNames = serializers.SerializerMethodField()
+
     class Meta:
         model = Species
         fields = [
@@ -267,6 +283,9 @@ class SpeciesSearchSerializer(SpeciesSmallSerializer):
             'type',
             'illustration_url',
         ]
+
+    def get_commonNames(self, obj):
+        return obj.get_common_names(_get_serializer_lang(self))
 
 
 class SpeciesSerializer(SpeciesSmallSerializer):
@@ -283,6 +302,7 @@ class SpeciesSerializer(SpeciesSmallSerializer):
     rarity = serializers.SerializerMethodField()
     rarity_reason = serializers.SerializerMethodField()
     is_vagrant = serializers.SerializerMethodField()
+    audio_description_url = serializers.SerializerMethodField()
     
     class Meta:
         model = Species
@@ -315,7 +335,31 @@ class SpeciesSerializer(SpeciesSmallSerializer):
             'num_observations_total',
             'num_questions_total',
             'audio_description',
+            'audio_description_url',
         ]
+
+    def _build_file_url(self, file_field):
+        if not file_field or not bool(file_field):
+            return None
+        url = file_field.url
+        request = self.context.get('request')
+        if request is not None:
+            return request.build_absolute_uri(url)
+        return url
+
+    def get_audio_description_url(self, obj):
+        lang = _get_serializer_lang(self)
+        return self._build_file_url(obj.get_audio_description(lang))
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        lang = _get_serializer_lang(self)
+        data['commonNames'] = instance.get_common_names(lang)
+        data['descriptions'] = instance.get_descriptions(lang)
+        audio_url = self._build_file_url(instance.get_audio_description(lang))
+        data['audio_description'] = audio_url
+        data['audio_description_url'] = audio_url
+        return data
 
     def get_rarity(self, obj):
         best_obs = self._get_best_user_observation(obj)
@@ -326,7 +370,7 @@ class SpeciesSerializer(SpeciesSmallSerializer):
     def get_rarity_reason(self, obj):
         best_obs = self._get_best_user_observation(obj)
         if best_obs is not None:
-            return best_obs.rarity_reason or ''
+            return best_obs.get_rarity_reason(_get_serializer_lang(self))
         return ''
 
     def get_is_vagrant(self, obj):

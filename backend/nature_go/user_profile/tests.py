@@ -151,3 +151,66 @@ class ProfileTests(APITestCase):
             [5, 10, 20, 0],
         )
 
+    def test_profile_language_default_and_patch(self):
+        get_resp = self.client.get('/api/profile/')
+        self.assertEqual(get_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(get_resp.data['language'], 'en')
+
+        patch_resp = self.client.patch(
+            '/api/profile/',
+            {'language': 'fr'},
+            format='json',
+        )
+        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_resp.data['language'], 'fr')
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.language, 'fr')
+
+        bad_resp = self.client.patch(
+            '/api/profile/',
+            {'language': 'de'},
+            format='json',
+        )
+        self.assertEqual(bad_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_i18n_language_negotiation_priority(self):
+        from rest_framework.test import APIRequestFactory
+        from nature_go.i18n import get_request_language, normalize_language
+
+        self.assertEqual(normalize_language(None), 'en')
+        self.assertEqual(normalize_language(''), 'en')
+        self.assertEqual(normalize_language('fr'), 'fr')
+        self.assertEqual(normalize_language('fr-FR'), 'fr')
+        self.assertEqual(normalize_language('fr_CA,fr;q=0.9,en-US;q=0.8'), 'fr')
+        self.assertEqual(normalize_language('de-DE,de;q=0.9,fr;q=0.8,en;q=0.7'), 'fr')
+        self.assertEqual(normalize_language('fr;q=0,en;q=0.5'), 'en')
+        self.assertEqual(normalize_language('es-ES'), 'en')
+
+        factory = APIRequestFactory()
+        self.profile.language = 'fr'
+        self.profile.save(update_fields=['language'])
+
+        # 1. ?lang= overrides Accept-Language and profile.language
+        req = factory.get('/api/profile/?lang=en', HTTP_ACCEPT_LANGUAGE='fr-FR,fr;q=0.9')
+        req.user = self.user
+        self.assertEqual(get_request_language(req), 'en')
+
+        # 2. Accept-Language overrides profile.language
+        req = factory.get('/api/profile/', HTTP_ACCEPT_LANGUAGE='en-US,en;q=0.9')
+        req.user = self.user
+        self.assertEqual(get_request_language(req), 'en')
+
+        # 3. Profile.language used when no ?lang= and no supported Accept-Language
+        req = factory.get('/api/profile/', HTTP_ACCEPT_LANGUAGE='de-DE,de;q=0.9')
+        req.user = self.user
+        self.assertEqual(get_request_language(req), 'fr')
+
+        req = factory.get('/api/profile/')
+        req.user = self.user
+        self.assertEqual(get_request_language(req), 'fr')
+
+        # 4. Default 'en' for anonymous request with no headers
+        anon_req = factory.get('/api/profile/')
+        self.assertEqual(get_request_language(anon_req), 'en')
+
+

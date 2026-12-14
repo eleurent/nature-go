@@ -71,3 +71,15 @@ Return ONLY valid JSON matching this schema:
   "reason": "<one concise sentence>"
 }}
 """
+
+OBSERVATION_RARITY_FR_ADDENDUM = """
+Additionally include a "reason_fr" field in the JSON object containing a natural, idiomatic French translation (sentence case, max 160 characters, subtle naturalist tone) of the "reason" field. Keep "reason" in English.
+"""
+
+RARITY_REASON_TRANSLATION_PROMPT = """Translate this short naturalist rarity note about {species_name} ({scientific_name}) into one natural, idiomatic French sentence (sentence case, max 160 characters, subtle naturalist tone, no stiff literal phrasing):
+
+"{english_reason}"
+
+Return ONLY valid JSON:
+{{"reason": "<une phrase concise en français>"}}
+"""

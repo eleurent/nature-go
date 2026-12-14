@@ -8,6 +8,7 @@ from .models import (
     ObservationPhoto,
     RegionalRarity,
     Species,
+    SpeciesTranslation,
     UserSpeciesIllustration,
 )
 
@@ -102,7 +103,14 @@ class UserSpeciesIllustrationAdmin(admin.ModelAdmin):
   search_fields = ('user__username', 'species__scientificNameWithoutAuthor', 'species__commonNames')
 
 
+class SpeciesTranslationAdmin(admin.ModelAdmin):
+  list_display = ('species', 'language', 'updated_at')
+  list_filter = ['language']
+  search_fields = ('species__scientificNameWithoutAuthor', 'common_names')
+
+
 admin.site.register(Species, SpeciesAdmin)
+admin.site.register(SpeciesTranslation, SpeciesTranslationAdmin)
 admin.site.register(Observation, ObservationAdmin)
 admin.site.register(ObservationPhoto, ObservationPhotoAdmin)
 admin.site.register(RegionalRarity, RegionalRarityAdmin)

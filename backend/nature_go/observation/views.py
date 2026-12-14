@@ -5,7 +5,10 @@ from django.db import transaction
 from django.db.models import Count, F, Min, Prefetch, Q
 from drf_extra_fields.fields import Base64ImageField
 from generation.audio_description_generation import generate_audio_description
-from generation.description_generation import generate_descriptions
+from generation.description_generation import (
+    extract_localized_common_name,
+    generate_descriptions,
+)
 from generation.gemini import generate_image, generate_text
 from generation.illustration_generation import (
     generate_illustration,
@@ -13,10 +16,12 @@ from generation.illustration_generation import (
 )
 from generation.rarity_generation import rate_observation_rarity
 from identification import gemini, plantnet
+from nature_go.i18n import get_request_language, get_user_language
 from observation.models import (
     Observation,
     ObservationPhoto,
     Species,
+    SpeciesTranslation,
     UserSpeciesIllustration,
 )
 from observation.permissions import IsAdminOrReadOnly, IsOwner
@@ -237,6 +242,7 @@ def _run_identification_for_observation(
 
 
 def _prefetch_user_illustrations(queryset, user):
+  queryset = queryset.prefetch_related('translations')
   if not user or not user.is_authenticated:
     return queryset
   return queryset.prefetch_related(
@@ -257,6 +263,8 @@ def _prefetch_user_illustrations(queryset, user):
               'datetime',
               'regional_rarity_id',
               'regional_rarity__is_vagrant',
+              'regional_rarity__reason',
+              'regional_rarity__reason_translations',
           ),
           to_attr='_prefetched_user_observations',
       ),
@@ -469,17 +477,48 @@ class SpeciesGenerateDescription(generics.GenericAPIView):
   throttle_scope = 'ai_generation'
 
   def post(self, request, *args, **kwargs):
-    del request, args, kwargs
+    del args, kwargs
+    lang = get_request_language(request)
     species = self.get_object()
 
-    if not species.descriptions:
-      species.descriptions, _ = generate_descriptions(
-          generate_text=generate_text,
-          species=species,
-          material=None,
-      )
-      if species.descriptions:
-        species.save(update_fields=['descriptions'])
+    if lang == 'en':
+      if not species.descriptions:
+        species.descriptions, _ = generate_descriptions(
+            generate_text=generate_text,
+            species=species,
+            material=None,
+        )
+        if species.descriptions:
+          species.save(update_fields=['descriptions'])
+    else:
+      existing = SpeciesTranslation.objects.filter(
+          species=species, language=lang
+      ).first()
+      if not existing or not existing.descriptions:
+        descriptions, raw_response = generate_descriptions(
+            generate_text=generate_text,
+            species=species,
+            material=None,
+            language=lang,
+        )
+        if descriptions:
+          localized_name = extract_localized_common_name(raw_response)
+          existing_names = (
+              list(existing.common_names)
+              if existing and existing.common_names
+              else []
+          )
+          common_names = [localized_name] if localized_name else existing_names
+          SpeciesTranslation.objects.update_or_create(
+              species=species,
+              language=lang,
+              defaults={
+                  'descriptions': descriptions,
+                  'common_names': common_names,
+              },
+          )
+          if hasattr(species, '_prefetched_objects_cache'):
+            species._prefetched_objects_cache.pop('translations', None)
 
     serializer = self.get_serializer(species)
     return Response(serializer.data)
@@ -494,7 +533,7 @@ class SpeciesObservationsList(generics.ListAPIView):
     return (
         Observation.objects.filter(user=user, species=species_id)
         .select_related('species', 'regional_rarity')
-        .prefetch_related('extra_photos')
+        .prefetch_related('extra_photos', 'species__translations')
         .order_by('-datetime')
     )
 
@@ -506,6 +545,7 @@ class SpeciesSearch(APIView):
   MAX_RESULTS = 20
 
   def get(self, request, *args, **kwargs):
+    lang = get_request_language(request)
     query = (request.query_params.get('q') or '').strip()
     species_type = (request.query_params.get('type') or '').strip().lower()
 
@@ -525,13 +565,17 @@ class SpeciesSearch(APIView):
     # Pull prefix matches first plus a bounded substring pool ordered by popularity.
     prefix_candidates = list(
         base_qs.filter(scientificNameWithoutAuthor__istartswith=query)
+        .prefetch_related('translations')
         .order_by(F('number_of_occurrences').desc(nulls_last=True), 'id')[:60]
     )
     substring_candidates = list(
         base_qs.filter(
             Q(scientificNameWithoutAuthor__icontains=query)
             | Q(commonNames__icontains=query)
+            | Q(translations__common_names__icontains=query)
         )
+        .distinct()
+        .prefetch_related('translations')
         .order_by(F('number_of_occurrences').desc(nulls_last=True), 'id')[:200]
     )
 
@@ -543,23 +587,37 @@ class SpeciesSearch(APIView):
         continue
       seen_ids.add(species.id)
       sci_lower = (species.scientificNameWithoutAuthor or '').lower()
-      common_names = [
+
+      # Gather all English + cached translated common names for matching
+      all_common_names = [
           cn.strip()
           for cn in (species.commonNames or [])
           if isinstance(cn, str) and cn.strip()
       ]
-      common_lowers = [cn.lower() for cn in common_names]
+      prefetched = getattr(species, '_prefetched_objects_cache', None)
+      translations = (
+          prefetched.get('translations', [])
+          if prefetched and 'translations' in prefetched
+          else list(species.translations.all())
+      )
+      for tr in translations:
+        for cn in tr.common_names or []:
+          if isinstance(cn, str) and cn.strip():
+            all_common_names.append(cn.strip())
+
+      common_lowers = [cn.lower() for cn in all_common_names]
       sci_match = query_lower in sci_lower
       common_match = any(query_lower in cn for cn in common_lowers)
       if not (sci_match or common_match):
         continue
 
+      localized_names = species.get_common_names(lang)
       exact_match = (sci_lower == query_lower) or any(
           cn == query_lower for cn in common_lowers
       )
       common_prefix = any(cn.startswith(query_lower) for cn in common_lowers)
       sci_prefix = sci_lower.startswith(query_lower)
-      has_common = bool(common_names)
+      has_common = bool(all_common_names)
       sort_key = (
           0 if exact_match else 1,
           0 if common_prefix else 1,
@@ -567,7 +625,7 @@ class SpeciesSearch(APIView):
           0 if has_common else 1,
           0 if common_match else 1,
           -(species.number_of_occurrences or 0),
-          (common_names[0] if common_names else species.scientificNameWithoutAuthor).lower(),
+          (localized_names[0] if localized_names else species.scientificNameWithoutAuthor).lower(),
       )
       matched.append((sort_key, species))
 
@@ -606,7 +664,7 @@ class ObservationListCreate(generics.ListCreateAPIView):
     return (
         Observation.objects.filter(user=user, species__isnull=False)
         .select_related('species', 'regional_rarity')
-        .prefetch_related('extra_photos')
+        .prefetch_related('extra_photos', 'species__translations')
     )
 
   def create(self, request, *args, **kwargs):
@@ -653,7 +711,7 @@ class ObservationListCreate(generics.ListCreateAPIView):
 
     observation = (
         Observation.objects.select_related('species', 'regional_rarity')
-        .prefetch_related('extra_photos')
+        .prefetch_related('extra_photos', 'species__translations')
         .get(pk=observation.pk)
     )
     serializer = ObservationSerializer(
@@ -723,8 +781,12 @@ class ObservationUpdate(generics.RetrieveUpdateAPIView):
       instance.species = selected_species
       instance.save()
 
+      lang = get_request_language(request)
       if instance.species:
-        rate_observation_rarity(instance)
+        if lang == 'en':
+          rate_observation_rarity(instance)
+        else:
+          rate_observation_rarity(instance, language=lang)
 
       achievements = {}
       created_notifications = []
@@ -749,11 +811,13 @@ class ObservationUpdate(generics.RetrieveUpdateAPIView):
         notify_badge_unlocked,
         notify_new_species,
     )
-    from poster.posters import POSTERS
+    from poster.posters import POSTERS, get_poster_name
     from poster.views import calculate_level
     from user_profile.models import Profile
 
     user = instance.user
+    lang = get_request_language(self.request)
+    notif_lang = get_user_language(user, default=lang)
 
     # --- Snapshot BEFORE ---
     profile, _ = Profile.objects.select_for_update().get_or_create(user=user)
@@ -802,12 +866,13 @@ class ObservationUpdate(generics.RetrieveUpdateAPIView):
           and instance.regional_rarity.is_vagrant
       )
       achievements['new_species'] = True
-      achievements['species_name'] = str(species)
+      achievements['species_name'] = species.get_display_name(lang)
       achievements['species_illustration_url'] = illustration_url
       achievements['species_rarity'] = obs_rarity
       achievements['species_is_vagrant'] = is_vagrant
-      if instance.rarity_reason:
-        achievements['species_rarity_reason'] = instance.rarity_reason
+      rarity_reason = instance.get_rarity_reason(lang)
+      if rarity_reason:
+        achievements['species_rarity_reason'] = rarity_reason
       notify_new_species(
           user,
           species,
@@ -852,8 +917,10 @@ class ObservationUpdate(generics.RetrieveUpdateAPIView):
       old_poster_level = calculate_level(seen_count_old, total_core)
       new_poster_level = calculate_level(seen_count_new, total_core)
       if new_poster_level != old_poster_level:
+        localized_poster_name = get_poster_name(poster, lang)
+        notif_poster_name = get_poster_name(poster, notif_lang)
         poster_updates.append({
-            'poster_name': poster['name'],
+            'poster_name': localized_poster_name,
             'poster_id': poster_id,
             'old_level': old_poster_level,
             'new_level': new_poster_level,
@@ -864,7 +931,7 @@ class ObservationUpdate(generics.RetrieveUpdateAPIView):
           notify_badge_unlocked(
               user=user,
               poster_id=poster_id,
-              poster_name=poster['name'],
+              poster_name=notif_poster_name,
               old_level=old_poster_level,
               new_level=new_poster_level,
               seen_count=seen_count_new,
@@ -1057,7 +1124,11 @@ class ObservationCorrect(generics.GenericAPIView):
       instance.type = target_species.type
       instance.save(update_fields=['species', 'type'])
 
-      rate_observation_rarity(instance)
+      lang = get_request_language(request)
+      if lang == 'en':
+        rate_observation_rarity(instance)
+      else:
+        rate_observation_rarity(instance, language=lang)
 
       if old_species is not None and old_species.id != target_species.id:
         has_other_obs_of_old_species = Observation.objects.filter(
@@ -1085,7 +1156,7 @@ class ObservationCorrect(generics.GenericAPIView):
 
     refreshed = (
         Observation.objects.select_related('species', 'regional_rarity')
-        .prefetch_related('extra_photos')
+        .prefetch_related('extra_photos', 'species__translations')
         .get(pk=observation.pk)
     )
     serializer = ObservationSerializer(
@@ -1223,11 +1294,17 @@ class GenerateAudioDescriptionView(generics.GenericAPIView):
   throttle_scope = 'ai_generation'
 
   def post(self, request, *args, **kwargs):
+    lang = get_request_language(request)
     species = self.get_object()
 
-    success = generate_audio_description(species=species)
+    if lang == 'en':
+      success = generate_audio_description(species=species)
+    else:
+      success = generate_audio_description(species=species, language=lang)
 
     if success:
+      if hasattr(species, '_prefetched_objects_cache'):
+        species._prefetched_objects_cache.pop('translations', None)
       serializer = self.get_serializer(species)
       return Response(serializer.data, status=status.HTTP_200_OK)
     else:
@@ -1239,7 +1316,7 @@ class GenerateAudioDescriptionView(generics.GenericAPIView):
       return Response(
           {
               'error': (
-                  f'Failed to generate audio description for {str(species)}.'
+                  f'Failed to generate audio description for {species.get_display_name(lang)}.'
               )
           },
           status=status.HTTP_500_INTERNAL_SERVER_ERROR,
