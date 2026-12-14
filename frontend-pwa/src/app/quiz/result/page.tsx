@@ -2,13 +2,22 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
-import { useQuiz } from '@/contexts/QuizContext';
+import { useQuiz, QuestionType } from '@/contexts/QuizContext';
 import { useNotifications } from '@/contexts/NotificationContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import AchievementModal, { Achievements } from '@/lib/AchievementModal';
 import RuleDivider from '@/components/ui/RuleDivider';
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  CloseIcon,
+  FeatherIcon,
+  MagnifierIcon,
+  ScrollIcon,
+} from '@/components/ui/ArchivalIcons';
 import { EASE_FOLIO, folioContainer, folioItem } from '@/lib/motion';
 
 function hasDisplayableAchievements(achievements?: Achievements | null): boolean {
@@ -19,6 +28,29 @@ function hasDisplayableAchievements(achievements?: Achievements | null): boolean
       (achievements.poster_updates && achievements.poster_updates.length > 0) ||
       (achievements.milestones && achievements.milestones.length > 0)
   );
+}
+
+function QuestionTypeBadgeIcon({ type }: { type?: QuestionType }) {
+  switch (type) {
+    case 'visual_plate':
+      return (
+        <span title="Specimen plate" aria-label="Specimen plate" className="text-oxblood/80 flex-shrink-0">
+          <FeatherIcon size={13} />
+        </span>
+      );
+    case 'visual_photo':
+      return (
+        <span title="Field photograph" aria-label="Field photograph" className="text-prussian/85 flex-shrink-0">
+          <MagnifierIcon size={13} />
+        </span>
+      );
+    default:
+      return (
+        <span title="Natural history" aria-label="Natural history" className="text-ink-muted flex-shrink-0">
+          <ScrollIcon size={13} />
+        </span>
+      );
+  }
 }
 
 export default function QuizResultPage() {
@@ -45,7 +77,9 @@ export default function QuizResultPage() {
       router.replace('/quiz');
       return;
     }
-  }, [authState.isLoading, authState.userToken, quizState.quiz, router]);
+    // Refresh university ledger stats so the spaced-repetition due count is up to date
+    quizMethods.fetchStats();
+  }, [authState.isLoading, authState.userToken, quizState.quiz, router, quizMethods]);
 
   useEffect(() => {
     if (!hasShownModal && shouldShowModal) {
@@ -59,10 +93,11 @@ export default function QuizResultPage() {
 
   if (authState.isLoading || !authState.userToken || !quizState.quiz) return null;
 
+  const questions = quizState.quiz.multiple_choice_questions || [];
   const correctAnswersArray = quizState.correctAnswers || [];
-  const totalQuestions =
-    quizState.quiz?.multiple_choice_questions?.length || correctAnswersArray.length || 0;
+  const totalQuestions = questions.length || correctAnswersArray.length || 0;
   const correctCount = correctAnswersArray.filter((v) => v === true).length;
+  const missedCount = correctAnswersArray.filter((v) => v === false).length;
   const percentage = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
 
   const getMessage = () => {
@@ -82,10 +117,17 @@ export default function QuizResultPage() {
     profileMethods.fetchProfile();
   };
 
+  const handleSitAnotherPaper = () => {
+    quizMethods.clearQuiz();
+    router.replace('/quiz');
+  };
+
   const handleFinish = () => {
     quizMethods.clearQuiz();
     router.replace('/home');
   };
+
+  const stats = quizState.stats;
 
   return (
     <div className="page-background min-h-screen flex flex-col items-center justify-center px-5 py-10">
@@ -93,7 +135,7 @@ export default function QuizResultPage() {
         variants={folioContainer}
         initial="hidden"
         animate="visible"
-        className="folio-double-frame rounded-sm max-w-sm w-full px-7 py-9 text-center"
+        className="folio-double-frame rounded-sm max-w-md w-full px-6 py-8 sm:px-7 text-center"
       >
         <motion.p
           variants={folioItem}
@@ -109,14 +151,14 @@ export default function QuizResultPage() {
         </motion.h1>
 
         <motion.div variants={folioItem}>
-          <RuleDivider className="my-5" width="sm" />
+          <RuleDivider className="my-4" width="sm" />
         </motion.div>
 
         <motion.div
           initial={{ opacity: 0, scale: 0.88 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.48, delay: 0.12, ease: EASE_FOLIO }}
-          className="my-6"
+          className="my-5"
         >
           <div className="text-7xl font-old-standard text-oxblood leading-none tabular-nums mb-2">
             {percentage}%
@@ -125,7 +167,7 @@ export default function QuizResultPage() {
             {correctCount} out of {totalQuestions} correct
           </p>
           {hasValidXp && (
-            <p className="text-base font-garamond font-semibold text-ochre mt-2 tabular-nums">
+            <p className="text-base font-garamond font-semibold text-ochre mt-1.5 tabular-nums">
               +{quizState.xp!.total} XP earned
             </p>
           )}
@@ -133,24 +175,149 @@ export default function QuizResultPage() {
 
         <motion.p
           variants={folioItem}
-          className="text-base font-garamond italic text-ink-soft leading-relaxed mb-8"
+          className="text-base font-garamond italic text-ink-soft leading-relaxed mb-6"
         >
           {getMessage()}
         </motion.p>
 
+        {/* Per-question archival review strip */}
+        {questions.length > 0 && (
+          <motion.section
+            variants={folioItem}
+            aria-label="Paper review"
+            className="text-left mb-5"
+          >
+            <div className="flex items-center gap-3 mb-2.5">
+              <span className="flex-1 h-px bg-ink/18" />
+              <h2 className="text-[11px] font-old-standard uppercase tracking-[0.22em] text-ink-soft">
+                Paper Review
+              </h2>
+              <span className="flex-1 h-px bg-ink/18" />
+            </div>
+
+            <ul className="divide-y divide-ink/12 border-y border-ink/18 bg-vellum-tint/40">
+              {questions.map((q, index) => {
+                const answeredCorrectly = correctAnswersArray[index] === true;
+                const answeredIncorrectly = correctAnswersArray[index] === false;
+                const revealed = quizState.revealedSpecies?.[index] || null;
+                const speciesId =
+                  revealed?.species_id ?? (typeof q.species === 'number' ? q.species : null);
+                const speciesName =
+                  revealed?.species_name || q.species_name || `Specimen ${index + 1}`;
+                const scientificName = revealed?.scientific_name || '';
+
+                const rowContent = (
+                  <div className="flex items-center gap-2.5 py-2.5 px-2.5">
+                    <span
+                      className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 ${
+                        answeredCorrectly
+                          ? 'bg-verdigris text-vellum-tint'
+                          : answeredIncorrectly
+                            ? 'bg-madder text-vellum-tint'
+                            : 'border border-ink/25 text-ink-muted'
+                      }`}
+                      aria-label={
+                        answeredCorrectly
+                          ? 'Correct'
+                          : answeredIncorrectly
+                            ? 'Incorrect'
+                            : 'Unanswered'
+                      }
+                    >
+                      {answeredCorrectly ? (
+                        <CheckIcon size={11} />
+                      ) : answeredIncorrectly ? (
+                        <CloseIcon size={10} />
+                      ) : (
+                        <span className="text-[10px] leading-none">–</span>
+                      )}
+                    </span>
+
+                    <QuestionTypeBadgeIcon type={q.question_type} />
+
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`font-garamond text-[16px] leading-tight truncate ${
+                          answeredIncorrectly
+                            ? 'text-madder font-medium'
+                            : 'text-ink'
+                        }`}
+                      >
+                        {speciesName}
+                      </p>
+                      {scientificName && (
+                        <p className="font-garamond italic text-xs text-ink-muted truncate">
+                          {scientificName}
+                        </p>
+                      )}
+                    </div>
+
+                    {speciesId !== null && (
+                      <span className="inline-flex items-center gap-0.5 text-xs font-garamond text-oxblood flex-shrink-0">
+                        <span>{answeredIncorrectly ? 'Review' : 'Sheet'}</span>
+                        <ChevronRightIcon size={13} />
+                      </span>
+                    )}
+                  </div>
+                );
+
+                return (
+                  <li key={q.id}>
+                    {speciesId !== null ? (
+                      <Link
+                        href={`/species/detail?id=${speciesId}`}
+                        className="block hover:bg-vellum-tint/80 transition-colors"
+                      >
+                        {rowContent}
+                      </Link>
+                    ) : (
+                      rowContent
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </motion.section>
+        )}
+
+        {/* Spaced-repetition cue + refreshed due count */}
+        <motion.div
+          variants={folioItem}
+          className="mb-6 px-3 py-2.5 rounded-[2px] border border-ink/16 bg-vellum-tint/55 text-center space-y-1"
+        >
+          <p className="font-garamond italic text-[15px] text-ink-soft leading-snug">
+            {missedCount > 0
+              ? 'Missed specimens will return soon in your next review.'
+              : 'Your intervals have been extended in the Oxford ledger.'}
+          </p>
+          {stats && (
+            <p className="font-garamond text-xs text-ink-muted tabular-nums">
+              <strong className={stats.due_count > 0 ? 'text-oxblood font-semibold' : 'text-ink font-medium'}>
+                {stats.due_count}
+              </strong>{' '}
+              due for review ·{' '}
+              <strong className="text-verdigris-dark font-semibold">
+                {stats.mastered_count}
+              </strong>{' '}
+              mastered · {stats.total_cards} total
+            </p>
+          )}
+        </motion.div>
+
         <motion.div variants={folioItem} className="flex flex-col gap-3">
-          <button type="button" onClick={handleFinish} className="btn-primary text-lg py-3 w-full">
-            Return home
+          <button
+            type="button"
+            onClick={handleSitAnotherPaper}
+            className="btn-primary text-lg py-3 w-full"
+          >
+            Sit another paper
           </button>
           <button
             type="button"
-            onClick={() => {
-              quizMethods.clearQuiz();
-              router.replace('/quiz');
-            }}
+            onClick={handleFinish}
             className="btn-secondary text-lg py-3 w-full"
           >
-            Try again
+            Return home
           </button>
         </motion.div>
       </motion.div>

@@ -96,6 +96,8 @@ export const endpoints = {
   },
   quiz: {
     random: 'api/university/quiz/get_or_create/',
+    getOrCreate: 'api/university/quiz/get_or_create/',
+    stats: 'api/university/stats/',
     update: (id: number) => `api/university/quiz/${id}/`,
     generateQuestions: (id: number) =>
       `api/university/quiz/questions/generate/${id}/`,
