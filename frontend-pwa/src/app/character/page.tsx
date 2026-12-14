@@ -10,7 +10,7 @@ import { AVATAR_PATHS, AVATAR_NAMES } from '@/lib/avatars';
 import TopBar from '@/components/ui/TopBar';
 import RuleDivider from '@/components/ui/RuleDivider';
 import { CheckIcon } from '@/components/ui/ArchivalIcons';
-import { folioContainer, folioItem, SPRING_TACTILE } from '@/lib/motion';
+import { folioContainer, folioItem, SPRING_TACTILE, useSkipEntrance } from '@/lib/motion';
 import { useT } from '@/lib/i18n';
 
 export default function CharacterSelectionPage() {
@@ -18,6 +18,7 @@ export default function CharacterSelectionPage() {
   const { authState } = useAuth();
   const { profileState, profileMethods } = useUserProfile();
   const { t } = useT();
+  const skipEntrance = useSkipEntrance();
   const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,7 +74,7 @@ export default function CharacterSelectionPage() {
 
       <div className="flex-1 max-w-md w-full mx-auto px-5 pt-4 pb-32">
         <motion.div
-          initial={{ opacity: 0, y: 8 }}
+          initial={skipEntrance ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           className="text-center mb-6"
         >
@@ -88,7 +89,7 @@ export default function CharacterSelectionPage() {
 
         <motion.div
           variants={folioContainer}
-          initial="hidden"
+          initial={skipEntrance ? false : 'hidden'}
           animate="visible"
           className="grid grid-cols-3 gap-3"
         >

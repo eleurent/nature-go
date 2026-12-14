@@ -38,7 +38,7 @@ import RuleDivider from '@/components/ui/RuleDivider';
 import RarityBadge from '@/components/ui/RarityBadge';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { CloseIcon, FeatherIcon, MapPinIcon, PauseIcon, PlayIcon } from '@/components/ui/ArchivalIcons';
-import { EASE_FOLIO, modalBackdrop, plateReveal, SPRING_TACTILE } from '@/lib/motion';
+import { EASE_FOLIO, modalBackdrop, plateReveal, SPRING_TACTILE, useSkipEntrance } from '@/lib/motion';
 import { getDisciplineLabel, getOrganLabel, Language, useT } from '@/lib/i18n';
 
 const MapContainer = dynamic(
@@ -132,6 +132,7 @@ function SpeciesDetailContent() {
   const { profileMethods } = useUserProfile();
   const isOnline = useOnlineStatus();
   const { t, language, formatArchivalDate } = useT();
+  const skipEntrance = useSkipEntrance();
 
   const [speciesDetails, setSpeciesDetails] = useState<SpeciesDetails | null>(null);
   const [observations, setObservations] = useState<Observation[]>([]);
@@ -756,7 +757,7 @@ function SpeciesDetailContent() {
           {/* Specimen illustration printed directly on rag paper with copperplate registration marks */}
           <motion.div
             variants={plateReveal}
-            initial="hidden"
+            initial={skipEntrance ? false : 'hidden'}
             animate="visible"
             className="relative mb-5 px-3 py-4"
           >
@@ -855,7 +856,7 @@ function SpeciesDetailContent() {
 
           {/* Classical plate caption block */}
           <motion.header
-            initial={{ opacity: 0, y: 8 }}
+            initial={skipEntrance ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.08, ease: EASE_FOLIO }}
             className="text-center"
@@ -937,7 +938,7 @@ function SpeciesDetailContent() {
 
           {/* Field journal prose with authentic drop cap */}
           <motion.section
-            initial={{ opacity: 0, y: 8 }}
+            initial={skipEntrance ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.14, ease: EASE_FOLIO }}
             className="space-y-4 px-1"
@@ -1006,7 +1007,7 @@ function SpeciesDetailContent() {
           {/* Observations — single combined sightings map + tipped-in photographic plates */}
           {observations.length > 0 && (
             <motion.section
-              initial={{ opacity: 0, y: 10 }}
+              initial={skipEntrance ? false : { opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.42, delay: 0.2, ease: EASE_FOLIO }}
               className="mt-9"

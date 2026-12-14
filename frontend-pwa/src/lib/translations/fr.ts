@@ -560,6 +560,7 @@ export const fr: Record<TranslationKey, string> = {
   // Error & Not Found pages
   'error.title': 'Une erreur est survenue',
   'error.body': "Une erreur inattendue s'est produite lors du chargement de cette page.",
+  'error.details': "Détails de l'erreur",
   'notFound.title': 'Page introuvable',
   'notFound.body': 'Cette page est introuvable dans votre carnet.',
 };

@@ -14,7 +14,7 @@ import TopBar from '@/components/ui/TopBar';
 import RuleDivider from '@/components/ui/RuleDivider';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { EnvelopeIcon, NotificationTypeIcon } from '@/components/ui/ArchivalIcons';
-import { EASE_FOLIO, SPRING_TACTILE } from '@/lib/motion';
+import { EASE_FOLIO, SPRING_TACTILE, useSkipEntrance } from '@/lib/motion';
 import { useT } from '@/lib/i18n';
 
 type FilterTab = 'all' | 'unread' | 'achievements' | 'discoveries';
@@ -46,6 +46,7 @@ export default function NotificationsPage() {
   const router = useRouter();
   const { authState } = useAuth();
   const { t, language, formatRelativeTime } = useT();
+  const skipEntrance = useSkipEntrance();
   const {
     notifications,
     unreadCount,
@@ -168,7 +169,7 @@ export default function NotificationsPage() {
           </div>
         ) : filtered.length === 0 ? (
           <motion.div
-            initial={{ opacity: 0, y: 8 }}
+            initial={skipEntrance ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             className="py-12 px-4 text-center"
           >

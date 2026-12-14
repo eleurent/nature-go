@@ -558,6 +558,7 @@ export const en = {
   // Error & Not Found pages
   'error.title': 'Something went wrong',
   'error.body': 'An unexpected error occurred while loading this page.',
+  'error.details': 'Error details',
   'notFound.title': 'Page not found',
   'notFound.body': 'This page could not be found in your journal.',
 } as const;

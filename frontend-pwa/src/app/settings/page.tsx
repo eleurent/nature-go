@@ -17,7 +17,7 @@ import {
 import { Language, useT } from '@/lib/i18n';
 import TopBar from '@/components/ui/TopBar';
 import RuleDivider from '@/components/ui/RuleDivider';
-import { EASE_FOLIO, SPRING_TACTILE } from '@/lib/motion';
+import { EASE_FOLIO, SPRING_TACTILE, useSkipEntrance } from '@/lib/motion';
 
 function ToggleSwitch({
   checked,
@@ -63,6 +63,7 @@ export default function SettingsPage() {
   const { authState } = useAuth();
   const { settings, setAutoPlayAudio, setBrowserNotifications, setLanguage } = useSettings();
   const { t, language, formatRelativeTime } = useT();
+  const skipEntrance = useSkipEntrance();
   const isOnline = useOnlineStatus();
   const [supportsBrowserNotifs, setSupportsBrowserNotifs] = useState(false);
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(
@@ -220,7 +221,7 @@ export default function SettingsPage() {
 
         {/* Clean hairline-ruled preferences directly on rag paper */}
         <motion.div
-          initial={{ opacity: 0, y: 8 }}
+          initial={skipEntrance ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.38, ease: EASE_FOLIO }}
           className="border-y border-ink/18 divide-y divide-ink/12"

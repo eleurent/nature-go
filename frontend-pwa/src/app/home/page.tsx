@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -11,7 +11,7 @@ import { useSpecimenQueue } from '@/contexts/SpecimenQueueContext';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import NotificationBell from '@/components/NotificationBell';
 import RuleDivider from '@/components/ui/RuleDivider';
-import { EASE_FOLIO, SPRING_TACTILE } from '@/lib/motion';
+import { EASE_FOLIO, SPRING_TACTILE, useSkipEntrance } from '@/lib/motion';
 import { useT } from '@/lib/i18n';
 
 let hasAnimatedHome = false;
@@ -87,7 +87,7 @@ export default function HomePage() {
   const { pendingCount, readyCount } = useSpecimenQueue();
   const isOnline = useOnlineStatus();
   const { t } = useT();
-  const skipEntrance = useRef(hasAnimatedHome).current;
+  const skipEntrance = useSkipEntrance(hasAnimatedHome);
   const isAuthenticated = !authState.isLoading && Boolean(authState.userToken);
 
   useEffect(() => {
