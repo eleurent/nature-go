@@ -154,17 +154,37 @@ class ProfileTests(APITestCase):
     def test_profile_language_default_and_patch(self):
         get_resp = self.client.get('/api/profile/')
         self.assertEqual(get_resp.status_code, status.HTTP_200_OK)
-        self.assertEqual(get_resp.data['language'], 'en')
+        self.assertEqual(get_resp.data['language'], '')
 
-        patch_resp = self.client.patch(
+        patch_fr = self.client.patch(
             '/api/profile/',
             {'language': 'fr'},
             format='json',
         )
-        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
-        self.assertEqual(patch_resp.data['language'], 'fr')
+        self.assertEqual(patch_fr.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_fr.data['language'], 'fr')
         self.profile.refresh_from_db()
         self.assertEqual(self.profile.language, 'fr')
+
+        patch_en = self.client.patch(
+            '/api/profile/',
+            {'language': 'en'},
+            format='json',
+        )
+        self.assertEqual(patch_en.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_en.data['language'], 'en')
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.language, 'en')
+
+        patch_blank = self.client.patch(
+            '/api/profile/',
+            {'language': ''},
+            format='json',
+        )
+        self.assertEqual(patch_blank.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_blank.data['language'], '')
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.language, '')
 
         bad_resp = self.client.patch(
             '/api/profile/',
@@ -175,7 +195,7 @@ class ProfileTests(APITestCase):
 
     def test_i18n_language_negotiation_priority(self):
         from rest_framework.test import APIRequestFactory
-        from nature_go.i18n import get_request_language, normalize_language
+        from nature_go.i18n import get_request_language, get_user_language, normalize_language
 
         self.assertEqual(normalize_language(None), 'en')
         self.assertEqual(normalize_language(''), 'en')
@@ -187,6 +207,24 @@ class ProfileTests(APITestCase):
         self.assertEqual(normalize_language('es-ES'), 'en')
 
         factory = APIRequestFactory()
+
+        # Unset profile.language ('') falls through cleanly to Accept-Language -> 'en'
+        self.assertEqual(self.profile.language, '')
+        self.assertEqual(get_user_language(self.user), 'en')
+        self.assertEqual(get_user_language(self.user, default='fr'), 'fr')
+
+        req_fr = factory.get('/api/profile/', HTTP_ACCEPT_LANGUAGE='fr-FR,fr;q=0.9')
+        req_fr.user = self.user
+        self.assertEqual(get_request_language(req_fr), 'fr')
+
+        req_none = factory.get('/api/profile/')
+        req_none.user = self.user
+        self.assertEqual(get_request_language(req_none), 'en')
+
+        req_de = factory.get('/api/profile/', HTTP_ACCEPT_LANGUAGE='de-DE,de;q=0.9')
+        req_de.user = self.user
+        self.assertEqual(get_request_language(req_de), 'en')
+
         self.profile.language = 'fr'
         self.profile.save(update_fields=['language'])
 

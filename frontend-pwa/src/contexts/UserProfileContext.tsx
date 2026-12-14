@@ -23,7 +23,7 @@ interface Profile {
   quiz_count: number;
   quiz_mean_score: number | null;
   avatar: string | null;
-  language?: Language;
+  language?: Language | '';
 }
 
 interface ProfileState {
@@ -80,9 +80,7 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
         try {
           const response = await api.get<Profile>(endpoints.profile.get);
           dispatch({ type: 'SET_PROFILE', profile: response.data });
-          if (response.data?.language) {
-            syncProfileLanguageRef.current(response.data.language);
-          }
+          syncProfileLanguageRef.current(response.data?.language);
         } catch (error) {
           console.error(error);
           dispatch({ type: 'SET_PROFILE', profile: null });
