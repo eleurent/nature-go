@@ -6,7 +6,7 @@ import Image from 'next/image';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
-import { useObservation } from '@/contexts/ObservationContext';
+import { MAX_EXTRA_PHOTOS, useObservation } from '@/contexts/ObservationContext';
 import { useSpecimenQueue } from '@/contexts/SpecimenQueueContext';
 import { useNotifications } from '@/contexts/NotificationContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
@@ -85,6 +85,18 @@ export default function ObservationSelectPage() {
       if (observationState.datetime) {
         formData.append('datetime', observationState.datetime);
       }
+      if (observationState.extraPhotos.length > 0) {
+        for (const extra of observationState.extraPhotos.slice(0, MAX_EXTRA_PHOTOS)) {
+          formData.append('extra_images', extra.image);
+          const normalizedExtraOrgan =
+            observationState.type === 'plant'
+              ? extra.organ === 'auto'
+                ? 'whole'
+                : normalizeSpecimenOrgan(extra.organ)
+              : 'whole';
+          formData.append('extra_organs', normalizedExtraOrgan);
+        }
+      }
 
       const response = await api.post(endpoints.observations.create, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
@@ -115,6 +127,7 @@ export default function ObservationSelectPage() {
     }
   }, [
     observationState.image,
+    observationState.extraPhotos,
     observationState.type,
     observationState.organ,
     observationState.location,
@@ -345,6 +358,23 @@ export default function ObservationSelectPage() {
                 className="object-cover"
               />
             </div>
+            {observationState.extraPhotos.length > 0 && (
+              <div className="mt-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
+                {observationState.extraPhotos.map((photo, index) => (
+                  <div
+                    key={index}
+                    className="w-12 h-12 relative rounded-md overflow-hidden border border-ink/20 bg-vellum-deep flex-shrink-0"
+                  >
+                    <Image
+                      src={`data:image/jpeg;base64,${photo.image}`}
+                      alt={`Additional photo ${index + 1}`}
+                      fill
+                      className="object-cover"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

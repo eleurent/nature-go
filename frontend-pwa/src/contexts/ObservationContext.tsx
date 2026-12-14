@@ -12,6 +12,7 @@ import React, {
 import { GameNotification } from '@/contexts/NotificationContext';
 import {
   ACTIVE_DRAFT_ID,
+  base64ToBlob,
   blobToBase64,
   clearActiveDraft,
   getActiveDraft,
@@ -73,12 +74,25 @@ export interface ObservationData {
   identification_response?: {
     results: IdentificationResult[];
   };
+  extra_photos?: {
+    id: number;
+    image: string;
+    organ: string;
+  }[];
+}
+
+export const MAX_EXTRA_PHOTOS = 4;
+
+export interface ExtraPhoto {
+  image: string;
+  organ: string;
 }
 
 export type ObservationOrgan = 'whole' | 'leaf' | 'flower' | 'fruit' | 'bark' | 'auto';
 
 export interface ObservationState {
   image: string | null;
+  extraPhotos: ExtraPhoto[];
   datetime: string | null;
   location: ObservationLocation | null;
   type: 'bird' | 'plant' | 'insect';
@@ -91,6 +105,7 @@ export interface ObservationState {
 export interface QueuedObservationPayload {
   queueId: string | null;
   image: string;
+  extraPhotos?: ExtraPhoto[];
   datetime: string | null;
   location: ObservationLocation | null;
   type: 'bird' | 'plant' | 'insect';
@@ -100,6 +115,10 @@ export interface QueuedObservationPayload {
 
 interface ObservationMethods {
   setObservationImage: (image: string) => void;
+  addExtraPhoto: (photo: ExtraPhoto) => void;
+  updateExtraPhoto: (index: number, patch: Partial<ExtraPhoto>) => void;
+  removeExtraPhoto: (index: number) => void;
+  setExtraPhotos: (photos: ExtraPhoto[]) => void;
   setObservationDatetime: (datetime: string) => void;
   setObservationLocation: (location: ObservationLocation) => void;
   setObservationTypeOrOrgan: (typeOrOrgan: string) => void;
@@ -118,6 +137,10 @@ const ObservationContext = createContext<ObservationContextType | undefined>(und
 
 type ObservationAction =
   | { type: 'SET_IMAGE'; image: string }
+  | { type: 'ADD_EXTRA_PHOTO'; photo: ExtraPhoto }
+  | { type: 'UPDATE_EXTRA_PHOTO'; index: number; patch: Partial<ExtraPhoto> }
+  | { type: 'REMOVE_EXTRA_PHOTO'; index: number }
+  | { type: 'SET_EXTRA_PHOTOS'; photos: ExtraPhoto[] }
   | { type: 'SET_DATETIME'; datetime: string }
   | { type: 'SET_LOCATION'; location: ObservationLocation }
   | { type: 'SET_TYPE_OR_ORGAN'; typeOrOrgan: string }
@@ -135,6 +158,36 @@ const observationReducer = (
   switch (action.type) {
     case 'SET_IMAGE':
       return { ...prevState, image: action.image };
+    case 'ADD_EXTRA_PHOTO': {
+      if (prevState.extraPhotos.length >= MAX_EXTRA_PHOTOS) {
+        return prevState;
+      }
+      return {
+        ...prevState,
+        extraPhotos: [...prevState.extraPhotos, action.photo],
+      };
+    }
+    case 'UPDATE_EXTRA_PHOTO': {
+      if (action.index < 0 || action.index >= prevState.extraPhotos.length) {
+        return prevState;
+      }
+      return {
+        ...prevState,
+        extraPhotos: prevState.extraPhotos.map((item, i) =>
+          i === action.index ? { ...item, ...action.patch } : item
+        ),
+      };
+    }
+    case 'REMOVE_EXTRA_PHOTO':
+      return {
+        ...prevState,
+        extraPhotos: prevState.extraPhotos.filter((_, i) => i !== action.index),
+      };
+    case 'SET_EXTRA_PHOTOS':
+      return {
+        ...prevState,
+        extraPhotos: action.photos.slice(0, MAX_EXTRA_PHOTOS),
+      };
     case 'SET_DATETIME':
       return { ...prevState, datetime: action.datetime };
     case 'SET_LOCATION':
@@ -165,6 +218,7 @@ const observationReducer = (
     case 'LOAD_QUEUED':
       return {
         image: action.payload.image,
+        extraPhotos: (action.payload.extraPhotos ?? []).slice(0, MAX_EXTRA_PHOTOS),
         datetime: action.payload.datetime,
         location: action.payload.location,
         type: action.payload.type,
@@ -179,6 +233,7 @@ const observationReducer = (
       }
       return {
         image: action.payload.image,
+        extraPhotos: (action.payload.extraPhotos ?? []).slice(0, MAX_EXTRA_PHOTOS),
         datetime: action.payload.datetime,
         location: action.payload.location,
         type: action.payload.type,
@@ -194,6 +249,7 @@ const observationReducer = (
     case 'CLEAR':
       return {
         image: null,
+        extraPhotos: [],
         datetime: null,
         location: null,
         type: 'bird',
@@ -209,6 +265,7 @@ const observationReducer = (
 
 const initialState: ObservationState = {
   image: null,
+  extraPhotos: [],
   datetime: null,
   location: null,
   type: 'bird',
@@ -221,6 +278,7 @@ const initialState: ObservationState = {
 export function ObservationProvider({ children }: { children: ReactNode }) {
   const [observationState, dispatch] = useReducer(observationReducer, initialState);
   const hasExplicitActionRef = useRef(false);
+  const lastSyncedDraftImageRef = useRef<string | null>(null);
 
   // Hydrate iOS-eviction active draft from IndexedDB on initial mount when memory is empty
   useEffect(() => {
@@ -271,15 +329,22 @@ export function ObservationProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Keep active-draft metadata in IDB updated while editing a fresh (non-queued) capture
+  // Keep active-draft metadata and image in IDB updated while editing a fresh (non-queued) capture
   useEffect(() => {
     if (!observationState.image || observationState.queueId || observationState.data) {
       return;
     }
 
-    const syncDraftMetadata = async () => {
+    const syncDraft = async () => {
       try {
-        const updated = await updateSpecimenRecord(ACTIVE_DRAFT_ID, {
+        const imageChanged = lastSyncedDraftImageRef.current !== observationState.image;
+        const patch: {
+          type: ObservationState['type'];
+          organ: ReturnType<typeof normalizeSpecimenOrgan>;
+          datetime: string;
+          location: ObservationLocation | null;
+          imageBlob?: Blob;
+        } = {
           type: observationState.type,
           organ:
             observationState.type === 'plant'
@@ -287,7 +352,12 @@ export function ObservationProvider({ children }: { children: ReactNode }) {
               : 'whole',
           datetime: observationState.datetime || new Date().toISOString(),
           location: observationState.location,
-        });
+        };
+        if (imageChanged && observationState.image) {
+          patch.imageBlob = base64ToBlob(observationState.image, 'image/jpeg');
+        }
+
+        const updated = await updateSpecimenRecord(ACTIVE_DRAFT_ID, patch);
         if (!updated && observationState.image) {
           await saveActiveDraft({
             imageBase64: observationState.image,
@@ -297,12 +367,13 @@ export function ObservationProvider({ children }: { children: ReactNode }) {
             location: observationState.location,
           });
         }
+        lastSyncedDraftImageRef.current = observationState.image;
       } catch {
         // Ignore IDB errors
       }
     };
 
-    syncDraftMetadata();
+    syncDraft();
   }, [
     observationState.image,
     observationState.queueId,
@@ -318,6 +389,18 @@ export function ObservationProvider({ children }: { children: ReactNode }) {
       setObservationImage: (image: string) => {
         hasExplicitActionRef.current = true;
         dispatch({ type: 'SET_IMAGE', image });
+      },
+      addExtraPhoto: (photo: ExtraPhoto) => {
+        dispatch({ type: 'ADD_EXTRA_PHOTO', photo });
+      },
+      updateExtraPhoto: (index: number, patch: Partial<ExtraPhoto>) => {
+        dispatch({ type: 'UPDATE_EXTRA_PHOTO', index, patch });
+      },
+      removeExtraPhoto: (index: number) => {
+        dispatch({ type: 'REMOVE_EXTRA_PHOTO', index });
+      },
+      setExtraPhotos: (photos: ExtraPhoto[]) => {
+        dispatch({ type: 'SET_EXTRA_PHOTOS', photos });
       },
       setObservationDatetime: (datetime: string) => {
         dispatch({ type: 'SET_DATETIME', datetime });
@@ -336,10 +419,12 @@ export function ObservationProvider({ children }: { children: ReactNode }) {
       },
       loadQueuedObservation: (payload: QueuedObservationPayload) => {
         hasExplicitActionRef.current = true;
+        lastSyncedDraftImageRef.current = null;
         dispatch({ type: 'LOAD_QUEUED', payload });
       },
       clearObservation: () => {
         hasExplicitActionRef.current = true;
+        lastSyncedDraftImageRef.current = null;
         dispatch({ type: 'CLEAR' });
         clearActiveDraft().catch(() => {});
       },
