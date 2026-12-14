@@ -93,24 +93,36 @@ def compute_quiz_xp(quiz: Quiz) -> dict:
 
 def compute_user_answer_xp(user_answer) -> dict:
     difficulty_xp_values = {
-        'Easy' : 5,
+        'Easy': 5,
         'Medium': 10,
         'Hard': 20,
     }
-    difficulty_reason = 'Medium'
+    raw_difficulty = getattr(user_answer.question, 'difficulty', None) or 'Medium'
+    difficulty_reason = raw_difficulty if raw_difficulty in difficulty_xp_values else 'Medium'
     difficulty_xp = {
         'value': difficulty_xp_values[difficulty_reason],
         'reason': {'Difficulty': difficulty_reason}
     }
 
-    n_correct_answers = MultipleChoiceUserAnswer.objects.filter(
-        quiz__user=user_answer.quiz.user,
-        question=user_answer.question,
-        user_answer=user_answer.question.correct_choice).count()
+    question = user_answer.question
+    question_type = getattr(question, 'question_type', 'text') or 'text'
+    if question_type == 'text':
+        n_correct_answers = MultipleChoiceUserAnswer.objects.filter(
+            quiz__user=user_answer.quiz.user,
+            question=question,
+            user_answer=question.correct_choice,
+        ).count()
+    else:
+        n_correct_answers = MultipleChoiceUserAnswer.objects.filter(
+            quiz__user=user_answer.quiz.user,
+            question__question_type=question_type,
+            question__species=question.species,
+            user_answer=models.F('question__correct_choice'),
+        ).count()
     familiarity_reason = (
         'Unfamiliar' if n_correct_answers <= 3 else
         'Familiar' if n_correct_answers <= 6 else
-        'Expert' 
+        'Expert'
     )
     familiarity_xp = {
         'value': float(math.exp((1 - n_correct_answers) / 3)),
@@ -121,7 +133,7 @@ def compute_user_answer_xp(user_answer) -> dict:
         'value': bool(user_answer.is_correct),
         'reason': {'Correctness': bool(user_answer.is_correct)}
     }
-    
+
     total = int(round(difficulty_xp['value'] * familiarity_xp['value'] * (1 if correctness_xp['value'] else 0)))
     return {
         'total': total,

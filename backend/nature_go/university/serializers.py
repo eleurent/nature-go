@@ -1,43 +1,149 @@
 from django.db import transaction
 from rest_framework import serializers
-from .models import MultipleChoiceQuestion, Quiz, MultipleChoiceUserAnswer
+
+from observation.models import Observation, UserSpeciesIllustration
 from user_profile.signals import xp_gained
+
+from .models import MultipleChoiceQuestion, Quiz, MultipleChoiceUserAnswer
+from .spaced_repetition import record_answer
 
 
 class MultipleChoiceQuestionSerializer(serializers.ModelSerializer):
     species_name = serializers.SerializerMethodField()
+    image_url = serializers.SerializerMethodField()
 
     class Meta:
         model = MultipleChoiceQuestion
-        fields = ['id', 'species', 'question', 'choices', 'species_name']
+        fields = [
+            'id',
+            'species',
+            'question',
+            'choices',
+            'species_name',
+            'question_type',
+            'difficulty',
+            'image_url',
+        ]
 
     def get_species_name(self, obj):
+        if obj.question_type != MultipleChoiceQuestion.QUESTION_TYPE_TEXT:
+            return ''
         return str(obj.species)
+
+    def _build_media_url(self, file_field):
+        if not file_field:
+            return None
+        url = file_field.url
+        request = self.context.get('request')
+        if request is not None:
+            return request.build_absolute_uri(url)
+        return url
+
+    def _get_user_illustration(self, user, species_id):
+        if not user or not user.is_authenticated:
+            return None
+        cache = getattr(self, '_user_illustration_cache', None)
+        if cache is None:
+            cache = self._user_illustration_cache = {}
+        key = (user.pk, species_id)
+        if key not in cache:
+            ui = (
+                UserSpeciesIllustration.objects.filter(
+                    user=user, species_id=species_id
+                )
+                .exclude(illustration='')
+                .first()
+            )
+            cache[key] = ui if (ui and bool(ui.illustration)) else None
+        return cache[key]
+
+    def get_image_url(self, obj):
+        if obj.question_type == MultipleChoiceQuestion.QUESTION_TYPE_TEXT:
+            return None
+
+        request = self.context.get('request')
+        user = obj.owner or (
+            getattr(request, 'user', None) if request is not None else None
+        )
+
+        if obj.question_type == MultipleChoiceQuestion.QUESTION_TYPE_VISUAL_PLATE:
+            user_illustration = self._get_user_illustration(user, obj.species_id)
+            if user_illustration:
+                return self._build_media_url(user_illustration.illustration)
+            if bool(obj.species.illustration_transparent):
+                return self._build_media_url(obj.species.illustration_transparent)
+            if bool(obj.species.illustration):
+                return self._build_media_url(obj.species.illustration)
+            return None
+
+        if obj.question_type == MultipleChoiceQuestion.QUESTION_TYPE_VISUAL_PHOTO:
+            if (
+                obj.source_observation_id
+                and obj.source_observation
+                and bool(obj.source_observation.image)
+            ):
+                return self._build_media_url(obj.source_observation.image)
+            if user and user.is_authenticated:
+                fallback_obs = (
+                    Observation.objects.filter(user=user, species_id=obj.species_id)
+                    .exclude(image='')
+                    .order_by('-datetime', '-id')
+                    .first()
+                )
+                if fallback_obs and bool(fallback_obs.image):
+                    return self._build_media_url(fallback_obs.image)
+            return None
+
+        return None
 
 
 class AdminMultipleChoiceQuestionSerializer(MultipleChoiceQuestionSerializer):
-    # Same with added correct_choice field
+    # Same with added admin-only fields
     class Meta:
         model = MultipleChoiceQuestion
-        fields = ['id', 'species', 'question', 'choices', 'species_name', 'correct_choice']
+        fields = [
+            'id',
+            'species',
+            'question',
+            'choices',
+            'species_name',
+            'question_type',
+            'difficulty',
+            'paragraph_index',
+            'image_url',
+            'correct_choice',
+        ]
 
 
 class MultipleChoiceUserAnswerSerializer(serializers.ModelSerializer):
-  is_correct = serializers.ReadOnlyField()
-  correct_choice = serializers.IntegerField(
-      source='question.correct_choice', read_only=True
-  )
+    is_correct = serializers.ReadOnlyField()
+    correct_choice = serializers.IntegerField(
+        source='question.correct_choice', read_only=True
+    )
+    species_id = serializers.IntegerField(
+        source='question.species_id', read_only=True
+    )
+    species_name = serializers.SerializerMethodField()
+    scientific_name = serializers.CharField(
+        source='question.species.scientificNameWithoutAuthor', read_only=True
+    )
 
-  class Meta:
-    model = MultipleChoiceUserAnswer
-    fields = [
-        'id',
-        'quiz',
-        'question',
-        'user_answer',
-        'is_correct',
-        'correct_choice',
-    ]
+    class Meta:
+        model = MultipleChoiceUserAnswer
+        fields = [
+            'id',
+            'quiz',
+            'question',
+            'user_answer',
+            'is_correct',
+            'correct_choice',
+            'species_id',
+            'species_name',
+            'scientific_name',
+        ]
+
+    def get_species_name(self, obj):
+        return str(obj.question.species)
 
 
 class QuizSerializer(serializers.ModelSerializer):
@@ -46,8 +152,16 @@ class QuizSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Quiz
-        fields = ['id', 'user', 'multiple_choice_questions', 'datetime', 'multiplechoiceuseranswer_set', 'xp']
-        read_only_fields = ('user', 'multiple_choice_questions', 'datetime', 'xp')
+        fields = [
+            'id',
+            'user',
+            'mode',
+            'multiple_choice_questions',
+            'datetime',
+            'multiplechoiceuseranswer_set',
+            'xp',
+        ]
+        read_only_fields = ('user', 'mode', 'multiple_choice_questions', 'datetime', 'xp')
 
     def update(self, instance, validated_data):
         # the serializer can only append new user answers; submitted answers are immutable
@@ -92,7 +206,12 @@ class QuizSerializer(serializers.ModelSerializer):
                     new_answers.append(new_answer)
 
                 for answer in new_answers:
-                    MultipleChoiceUserAnswer.objects.create(**answer)
+                    created_answer = MultipleChoiceUserAnswer.objects.create(**answer)
+                    record_answer(
+                        user=instance.user,
+                        question=created_answer.question,
+                        is_correct=created_answer.is_correct,
+                    )
 
             if not instance.xp and instance.is_answered:
                 from notifications.models import Notification
