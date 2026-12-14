@@ -157,6 +157,7 @@ function SpeciesDetailContent() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const hasAutoPlayed = useRef(false);
   const activeSpeciesIdRef = useRef<number>(0);
+  const activeLanguageRef = useRef<Language>(language);
   const [isPlaying, setIsPlaying] = useState(false);
   const [leafletModule, setLeafletModule] = useState<typeof import('leaflet') | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
@@ -296,6 +297,7 @@ function SpeciesDetailContent() {
   // (resetting hasTriedGenerating / hasTriedGeneratingAudio so switching language triggers on-the-fly generation)
   useEffect(() => {
     activeSpeciesIdRef.current = speciesId;
+    activeLanguageRef.current = language;
 
     if (audioRef.current) {
       audioRef.current.pause();
@@ -353,11 +355,21 @@ function SpeciesDetailContent() {
 
   const generateAudioDescription = useCallback(async () => {
     const targetId = speciesId;
+    const targetLanguage = language;
     setIsGeneratingAudio(true);
     setAudioError(null);
     try {
-      const response = await api.post(endpoints.species.generateAudioDescription(targetId));
-      if (activeSpeciesIdRef.current !== targetId) return;
+      const response = await api.post(
+        endpoints.species.generateAudioDescription(targetId),
+        {},
+        { timeout: 60000 }
+      );
+      if (
+        activeSpeciesIdRef.current !== targetId ||
+        activeLanguageRef.current !== targetLanguage
+      ) {
+        return;
+      }
       setSpeciesDetails((prev) =>
         prev
           ? {
@@ -371,15 +383,21 @@ function SpeciesDetailContent() {
       );
     } catch (error) {
       console.error('Failed to generate audio description:', error);
-      if (activeSpeciesIdRef.current === targetId) {
+      if (
+        activeSpeciesIdRef.current === targetId &&
+        activeLanguageRef.current === targetLanguage
+      ) {
         setAudioError(t('speciesDetail.audioUnavailable'));
       }
     } finally {
-      if (activeSpeciesIdRef.current === targetId) {
+      if (
+        activeSpeciesIdRef.current === targetId &&
+        activeLanguageRef.current === targetLanguage
+      ) {
         setIsGeneratingAudio(false);
       }
     }
-  }, [speciesId, t]);
+  }, [speciesId, language, t]);
 
   const generateUserSketch = useCallback(
     async (observationId?: number, force = false) => {
