@@ -15,7 +15,7 @@ Now, let's generate some multiple-choice questions based on this information:
 ```json
 [
   {
-    "question": "Where does the Edelweiss prefer to grow?"
+    "question": "Where does the Edelweiss prefer to grow?",
     "choices": [
       "Rocky limestone places",
       "Sandy beaches",
@@ -35,12 +35,12 @@ Now, let's generate some multiple-choice questions based on this information:
     "correct_choice": 2
   },
   {
-    "question": "What family does the Edelweiss belong to?",
+    "question": "What botanical family does the Edelweiss belong to?",
     "choices": [
-      "Daisy",
-      "Sunflower",
-      "Rose",
-      "Tulip"
+      "Orchid family (Orchidaceae)",
+      "Daisy family (Asteraceae)",
+      "Rose family (Rosaceae)",
+      "Lily family (Liliaceae)"
     ],
     "correct_choice": 1
   }
@@ -56,7 +56,7 @@ Assistant (you): Certainly! Let's generate multiple-choice questions based on th
 ```json
 [
   {
-    "question": "Barn owls are most commonly found in which of the following habitats?"
+    "question": "Barn owls are most commonly found in which of the following habitats?",
     "choices": [
       "Deserts",
       "Dense forests",

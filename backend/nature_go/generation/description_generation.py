@@ -1,65 +1,145 @@
-import typing as tp
+import inspect
 import json
+import logging
+import typing as tp
+from pydantic import BaseModel, ValidationError
 from . import utils
 from .prompts import description_prompt
 
+logger = logging.getLogger(__name__)
 
-def replace_today(summary):
-    words = summary.split(" ", 1)
-    if words[0] == "Today,":
-        return "[DATE], " + words[1]
-    else:
-        return summary    
 
-def get_leaf_nodes(data):
-    """Recursively extracts leaf nodes from a JSON-like object."""
-    if isinstance(data, dict):
-        leaves = []
-        for value in data.values():
-            leaves.extend(get_leaf_nodes(value))
-        return leaves
-    elif isinstance(data, list):
-        leaves = []
-        for item in data:
-            leaves.extend(get_leaf_nodes(item))
-        return leaves
-    else:
-        return [data]
- 
-def generate_descriptions(generate_text: tp.Callable, species, prompt: str = description_prompt.summary_v9, material: str | None = None):
-    # Fill in the prompt
-    common_name = species.commonNames[0] if species.commonNames else species.scientificNameWithoutAuthor
-    scientific_name = species.scientificNameWithoutAuthor
-    if not material:
-        material = utils.get_wikipedia_species_page(common_name, scientific_name)
-    job_name = {
-        'bird': 'ornithologist',
-        'plant': 'botanist',
-        'insect': 'entomologist',
-    }[species.type]
-    current_prompt_str = prompt.format(species_name=common_name, material=material, job_name=job_name)
+class DescriptionResponse(BaseModel):
+    paragraphs: list[str]
 
-    response_content = None
-    # Generate and parse response
+
+def _supports_response_schema(fn: tp.Callable) -> bool:
     try:
-        if not callable(generate_text):
-            # This check should ideally not be needed if type hints are respected,
-            # but kept for robustness if a non-callable is somehow passed.
-            raise TypeError(f"generate_text is not callable, it is {type(generate_text)}")
-        response_content = generate_text(contents=[current_prompt_str])
-    except ValueError as e:
-        print(e) # Keep this print for actual ValueError from generate_text
-        return {}, ""
-    except TypeError as te: # Catch TypeErrors that might occur if generate_text is not as expected
-        print(f"TypeError during generate_text call in generate_descriptions: {te}")
-        raise
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return False
+    return (
+        "response_schema" in sig.parameters
+        or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD
+            for p in sig.parameters.values()
+        )
+    )
 
-    if not isinstance(response_content, str):
-        # Handle cases where generate_text might not return a string as expected
-        print(f"Warning: response_content from generate_text is not a string. Type: {type(response_content)}")
+
+def _strip_code_fences(raw_text: str) -> str:
+    text = raw_text.strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if len(lines) >= 2:
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
+    return text
+
+
+def replace_today(summary: str) -> str:
+    words = summary.split(" ", 1)
+    if words and words[0] == "Today," and len(words) > 1:
+        return "[DATE], " + words[1]
+    return summary
+
+
+def _parse_descriptions(response_content: str) -> list[str]:
+    cleaned = _strip_code_fences(response_content)
+    try:
+        parsed = json.loads(cleaned)
+    except (json.JSONDecodeError, TypeError) as exc:
+        logger.warning("Failed to parse description JSON: %s", exc)
+        return []
+
+    try:
+        if isinstance(parsed, dict):
+            validated = DescriptionResponse.model_validate(parsed)
+        elif isinstance(parsed, list):
+            validated = DescriptionResponse(paragraphs=parsed)
+        else:
+            logger.warning(
+                "Unexpected description JSON type: %s", type(parsed).__name__
+            )
+            return []
+    except ValidationError as exc:
+        logger.warning("Description response failed schema validation: %s", exc)
+        return []
+
+    return [p.strip() for p in validated.paragraphs if isinstance(p, str) and p.strip()]
+
+
+def generate_descriptions(
+    generate_text: tp.Callable,
+    species,
+    prompt: str = description_prompt.summary_v9,
+    material: str | None = None,
+):
+    if not callable(generate_text):
+        raise TypeError(f"generate_text is not callable, it is {type(generate_text)}")
+
+    scientific_name = species.scientificNameWithoutAuthor
+    first_common = (species.commonNames[0] if species.commonNames else "") or ""
+    common_name = first_common.strip() or scientific_name
+
+    if not material or not material.strip():
+        material = utils.get_wikipedia_species_page(common_name, scientific_name)
+
+    if not material or not material.strip():
+        taxonomy_parts = [
+            p
+            for p in (getattr(species, "genus", ""), getattr(species, "family", ""))
+            if p
+        ]
+        taxonomy_note = f" (taxonomy: {', '.join(taxonomy_parts)})" if taxonomy_parts else ""
+        material = (
+            "No reference encyclopedia article was found. Write accurately from "
+            f"established natural history knowledge about {common_name} ({scientific_name}){taxonomy_note}."
+        )
+
+    job_name = {
+        "bird": "ornithologist",
+        "plant": "botanist",
+        "insect": "entomologist",
+    }.get(getattr(species, "type", ""), "naturalist")
+
+    current_prompt_str = prompt.format(
+        species_name=common_name,
+        material=material,
+        job_name=job_name,
+    )
+
+    try:
+        if _supports_response_schema(generate_text):
+            response_content = generate_text(
+                contents=[current_prompt_str],
+                response_schema=DescriptionResponse,
+            )
+        else:
+            response_content = generate_text(contents=[current_prompt_str])
+    except TypeError as exc:
+        logger.error("TypeError during generate_text call in generate_descriptions: %s", exc)
+        raise
+    except Exception as exc:
+        logger.error(
+            "Failed to generate descriptions for %s: %s",
+            scientific_name,
+            exc,
+        )
         return [], ""
 
-    descriptions_data = json.loads(response_content)
-    descriptions = get_leaf_nodes(descriptions_data)
+    if not isinstance(response_content, str):
+        logger.warning(
+            "response_content from generate_text is not a string. Type: %s",
+            type(response_content),
+        )
+        return [], ""
+
+    descriptions = _parse_descriptions(response_content)
+    if not descriptions:
+        return [], ""
+
     descriptions = [replace_today(desc) for desc in descriptions]
     return descriptions, response_content
