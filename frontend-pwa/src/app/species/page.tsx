@@ -1,26 +1,37 @@
 'use client';
 
-import { useEffect, useState, Suspense, useMemo } from 'react';
+import { useEffect, useState, Suspense, useMemo, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
-import { api, endpoints, API_URL } from '@/lib/api';
+import { api, endpoints } from '@/lib/api';
+import { resolveMediaUrl } from '@/lib/media';
 import TopBar from '@/components/ui/TopBar';
 import RuleDivider from '@/components/ui/RuleDivider';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { getRarityTheme } from '@/lib/rarity';
-import { folioContainer, folioItem, EASE_FOLIO, SPRING_TACTILE } from '@/lib/motion';
+import { EASE_FOLIO, SPRING_TACTILE } from '@/lib/motion';
 
 interface Species {
   id: number;
   display_name: string;
-  illustration_url: string;
+  scientificNameWithoutAuthor?: string;
+  illustration_url: string | null;
   rarity: string;
 }
 
+type SortOption = 'recent' | 'az' | 'rarity';
+
 const RARITY_ORDER = ['Very Common', 'Common', 'Uncommon', 'Rare', 'Legendary'];
+const RARITY_RANK: Record<string, number> = {
+  'Very Common': 0,
+  Common: 0,
+  Uncommon: 1,
+  Rare: 2,
+  Legendary: 3,
+};
 
 function SpeciesListContent() {
   const router = useRouter();
@@ -28,7 +39,10 @@ function SpeciesListContent() {
   const { authState } = useAuth();
   const urlRarity = searchParams.get('rarity') || 'all';
   const [speciesList, setSpeciesList] = useState<Species[] | null>(null);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [rarityFilter, setRarityFilter] = useState<string>(urlRarity);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<SortOption>('recent');
   const [brokenImages, setBrokenImages] = useState<Record<number, boolean>>({});
   const [mounted, setMounted] = useState(false);
 
@@ -59,6 +73,26 @@ function SpeciesListContent() {
         : '/images/botany.png';
   const specimenNoun = type === 'bird' ? 'bird' : type === 'insect' ? 'insect' : 'plant';
 
+  const loadSpeciesList = useCallback(
+    async (signal?: { cancelled: boolean }) => {
+      setSpeciesList(null);
+      setFetchError(null);
+      setBrokenImages({});
+      try {
+        const response = await api.get(endpoints.species.list(type));
+        if (!signal?.cancelled) {
+          setSpeciesList(response.data);
+        }
+      } catch (error) {
+        console.error('Failed to fetch species list:', error);
+        if (!signal?.cancelled) {
+          setFetchError('Could not load this collection. Check your connection and try again.');
+        }
+      }
+    },
+    [type]
+  );
+
   useEffect(() => {
     setMounted(true);
     if (authState.isLoading) return;
@@ -67,22 +101,20 @@ function SpeciesListContent() {
       return;
     }
 
-    const fetchSpeciesList = async () => {
-      try {
-        const response = await api.get(endpoints.species.list(type));
-        setSpeciesList(response.data);
-      } catch (error) {
-        console.error('Failed to fetch species list:', error);
-        setSpeciesList([]);
-      }
-    };
+    const signal = { cancelled: false };
+    setSearchQuery('');
+    loadSpeciesList(signal);
 
-    fetchSpeciesList();
-  }, [authState.isLoading, authState.userToken, type]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => {
+      signal.cancelled = true;
+    };
+  }, [authState.isLoading, authState.userToken, router, loadSpeciesList]);
 
   const availableRarities = useMemo(() => {
     if (!speciesList) return [];
-    const present = new Set(speciesList.map((s) => (s.rarity === 'Very Common' ? 'Common' : s.rarity)));
+    const present = new Set(
+      speciesList.map((s) => (s.rarity === 'Very Common' ? 'Common' : s.rarity))
+    );
     return RARITY_ORDER.filter((r) => r !== 'Very Common' && present.has(r));
   }, [speciesList]);
 
@@ -93,19 +125,37 @@ function SpeciesListContent() {
 
   const filteredSpecies = useMemo(() => {
     if (!speciesList) return [];
-    if (effectiveRarityFilter === 'all') return speciesList;
-    return speciesList.filter((s) => {
-      const normalized = s.rarity === 'Very Common' ? 'Common' : s.rarity;
-      return normalized === effectiveRarityFilter;
-    });
-  }, [speciesList, effectiveRarityFilter]);
+    const q = searchQuery.trim().toLowerCase();
+
+    let list = speciesList;
+    if (effectiveRarityFilter !== 'all') {
+      list = list.filter((s) => {
+        const normalized = s.rarity === 'Very Common' ? 'Common' : s.rarity;
+        return normalized === effectiveRarityFilter;
+      });
+    }
+    if (q) {
+      list = list.filter((s) => {
+        const common = (s.display_name || '').toLowerCase();
+        const scientific = (s.scientificNameWithoutAuthor || '').toLowerCase();
+        return common.includes(q) || scientific.includes(q);
+      });
+    }
+
+    if (sortBy === 'az') {
+      return [...list].sort((a, b) => a.display_name.localeCompare(b.display_name));
+    }
+    if (sortBy === 'rarity') {
+      return [...list].sort((a, b) => {
+        const diff = (RARITY_RANK[b.rarity] ?? 0) - (RARITY_RANK[a.rarity] ?? 0);
+        if (diff !== 0) return diff;
+        return a.display_name.localeCompare(b.display_name);
+      });
+    }
+    return list;
+  }, [speciesList, effectiveRarityFilter, searchQuery, sortBy]);
 
   if (!mounted || authState.isLoading || !authState.userToken) return null;
-
-  const getImageUrl = (url: string) => {
-    if (!url) return '/images/placeholder.png';
-    return url.replace('http://localhost/', API_URL);
-  };
 
   return (
     <div className="page-background min-h-screen pb-14">
@@ -124,20 +174,56 @@ function SpeciesListContent() {
           <RuleDivider className="my-3" width="sm" />
           {speciesList !== null && (
             <p className="font-garamond italic text-base text-ink-soft tabular-nums">
-              {effectiveRarityFilter === 'all'
+              {effectiveRarityFilter === 'all' && !searchQuery.trim()
                 ? speciesList.length === 1
                   ? '1 species recorded'
                   : `${speciesList.length} species recorded`
-                : `${filteredSpecies.length} ${getRarityTheme(effectiveRarityFilter).label.toLowerCase()} species recorded`}
+                : `${filteredSpecies.length} ${
+                    effectiveRarityFilter !== 'all'
+                      ? `${getRarityTheme(effectiveRarityFilter).label.toLowerCase()} `
+                      : ''
+                  }species ${searchQuery.trim() ? 'matching' : 'recorded'}`}
             </p>
           )}
         </motion.header>
+
+        {/* Search & sort controls */}
+        {speciesList && speciesList.length > 0 && (
+          <div className="flex flex-col sm:flex-row gap-2.5 mb-4">
+            <div className="relative flex-1">
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search common or Latin name..."
+                aria-label="Search species by common or scientific name"
+                className="w-full px-3.5 py-2 rounded-[3px] bg-vellum-tint/75 border border-ink/20 font-garamond text-base text-ink placeholder:text-ink-muted focus:outline-none focus:border-oxblood"
+              />
+            </div>
+            <label className="inline-flex items-center gap-2 text-sm font-garamond text-ink-soft flex-shrink-0">
+              <span className="sr-only">Sort species</span>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortOption)}
+                aria-label="Sort species"
+                className="w-full sm:w-auto px-3 py-2 rounded-[3px] bg-vellum-tint/75 border border-ink/20 font-garamond text-base text-ink focus:outline-none focus:border-oxblood"
+              >
+                <option value="recent">Most recent</option>
+                <option value="az">Name (A–Z)</option>
+                <option value="rarity">Rarity</option>
+              </select>
+            </label>
+          </div>
+        )}
 
         {/* Minimalist book-index rarity filter */}
         {speciesList && availableRarities.length > 1 && (
           <div className="border-b border-ink/15 mb-5 overflow-x-auto overflow-y-hidden no-scrollbar">
             <div className="flex items-center justify-center gap-4 min-w-max mx-auto px-1">
-              {[{ key: 'all', label: 'All' }, ...availableRarities.map((r) => ({ key: r, label: getRarityTheme(r).label }))].map((tab) => {
+              {[
+                { key: 'all', label: 'All' },
+                ...availableRarities.map((r) => ({ key: r, label: getRarityTheme(r).label })),
+              ].map((tab) => {
                 const active = effectiveRarityFilter === tab.key;
                 return (
                   <button
@@ -163,7 +249,26 @@ function SpeciesListContent() {
           </div>
         )}
 
-        {speciesList === null ? (
+        {fetchError ? (
+          <div
+            role="alert"
+            className="folio-double-frame max-w-sm mx-auto px-7 py-10 text-center mt-8"
+          >
+            <p className="text-xl font-old-standard text-ink mb-2">
+              Unable to load collection
+            </p>
+            <p className="text-base font-garamond italic text-madder mb-6">
+              {fetchError}
+            </p>
+            <button
+              type="button"
+              onClick={() => loadSpeciesList()}
+              className="btn-primary text-base py-2.5 px-6"
+            >
+              Try again
+            </button>
+          </div>
+        ) : speciesList === null ? (
           <div className="flex justify-center py-20">
             <LoadingSpinner label="Loading collection..." />
           </div>
@@ -192,27 +297,53 @@ function SpeciesListContent() {
               Make an observation
             </Link>
           </motion.div>
+        ) : filteredSpecies.length === 0 ? (
+          <div className="folio-card rounded-xl max-w-sm mx-auto px-6 py-10 text-center mt-6">
+            <p className="font-old-standard text-lg text-ink mb-1.5">
+              No matching specimens
+            </p>
+            <p className="font-garamond italic text-base text-ink-soft mb-4">
+              Try a different name or clear your search filter.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                handleRarityFilterChange('all');
+              }}
+              className="btn-secondary text-sm py-2 px-5"
+            >
+              Clear filters
+            </button>
+          </div>
         ) : (
           /* Specimens printed directly onto rag paper without grid borders */
-          <motion.div
-            key={effectiveRarityFilter}
-            variants={folioContainer}
-            initial="hidden"
-            animate="visible"
+          <div
+            key={`${type}-${effectiveRarityFilter}-${sortBy}`}
             className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-6"
           >
-            {filteredSpecies.map((species) => {
+            {filteredSpecies.map((species, index) => {
               const rarity = getRarityTheme(species.rarity);
+              const imgUrl = resolveMediaUrl(species.illustration_url);
               return (
-                <motion.div key={species.id} variants={folioItem}>
+                <motion.div
+                  key={species.id}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.34,
+                    delay: Math.min(index * 0.03, 0.35),
+                    ease: EASE_FOLIO,
+                  }}
+                >
                   <Link
                     href={`/species/detail?id=${species.id}`}
                     className="group relative flex flex-col items-center px-2 py-2 h-full rounded transition-colors duration-200 hover:bg-ink/[0.03]"
                   >
                     <div className="w-full aspect-square max-w-[152px] relative mb-1 flex items-center justify-center">
-                      {species.illustration_url && !brokenImages[species.id] ? (
+                      {imgUrl && !brokenImages[species.id] ? (
                         <Image
-                          src={getImageUrl(species.illustration_url)}
+                          src={imgUrl}
                           alt={species.display_name}
                           fill
                           loading="lazy"
@@ -248,7 +379,7 @@ function SpeciesListContent() {
                 </motion.div>
               );
             })}
-          </motion.div>
+          </div>
         )}
       </div>
     </div>

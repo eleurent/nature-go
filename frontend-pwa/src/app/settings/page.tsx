@@ -13,19 +13,22 @@ function ToggleSwitch({
   checked,
   onToggle,
   label,
+  disabled = false,
 }: {
   checked: boolean;
   onToggle: () => void;
   label: string;
+  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onToggle}
+      disabled={disabled}
       role="switch"
       aria-checked={checked}
       aria-label={label}
-      className={`relative w-12 h-7 rounded-full p-0.5 flex items-center flex-shrink-0 border transition-colors duration-200 ${
+      className={`relative w-12 h-7 rounded-full p-0.5 flex items-center flex-shrink-0 border transition-colors duration-200 disabled:opacity-45 disabled:cursor-not-allowed ${
         checked
           ? 'bg-oxblood border-oxblood-dark justify-end'
           : 'bg-ink/10 border-ink/25 justify-start'
@@ -45,10 +48,22 @@ export default function SettingsPage() {
   const { authState } = useAuth();
   const { settings, setAutoPlayAudio, setBrowserNotifications } = useSettings();
   const [supportsBrowserNotifs, setSupportsBrowserNotifs] = useState(false);
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(
+    'default'
+  );
 
   useEffect(() => {
-    setSupportsBrowserNotifs(typeof window !== 'undefined' && 'Notification' in window);
-  }, []);
+    const supported = typeof window !== 'undefined' && 'Notification' in window;
+    setSupportsBrowserNotifs(supported);
+    if (supported) {
+      setNotifPermission(window.Notification.permission);
+      if (window.Notification.permission === 'denied' && settings.browserNotifications) {
+        setBrowserNotifications(false);
+      }
+    } else {
+      setNotifPermission('unsupported');
+    }
+  }, [settings.browserNotifications, setBrowserNotifications]);
 
   useEffect(() => {
     if (!authState.isLoading && !authState.userToken) {
@@ -58,15 +73,19 @@ export default function SettingsPage() {
 
   if (authState.isLoading || !authState.userToken) return null;
 
+  const isDenied = notifPermission === 'denied';
+
   const handleToggleBrowserNotifications = async () => {
     if (!settings.browserNotifications && supportsBrowserNotifs) {
       if (window.Notification.permission === 'default') {
         const result = await window.Notification.requestPermission();
+        setNotifPermission(result);
         if (result !== 'granted') {
           setBrowserNotifications(false);
           return;
         }
       } else if (window.Notification.permission === 'denied') {
+        setNotifPermission('denied');
         setBrowserNotifications(false);
         return;
       }
@@ -110,20 +129,28 @@ export default function SettingsPage() {
           </div>
 
           {supportsBrowserNotifs && (
-            <div className="flex items-center justify-between gap-4 py-5">
-              <div>
-                <p className="font-garamond font-medium text-[19px] text-ink leading-snug">
-                  Browser notifications
-                </p>
-                <p className="text-[15px] text-ink-soft font-garamond italic mt-0.5">
-                  Show device alerts when new dispatches arrive
-                </p>
+            <div className="py-5">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="font-garamond font-medium text-[19px] text-ink leading-snug">
+                    Browser notifications
+                  </p>
+                  <p className="text-[15px] text-ink-soft font-garamond italic mt-0.5">
+                    Show device alerts when new dispatches arrive
+                  </p>
+                </div>
+                <ToggleSwitch
+                  checked={!isDenied && settings.browserNotifications}
+                  onToggle={handleToggleBrowserNotifications}
+                  disabled={isDenied}
+                  label="Browser notifications"
+                />
               </div>
-              <ToggleSwitch
-                checked={settings.browserNotifications}
-                onToggle={handleToggleBrowserNotifications}
-                label="Browser notifications"
-              />
+              {isDenied && (
+                <p role="status" className="mt-2.5 text-sm font-garamond text-madder leading-snug">
+                  Notifications are blocked for this site. To turn them on, allow notifications for Nature GO in your browser or device site settings and reload this page.
+                </p>
+              )}
             </div>
           )}
         </motion.div>

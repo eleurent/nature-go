@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useQuiz } from '@/contexts/QuizContext';
 import TopBar from '@/components/ui/TopBar';
 import RuleDivider from '@/components/ui/RuleDivider';
+import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { ChevronRightIcon } from '@/components/ui/ArchivalIcons';
 import { EASE_FOLIO, folioContainer, folioItem } from '@/lib/motion';
 
@@ -41,10 +42,13 @@ export default function QuizPage() {
       return;
     }
     quizMethods.fetchQuiz();
-  }, [authState.isLoading, authState.userToken]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [authState.isLoading, authState.userToken, router, quizMethods]);
 
   const handleStartQuiz = () => {
-    router.push('/quiz/question?id=0');
+    // Jump to first unanswered question if resuming a partially completed exam
+    const firstUnanswered = quizState.correctAnswers.findIndex((a) => typeof a !== 'boolean');
+    const startIdx = firstUnanswered >= 0 ? firstUnanswered : 0;
+    router.push(`/quiz/question?id=${startIdx}`);
   };
 
   if (authState.isLoading || !authState.userToken) return null;
@@ -90,7 +94,24 @@ export default function QuizPage() {
             <span className="flex-1 h-px bg-ink/18" />
           </div>
 
-          {hasQuiz ? (
+          {quizState.isLoading ? (
+            <div className="py-10 flex justify-center">
+              <LoadingSpinner label="Preparing examination papers..." />
+            </div>
+          ) : quizState.error ? (
+            <div role="alert" className="text-center py-6 mb-4 space-y-4">
+              <p className="font-garamond italic text-base text-madder leading-relaxed">
+                {quizState.error}
+              </p>
+              <button
+                type="button"
+                onClick={() => quizMethods.fetchQuiz()}
+                className="btn-secondary text-base py-2 px-6"
+              >
+                Try again
+              </button>
+            </div>
+          ) : hasQuiz ? (
             <motion.ul
               variants={folioContainer}
               initial="hidden"
@@ -125,8 +146,9 @@ export default function QuizPage() {
           )}
 
           <button
+            type="button"
             onClick={handleStartQuiz}
-            disabled={!hasQuiz}
+            disabled={quizState.isLoading || !hasQuiz}
             className="w-full btn-primary text-lg py-3"
           >
             Take the exam

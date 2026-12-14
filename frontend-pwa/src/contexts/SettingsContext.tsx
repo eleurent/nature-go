@@ -1,6 +1,14 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  ReactNode,
+} from 'react';
 
 interface SettingsState {
   autoPlayAudio: boolean;
@@ -47,16 +55,21 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     }
   }, [settings, loaded]);
 
-  const setAutoPlayAudio = (enabled: boolean) => {
+  const setAutoPlayAudio = useCallback((enabled: boolean) => {
     setSettings((prev) => ({ ...prev, autoPlayAudio: enabled }));
-  };
+  }, []);
 
-  const setBrowserNotifications = (enabled: boolean) => {
+  const setBrowserNotifications = useCallback((enabled: boolean) => {
     setSettings((prev) => ({ ...prev, browserNotifications: enabled }));
-  };
+  }, []);
+
+  const value = useMemo<SettingsContextType>(
+    () => ({ settings, setAutoPlayAudio, setBrowserNotifications }),
+    [settings, setAutoPlayAudio, setBrowserNotifications]
+  );
 
   return (
-    <SettingsContext.Provider value={{ settings, setAutoPlayAudio, setBrowserNotifications }}>
+    <SettingsContext.Provider value={value}>
       {children}
     </SettingsContext.Provider>
   );

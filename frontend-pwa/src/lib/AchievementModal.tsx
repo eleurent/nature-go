@@ -1,11 +1,12 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import PosterIcon from '@/components/PosterIcon';
 import RarityBadge from '@/components/ui/RarityBadge';
 import RuleDivider from '@/components/ui/RuleDivider';
 import { CompassIcon, MagnifierIcon } from '@/components/ui/ArchivalIcons';
+import { resolveMediaUrl } from '@/lib/media';
 import { getTitle } from '@/lib/titles';
 import { EASE_FOLIO, modalBackdrop, modalCard } from '@/lib/motion';
 
@@ -114,31 +115,52 @@ function SpeciesRevealSlide({
   illustrationUrl,
   rarity,
   rarityReason,
+  skipped,
+  reducedMotion,
+  onSkip,
+  onRevealComplete,
 }: {
   name: string;
   illustrationUrl: string | null;
   rarity: string;
   rarityReason?: string;
+  skipped: boolean;
+  reducedMotion: boolean;
+  onSkip: () => void;
+  onRevealComplete: () => void;
 }) {
-  const [phase, setPhase] = useState<RevealPhase>(0);
+  const [phase, setPhase] = useState<RevealPhase>(reducedMotion || skipped ? 3 : 0);
 
   useEffect(() => {
+    if (reducedMotion || skipped) {
+      setPhase(3);
+      onRevealComplete();
+      return;
+    }
+    setPhase(0);
     const t1 = setTimeout(() => setPhase(1), 1200);
     const t2 = setTimeout(() => setPhase(2), 2400);
-    const t3 = setTimeout(() => setPhase(3), 2750);
+    const t3 = setTimeout(() => {
+      setPhase(3);
+      onRevealComplete();
+    }, 2750);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
       clearTimeout(t3);
     };
-  }, []);
+  }, [reducedMotion, skipped, onRevealComplete]);
 
-  const hasIllustration = !!illustrationUrl;
+  const resolvedIllustrationUrl = resolveMediaUrl(illustrationUrl);
+  const hasIllustration = Boolean(resolvedIllustrationUrl);
 
   return (
-    <div className="text-center py-2 relative overflow-hidden">
+    <div
+      className={`text-center py-2 relative overflow-hidden ${phase < 3 ? 'cursor-pointer' : ''}`}
+      onClick={phase < 3 ? onSkip : undefined}
+    >
       <AnimatePresence>
-        {phase === 2 && (
+        {phase === 2 && !reducedMotion && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 0.92 }}
@@ -159,14 +181,14 @@ function SpeciesRevealSlide({
           <>
             {phase < 3 && (
               <motion.img
-                src={illustrationUrl!}
+                src={resolvedIllustrationUrl!}
                 alt="Unidentified specimen"
                 animate={
                   phase === 0
                     ? { rotate: [-1.5, 1.5, -1.5] }
                     : phase === 1
-                    ? { x: [-3, 3, -4, 4, -2, 2, 0], rotate: [-2.5, 2.5, -3, 3, 0] }
-                    : { opacity: 0 }
+                      ? { x: [-3, 3, -4, 4, -2, 2, 0], rotate: [-2.5, 2.5, -3, 3, 0] }
+                      : { opacity: 0 }
                 }
                 transition={{
                   repeat: phase < 2 ? Infinity : 0,
@@ -179,18 +201,18 @@ function SpeciesRevealSlide({
             )}
             {phase === 3 && (
               <motion.img
-                src={illustrationUrl!}
+                src={resolvedIllustrationUrl!}
                 alt={name}
-                initial={{ scale: 0.72, opacity: 0 }}
+                initial={reducedMotion ? false : { scale: 0.72, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
-                transition={{ duration: 0.5, ease: EASE_FOLIO }}
+                transition={{ duration: reducedMotion ? 0 : 0.5, ease: EASE_FOLIO }}
                 className="relative w-40 h-40 object-contain drop-shadow-[0_6px_14px_rgba(36,25,17,0.18)]"
               />
             )}
           </>
         ) : (
           <motion.div
-            animate={phase < 3 ? { scale: [0.96, 1.04, 0.96] } : { scale: 1 }}
+            animate={phase < 3 && !reducedMotion ? { scale: [0.96, 1.04, 0.96] } : { scale: 1 }}
             transition={{ repeat: phase < 3 ? Infinity : 0, duration: 1.2 }}
             className="relative w-24 h-24 rounded-full border border-ink/20 bg-vellum flex items-center justify-center text-ink-soft"
           >
@@ -202,7 +224,7 @@ function SpeciesRevealSlide({
           </motion.div>
         )}
 
-        {phase === 3 && (
+        {phase === 3 && !reducedMotion && (
           <div className="absolute inset-0 pointer-events-none overflow-visible">
             {Array.from({ length: 18 }).map((_, i) => {
               const angle = (i / 18) * Math.PI * 2;
@@ -244,11 +266,17 @@ function SpeciesRevealSlide({
         {phase < 3 ? '· · ·' : name}
       </h3>
 
+      {phase < 3 && (
+        <p className="text-xs font-garamond italic text-ink-muted">
+          Tap to reveal
+        </p>
+      )}
+
       {phase === 3 && (
         <motion.div
-          initial={{ opacity: 0, y: 8 }}
+          initial={reducedMotion ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35, ease: EASE_FOLIO }}
+          transition={{ duration: reducedMotion ? 0 : 0.35, ease: EASE_FOLIO }}
           className="space-y-2"
         >
           <div>
@@ -269,9 +297,11 @@ function SpeciesRevealSlide({
 }
 
 export default function AchievementModal({ xp, achievements, onClose }: AchievementModalProps) {
+  const prefersReducedMotion = Boolean(useReducedMotion());
   const [currentSlide, setCurrentSlide] = useState(0);
   const [xpCountUp, setXpCountUp] = useState(0);
-  const [revealComplete, setRevealComplete] = useState(false);
+  const [revealComplete, setRevealComplete] = useState(prefersReducedMotion);
+  const [revealSkipped, setRevealSkipped] = useState(false);
 
   const slides: Slide[] = [];
   if (achievements?.new_species && achievements.species_name) {
@@ -320,20 +350,29 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
   const slide = slides[currentSlide];
   const xpRows = normalizeXpBreakdown(xp?.breakdown);
 
-  useEffect(() => {
-    setRevealComplete(false);
-    if (slide?.type === 'new_species') {
-      const timer = setTimeout(() => setRevealComplete(true), 2850);
-      return () => clearTimeout(timer);
-    }
+  const handleRevealComplete = useCallback(() => {
     setRevealComplete(true);
-  }, [currentSlide, slide?.type]);
+  }, []);
+
+  const skipReveal = useCallback(() => {
+    setRevealSkipped(true);
+    setRevealComplete(true);
+  }, []);
+
+  useEffect(() => {
+    if (slide?.type === 'new_species' && !prefersReducedMotion) {
+      setRevealComplete(false);
+      setRevealSkipped(false);
+    } else {
+      setRevealComplete(true);
+    }
+  }, [currentSlide, slide?.type, prefersReducedMotion]);
 
   useEffect(() => {
     if (slide?.type !== 'xp' || !xp) return;
     const target = xp.total;
-    if (target <= 0) {
-      setXpCountUp(0);
+    if (target <= 0 || prefersReducedMotion) {
+      setXpCountUp(Math.max(0, target));
       return;
     }
     const duration = 680;
@@ -350,21 +389,38 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
       }
     }, duration / steps);
     return () => clearInterval(interval);
-  }, [currentSlide, slide?.type, xp]);
+  }, [currentSlide, slide?.type, xp, prefersReducedMotion]);
+
+  // Close dialog on Escape
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const advance = useCallback(() => {
-    if (!revealComplete) return;
+    if (!revealComplete) {
+      skipReveal();
+      return;
+    }
     if (isLastSlide) {
       onClose();
       return;
     }
     setCurrentSlide((prev) => prev + 1);
-  }, [isLastSlide, onClose, revealComplete]);
+  }, [isLastSlide, onClose, revealComplete, skipReveal]);
 
   if (!slide) return null;
 
   return (
     <motion.div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Achievements"
       variants={modalBackdrop}
       initial="hidden"
       animate="visible"
@@ -387,10 +443,10 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
             <AnimatePresence mode="wait">
               <motion.div
                 key={currentSlide}
-                initial={{ opacity: 0, y: 10 }}
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.25, ease: EASE_FOLIO }}
+                exit={prefersReducedMotion ? undefined : { opacity: 0, y: -10 }}
+                transition={{ duration: prefersReducedMotion ? 0 : 0.25, ease: EASE_FOLIO }}
               >
                 {slide.type === 'xp' && (
                   <div>
@@ -425,6 +481,10 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
                     illustrationUrl={slide.illustrationUrl}
                     rarity={slide.rarity}
                     rarityReason={slide.rarityReason}
+                    skipped={revealSkipped}
+                    reducedMotion={prefersReducedMotion}
+                    onSkip={skipReveal}
+                    onRevealComplete={handleRevealComplete}
                   />
                 )}
 
@@ -517,15 +577,15 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
 
           <div className="px-7 pb-6 pt-3">
             <button
+              type="button"
               onClick={advance}
-              disabled={!revealComplete}
               className="w-full btn-primary text-lg py-2.5"
             >
-              {isLastSlide ? 'Done' : 'Continue'}
+              {!revealComplete ? 'Reveal' : isLastSlide ? 'Done' : 'Continue'}
             </button>
 
             {slides.length > 1 && (
-              <div className="flex justify-center gap-1.5 mt-3.5">
+              <div className="flex justify-center gap-1.5 mt-3.5" aria-hidden="true">
                 {slides.map((_, i) => (
                   <div
                     key={i}
@@ -533,8 +593,8 @@ export default function AchievementModal({ xp, achievements, onClose }: Achievem
                       i === currentSlide
                         ? 'bg-oxblood w-5'
                         : i < currentSlide
-                        ? 'bg-ochre/70 w-1.5'
-                        : 'bg-ink/20 w-1.5'
+                          ? 'bg-ochre/70 w-1.5'
+                          : 'bg-ink/20 w-1.5'
                     }`}
                   />
                 ))}

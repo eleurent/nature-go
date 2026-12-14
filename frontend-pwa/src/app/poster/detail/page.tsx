@@ -3,9 +3,11 @@
 import { useEffect, useState, Suspense, useCallback, useRef, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
+import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
-import { api, endpoints, API_URL } from '@/lib/api';
+import { api, endpoints } from '@/lib/api';
+import { resolveMediaUrl } from '@/lib/media';
 import PosterIcon, { LEVEL_PALETTE } from '@/components/PosterIcon';
 import TopBar from '@/components/ui/TopBar';
 import RuleDivider from '@/components/ui/RuleDivider';
@@ -79,7 +81,8 @@ function layoutPosterSpecimens(
   let cursor = 0;
   let rowIdx = 0;
   while (cursor < species.length) {
-    const count = rowIdx % 2 === 1 && species.length - cursor >= baseCols - 1 ? baseCols - 1 : baseCols;
+    const count =
+      rowIdx % 2 === 1 && species.length - cursor >= baseCols - 1 ? baseCols - 1 : baseCols;
     const slice: { species: PosterSpecies; index: number }[] = [];
     for (let k = 0; k < count && cursor < species.length; k++, cursor++) {
       slice.push({ species: species[cursor], index: cursor });
@@ -96,7 +99,9 @@ function layoutPosterSpecimens(
     // Compute sizes for this row using square-root proportional scaling
     const rowItems = row.map(({ species: sp, index }) => {
       const ratio = sp.body_length_cm ? Math.sqrt(sp.body_length_cm / maxBody) : 0.68;
-      const size = Math.round(minSlotSize + (maxSlotSize - minSlotSize) * Math.min(1, Math.max(0, ratio)));
+      const size = Math.round(
+        minSlotSize + (maxSlotSize - minSlotSize) * Math.min(1, Math.max(0, ratio))
+      );
       return { species: sp, index, size };
     });
 
@@ -147,11 +152,23 @@ function PosterDetailContent() {
   const searchParams = useSearchParams();
   const { authState } = useAuth();
   const [posterData, setPosterData] = useState<PosterData | null>(null);
+  const [posterError, setPosterError] = useState<string | null>(null);
   const [posterList, setPosterList] = useState<PosterListItem[]>([]);
-  const [currentIndex, setCurrentIndex] = useState(0);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [generationTick, setGenerationTick] = useState(0);
   const canvasRef = useRef<HTMLDivElement>(null);
+  const mountedRef = useRef(true);
+  const isGeneratingRef = useRef(false);
+  const activePosterIdRef = useRef<string>('');
+  const attemptedSpeciesIdsRef = useRef<Set<number>>(new Set());
   const [canvasWidth, setCanvasWidth] = useState(340);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const posterId = searchParams.get('id') || '';
 
@@ -168,15 +185,22 @@ function PosterDetailContent() {
     return () => ro.disconnect();
   }, [posterData]);
 
-  const fetchPosterData = useCallback(async (id: string) => {
+  const fetchPosterData = useCallback(async (id: string, signal?: AbortSignal) => {
+    setPosterError(null);
     try {
-      const response = await api.get(endpoints.poster.data(id));
+      const response = await api.get(endpoints.poster.data(id), { signal });
+      if (signal?.aborted || activePosterIdRef.current !== id) return;
       setPosterData(response.data);
-    } catch (error) {
+    } catch (error: any) {
+      if (signal?.aborted || error?.code === 'ERR_CANCELED' || activePosterIdRef.current !== id) {
+        return;
+      }
       console.error('Failed to fetch poster data:', error);
+      setPosterError('Could not load this field guide. Please try again.');
     }
   }, []);
 
+  // Fetch poster list once on auth ready (not on every posterId navigation)
   useEffect(() => {
     if (authState.isLoading) return;
     if (!authState.userToken) {
@@ -184,60 +208,86 @@ function PosterDetailContent() {
       return;
     }
 
-    const fetchPosters = async () => {
-      try {
-        const response = await api.get(endpoints.poster.list);
-        setPosterList(response.data);
-        const index = response.data.findIndex((p: PosterListItem) => p.id === posterId);
-        if (index >= 0) setCurrentIndex(index);
-      } catch (error) {
+    let cancelled = false;
+    api
+      .get(endpoints.poster.list)
+      .then((response) => {
+        if (!cancelled) {
+          setPosterList(response.data || []);
+        }
+      })
+      .catch((error) => {
         console.error('Failed to fetch poster list:', error);
-      }
-    };
+      });
 
-    fetchPosters();
-    if (posterId) fetchPosterData(posterId);
-  }, [authState.isLoading, authState.userToken, posterId, router, fetchPosterData]);
+    return () => {
+      cancelled = true;
+    };
+  }, [authState.isLoading, authState.userToken, router]);
+
+  // Single source of truth for fetching poster data when posterId changes, with race cancellation
+  useEffect(() => {
+    if (authState.isLoading || !authState.userToken || !posterId) return;
+
+    activePosterIdRef.current = posterId;
+    const controller = new AbortController();
+    setPosterData(null);
+    setPosterError(null);
+
+    fetchPosterData(posterId, controller.signal);
+
+    return () => {
+      controller.abort();
+    };
+  }, [authState.isLoading, authState.userToken, posterId, fetchPosterData]);
+
+  const currentIndex = useMemo(() => {
+    if (!posterList.length) return -1;
+    return posterList.findIndex((p) => p.id === posterId);
+  }, [posterList, posterId]);
 
   const navigateToPoster = (index: number) => {
     if (index >= 0 && index < posterList.length) {
       const newId = posterList[index].id;
-      router.replace(`/poster/detail?id=${newId}`);
-      setCurrentIndex(index);
-      fetchPosterData(newId);
+      router.replace(`/poster/detail?id=${encodeURIComponent(newId)}`);
     }
   };
 
-  const generateMissingIllustration = async () => {
-    if (!posterData || isGenerating) return;
+  // Generate missing illustrations sequentially with a ref re-entrancy lock and per-species
+  // attempt guard (avoids effect cleanup cancelling the in-flight POST or infinite retry loops).
+  useEffect(() => {
+    if (!posterData || isGeneratingRef.current) return;
+    if (posterData.poster_id !== activePosterIdRef.current) return;
 
-    const missingSpecies = posterData.species.find((s) => s.id && !s.has_illustration);
+    const missingSpecies = posterData.species.find(
+      (s) => s.id && !s.has_illustration && !attemptedSpeciesIdsRef.current.has(s.id)
+    );
     if (!missingSpecies || !missingSpecies.id) return;
 
+    const targetSpeciesId = missingSpecies.id;
+    const targetPosterId = posterData.poster_id;
+    attemptedSpeciesIdsRef.current.add(targetSpeciesId);
+    isGeneratingRef.current = true;
     setIsGenerating(true);
-    try {
-      await api.post(endpoints.species.generateIllustration(missingSpecies.id));
-      await fetchPosterData(posterData.poster_id);
-    } catch (error) {
-      console.error('Failed to generate illustration:', error);
-    }
-    setIsGenerating(false);
-  };
 
-  useEffect(() => {
-    if (posterData) {
-      const hasMissing = posterData.species.some((s) => s.id && !s.has_illustration);
-      if (hasMissing && !isGenerating) {
-        generateMissingIllustration();
-      }
-    }
-  }, [posterData]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const handleSpeciesClick = (species: PosterSpecies) => {
-    if (species.is_seen && species.id) {
-      router.push(`/species/detail?id=${species.id}`);
-    }
-  };
+    api
+      .post(endpoints.species.generateIllustration(targetSpeciesId), {}, { timeout: 60000 })
+      .then(() => {
+        if (mountedRef.current && activePosterIdRef.current === targetPosterId) {
+          return fetchPosterData(targetPosterId);
+        }
+      })
+      .catch((error) => {
+        console.error('Failed to generate illustration:', error);
+      })
+      .finally(() => {
+        isGeneratingRef.current = false;
+        if (mountedRef.current) {
+          setIsGenerating(false);
+          setGenerationTick((t) => t + 1);
+        }
+      });
+  }, [posterData, generationTick, fetchPosterData]);
 
   const { placed, height: canvasHeight, captionWidth } = useMemo(
     () => layoutPosterSpecimens(posterData?.species || [], canvasWidth),
@@ -245,20 +295,6 @@ function PosterDetailContent() {
   );
 
   if (authState.isLoading || !authState.userToken) return null;
-
-  const getImageUrl = (url: string | null) => {
-    if (!url) return null;
-    if (url.startsWith('http://localhost:8000/')) {
-      return url.replace('http://localhost:8000/', API_URL);
-    }
-    if (url.startsWith('http://localhost/')) {
-      return url.replace('http://localhost/', API_URL);
-    }
-    if (url.startsWith('/media/')) {
-      return API_URL + url.slice(1);
-    }
-    return url;
-  };
 
   const levelPalette = posterData?.level
     ? LEVEL_PALETTE[posterData.level as keyof typeof LEVEL_PALETTE] || LEVEL_PALETTE.none
@@ -288,7 +324,7 @@ function PosterDetailContent() {
               <button
                 type="button"
                 onClick={() => navigateToPoster(currentIndex + 1)}
-                disabled={currentIndex >= posterList.length - 1}
+                disabled={currentIndex < 0 || currentIndex >= posterList.length - 1}
                 aria-label="Next field guide"
                 className="p-1.5 text-ink/80 hover:text-oxblood disabled:opacity-30 transition-colors"
               >
@@ -300,7 +336,23 @@ function PosterDetailContent() {
       />
 
       <div className="max-w-xl mx-auto px-3 pt-3.5">
-        {posterData ? (
+        {posterError ? (
+          <div role="alert" className="folio-double-frame max-w-sm mx-auto px-7 py-10 text-center mt-8">
+            <p className="font-old-standard text-xl text-ink mb-2">
+              Unable to open field guide
+            </p>
+            <p className="font-garamond italic text-base text-madder mb-6">
+              {posterError}
+            </p>
+            <button
+              type="button"
+              onClick={() => posterId && fetchPosterData(posterId)}
+              className="btn-primary text-base py-2.5 px-6"
+            >
+              Try again
+            </button>
+          </div>
+        ) : posterData ? (
           <motion.div
             key={posterData.poster_id}
             initial={{ opacity: 0, y: 8 }}
@@ -370,13 +422,57 @@ function PosterDetailContent() {
               style={{ height: canvasHeight }}
             >
               {placed.map(({ species, x, y, size, index }) => {
-                const imgUrl = getImageUrl(species.illustration_url);
+                const imgUrl = resolveMediaUrl(species.illustration_url);
                 const rarity = getRarityTheme(species.rarity);
+                const isInteractive = Boolean(species.is_seen && species.id);
+                const tooltipText = species.is_seen
+                  ? `${species.name}${species.scientific_name ? ` (${species.scientific_name})` : ''}`
+                  : 'Unobserved species';
+
+                const specimenContent = (
+                  <>
+                    <div
+                      className="relative flex items-center justify-center"
+                      style={{ width: size, height: size }}
+                    >
+                      {imgUrl ? (
+                        <Image
+                          src={imgUrl}
+                          alt={species.is_seen ? species.name : 'Unobserved species'}
+                          width={size}
+                          height={size}
+                          className="w-full h-full object-contain"
+                          style={
+                            species.is_seen
+                              ? { filter: 'drop-shadow(0 3px 6px rgba(36,25,17,0.16))' }
+                              : { filter: 'brightness(0) sepia(0.28) opacity(0.58)' }
+                          }
+                        />
+                      ) : (
+                        <div
+                          className="rounded-full border border-dashed border-ink/25 flex items-center justify-center text-ink-faint font-old-standard text-xs"
+                          style={{ width: size * 0.58, height: size * 0.58 }}
+                        >
+                          ?
+                        </div>
+                      )}
+                    </div>
+
+                    {species.is_seen && (
+                      <span
+                        className="text-[10.5px] text-center font-garamond leading-[1.15] mt-0.5 line-clamp-2 px-0.5"
+                        style={{ color: rarity.hex, maxWidth: captionWidth }}
+                      >
+                        {species.name}
+                      </span>
+                    )}
+                  </>
+                );
 
                 return (
                   <div
                     key={species.id ?? index}
-                    className={`absolute ${species.is_seen ? 'z-10 hover:z-20' : 'z-0'}`}
+                    className={`absolute ${species.is_seen ? 'z-10 hover:z-20 focus-within:z-20' : 'z-0'}`}
                     style={{
                       left: x,
                       top: y,
@@ -392,51 +488,22 @@ function PosterDetailContent() {
                         delay: Math.min(index * 0.025, 0.45),
                         ease: EASE_FOLIO,
                       }}
-                      whileHover={species.is_seen ? { scale: 1.09, y: -3 } : undefined}
-                      onClick={() => handleSpeciesClick(species)}
-                      title={
-                        species.is_seen
-                          ? `${species.name}${species.scientific_name ? ` (${species.scientific_name})` : ''}`
-                          : 'Unobserved species'
-                      }
-                      className={`flex flex-col items-center select-none ${
-                        species.is_seen ? 'cursor-pointer' : ''
-                      }`}
+                      whileHover={isInteractive ? { scale: 1.09, y: -3 } : undefined}
+                      className="flex flex-col items-center select-none"
                     >
-                      <div
-                        className="relative flex items-center justify-center"
-                        style={{ width: size, height: size }}
-                      >
-                        {imgUrl ? (
-                          <Image
-                            src={imgUrl}
-                            alt={species.is_seen ? species.name : 'Unobserved species'}
-                            width={size}
-                            height={size}
-                            className="w-full h-full object-contain"
-                            style={
-                              species.is_seen
-                                ? { filter: 'drop-shadow(0 3px 6px rgba(36,25,17,0.16))' }
-                                : { filter: 'brightness(0) sepia(0.28) opacity(0.58)' }
-                            }
-                          />
-                        ) : (
-                          <div
-                            className="rounded-full border border-dashed border-ink/25 flex items-center justify-center text-ink-faint font-old-standard text-xs"
-                            style={{ width: size * 0.58, height: size * 0.58 }}
-                          >
-                            ?
-                          </div>
-                        )}
-                      </div>
-
-                      {species.is_seen && (
-                        <span
-                          className="text-[10.5px] text-center font-garamond leading-[1.15] mt-0.5 line-clamp-2 px-0.5"
-                          style={{ color: rarity.hex, maxWidth: captionWidth }}
+                      {isInteractive ? (
+                        <Link
+                          href={`/species/detail?id=${species.id}`}
+                          title={tooltipText}
+                          aria-label={`View ${tooltipText}`}
+                          className="flex flex-col items-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oxblood"
                         >
-                          {species.name}
-                        </span>
+                          {specimenContent}
+                        </Link>
+                      ) : (
+                        <div title={tooltipText} className="flex flex-col items-center">
+                          {specimenContent}
+                        </div>
                       )}
                     </motion.div>
                   </div>

@@ -71,6 +71,7 @@ export default function PosterIcon({
   showLabel = true,
 }: PosterIconProps) {
   const [iconLoaded, setIconLoaded] = React.useState(false);
+  const imgRef = React.useRef<HTMLImageElement>(null);
   const palette = level ? LEVEL_PALETTE[level as keyof typeof LEVEL_PALETTE] || LEVEL_PALETTE.none : LEVEL_PALETTE.none;
   const progress = totalCount > 0 ? Math.min(1, seenCount / totalCount) : 0;
 
@@ -83,6 +84,15 @@ export default function PosterIcon({
   const iconInset = strokeWidth + 5;
   const iconSize = size - iconInset * 2;
   const iconSrc = `/images/poster-icons/${posterId}.svg`;
+
+  React.useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0) {
+      setIconLoaded(true);
+    } else {
+      setIconLoaded(false);
+    }
+  }, [posterId]);
 
   return (
     <div className="flex flex-col items-center group" style={{ width: size + 18 }}>
@@ -156,9 +166,11 @@ export default function PosterIcon({
 
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
+          ref={imgRef}
           src={iconSrc}
           alt=""
           onLoad={() => setIconLoaded(true)}
+          onError={() => setIconLoaded(false)}
           style={{ display: 'none' }}
         />
 

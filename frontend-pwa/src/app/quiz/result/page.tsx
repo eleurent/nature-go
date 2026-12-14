@@ -7,9 +7,19 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useQuiz } from '@/contexts/QuizContext';
 import { useNotifications } from '@/contexts/NotificationContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
-import AchievementModal from '@/lib/AchievementModal';
+import AchievementModal, { Achievements } from '@/lib/AchievementModal';
 import RuleDivider from '@/components/ui/RuleDivider';
 import { EASE_FOLIO, folioContainer, folioItem } from '@/lib/motion';
+
+function hasDisplayableAchievements(achievements?: Achievements | null): boolean {
+  if (!achievements) return false;
+  return Boolean(
+    (achievements.new_species && achievements.species_name) ||
+      achievements.level_up ||
+      (achievements.poster_updates && achievements.poster_updates.length > 0) ||
+      (achievements.milestones && achievements.milestones.length > 0)
+  );
+}
 
 export default function QuizResultPage() {
   const router = useRouter();
@@ -19,6 +29,11 @@ export default function QuizResultPage() {
   const { profileMethods } = useUserProfile();
   const [modalVisible, setModalVisible] = useState(false);
   const [hasShownModal, setHasShownModal] = useState(false);
+
+  const hasValidXp =
+    quizState.xp != null && typeof quizState.xp.total === 'number';
+  const hasValidAchievements = hasDisplayableAchievements(quizState.achievements);
+  const shouldShowModal = hasValidXp || hasValidAchievements;
 
   useEffect(() => {
     if (authState.isLoading) return;
@@ -33,20 +48,21 @@ export default function QuizResultPage() {
   }, [authState.isLoading, authState.userToken, quizState.quiz, router]);
 
   useEffect(() => {
-    if (!hasShownModal && (quizState.xp || quizState.achievements)) {
+    if (!hasShownModal && shouldShowModal) {
       if (quizState.notifications?.length) {
         enqueueNotifications(quizState.notifications, { showToast: false });
       }
       setModalVisible(true);
       setHasShownModal(true);
     }
-  }, [hasShownModal, quizState.xp, quizState.achievements, quizState.notifications, enqueueNotifications]);
+  }, [hasShownModal, shouldShowModal, quizState.notifications, enqueueNotifications]);
 
   if (authState.isLoading || !authState.userToken || !quizState.quiz) return null;
 
-  const correctAnswersArray = Object.values(quizState.correctAnswers || {});
-  const totalQuestions = quizState.quiz?.multiple_choice_questions?.length || correctAnswersArray.length || 0;
-  const correctCount = correctAnswersArray.filter(Boolean).length;
+  const correctAnswersArray = quizState.correctAnswers || [];
+  const totalQuestions =
+    quizState.quiz?.multiple_choice_questions?.length || correctAnswersArray.length || 0;
+  const correctCount = correctAnswersArray.filter((v) => v === true).length;
   const percentage = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
 
   const getMessage = () => {
@@ -108,9 +124,9 @@ export default function QuizResultPage() {
           <p className="text-lg font-garamond text-ink tabular-nums">
             {correctCount} out of {totalQuestions} correct
           </p>
-          {quizState.xp && (
+          {hasValidXp && (
             <p className="text-base font-garamond font-semibold text-ochre mt-2 tabular-nums">
-              +{quizState.xp.total} XP earned
+              +{quizState.xp!.total} XP earned
             </p>
           )}
         </motion.div>
@@ -123,10 +139,11 @@ export default function QuizResultPage() {
         </motion.p>
 
         <motion.div variants={folioItem} className="flex flex-col gap-3">
-          <button onClick={handleFinish} className="btn-primary text-lg py-3 w-full">
+          <button type="button" onClick={handleFinish} className="btn-primary text-lg py-3 w-full">
             Return home
           </button>
           <button
+            type="button"
             onClick={() => {
               quizMethods.clearQuiz();
               router.replace('/quiz');
@@ -139,10 +156,10 @@ export default function QuizResultPage() {
       </motion.div>
 
       <AnimatePresence>
-        {modalVisible && (quizState.xp || quizState.achievements) && (
+        {modalVisible && shouldShowModal && (
           <AchievementModal
-            xp={quizState.xp || undefined}
-            achievements={quizState.achievements || undefined}
+            xp={hasValidXp ? quizState.xp! : undefined}
+            achievements={hasValidAchievements ? quizState.achievements! : undefined}
             onClose={handleModalClose}
           />
         )}

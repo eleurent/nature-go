@@ -191,18 +191,17 @@ export default function NotificationsPage() {
           </motion.div>
         ) : (
           /* Editorial ledger entries separated by fine ink hairlines directly on paper */
-          <div className="divide-y divide-ink/12">
+          <ul className="divide-y divide-ink/12">
             <AnimatePresence initial={false}>
               {filtered.map((notif, i) => (
-                <motion.div
+                <motion.li
                   key={notif.id}
                   layout
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, x: -20, height: 0 }}
                   transition={{ duration: 0.3, delay: Math.min(i * 0.04, 0.2), ease: EASE_FOLIO }}
-                  onClick={() => handleItemClick(notif)}
-                  className={`relative py-4 px-3 -mx-3 cursor-pointer transition-colors ${
+                  className={`relative py-4 px-3 -mx-3 transition-colors ${
                     notif.is_read
                       ? 'opacity-80 hover:opacity-100 hover:bg-vellum-tint/30'
                       : 'bg-vellum-tint/45 hover:bg-vellum-tint/70'
@@ -215,64 +214,64 @@ export default function NotificationsPage() {
                     />
                   )}
 
-                  <div className="flex items-start gap-3.5 pl-1">
-                    <NotificationEmblem notif={notif} />
+                  <div className="pl-1">
+                    <button
+                      type="button"
+                      onClick={() => handleItemClick(notif)}
+                      className="w-full text-left flex items-start gap-3.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oxblood"
+                    >
+                      <NotificationEmblem notif={notif} />
 
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        {!notif.is_read && (
-                          <span
-                            className="w-1.5 h-1.5 rounded-full bg-oxblood flex-shrink-0"
-                            aria-label="Unread"
-                          />
-                        )}
-                        <h2 className="font-garamond font-semibold text-[18px] text-ink leading-snug truncate">
-                          {notif.title}
-                        </h2>
-                      </div>
-
-                      {notif.message && (
-                        <p className="font-garamond text-[16px] text-ink-soft leading-snug mt-0.5">
-                          {notif.message}
-                        </p>
-                      )}
-
-                      <div className="flex items-center justify-between mt-2">
-                        <span className="text-xs font-garamond italic text-ink-muted">
-                          {formatRelativeTime(notif.created_at)}
-                        </span>
-                        <div className="flex items-center gap-4">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
                           {!notif.is_read && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                markAsRead([notif.id]);
-                              }}
-                              className="text-xs font-garamond font-medium text-oxblood hover:underline underline-offset-2"
-                            >
-                              Mark read
-                            </button>
+                            <span
+                              className="w-1.5 h-1.5 rounded-full bg-oxblood flex-shrink-0"
+                              aria-label="Unread"
+                            />
                           )}
+                          <h2 className="font-garamond font-semibold text-[18px] text-ink leading-snug truncate">
+                            {notif.title}
+                          </h2>
+                        </div>
+
+                        {notif.message && (
+                          <p className="font-garamond text-[16px] text-ink-soft leading-snug mt-0.5">
+                            {notif.message}
+                          </p>
+                        )}
+                      </div>
+                    </button>
+
+                    <div className="flex items-center justify-between mt-2 pl-[58px]">
+                      <span className="text-xs font-garamond italic text-ink-muted">
+                        {formatRelativeTime(notif.created_at)}
+                      </span>
+                      <div className="flex items-center gap-4">
+                        {!notif.is_read && (
                           <button
                             type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              deleteNotification(notif.id);
-                            }}
-                            aria-label="Delete notification"
-                            className="text-xs font-garamond text-ink-muted hover:text-madder transition-colors"
+                            onClick={() => markAsRead([notif.id])}
+                            className="text-xs font-garamond font-medium text-oxblood hover:underline underline-offset-2"
                           >
-                            Remove
+                            Mark read
                           </button>
-                        </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => deleteNotification(notif.id)}
+                          aria-label={`Delete notification: ${notif.title}`}
+                          className="text-xs font-garamond text-ink-muted hover:text-madder transition-colors"
+                        >
+                          Remove
+                        </button>
                       </div>
                     </div>
                   </div>
-                </motion.div>
+                </motion.li>
               ))}
             </AnimatePresence>
-          </div>
+          </ul>
         )}
       </div>
     </div>

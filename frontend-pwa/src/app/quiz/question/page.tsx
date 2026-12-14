@@ -29,9 +29,9 @@ const NEGATIVE_FEEDBACK = [
 
 const CHOICE_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
-function getRandomFeedback(positive: boolean): string {
+function getFeedbackText(seed: number, positive: boolean): string {
   const arr = positive ? POSITIVE_FEEDBACK : NEGATIVE_FEEDBACK;
-  return arr[Math.floor(Math.random() * arr.length)];
+  return arr[Math.abs(seed) % arr.length];
 }
 
 function QuizQuestionContent() {
@@ -39,12 +39,16 @@ function QuizQuestionContent() {
   const searchParams = useSearchParams();
   const { authState } = useAuth();
   const { quizState, quizMethods } = useQuiz();
-  const [feedback, setFeedback] = useState<{ text: string; correct: boolean } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   useHtmlBackground('2');
 
   const questionId = Number(searchParams.get('id') || 0);
   const question = quizState.quiz?.multiple_choice_questions[questionId];
+
+  useEffect(() => {
+    setSubmitError(null);
+  }, [questionId]);
 
   useEffect(() => {
     if (authState.isLoading) return;
@@ -61,41 +65,54 @@ function QuizQuestionContent() {
   if (authState.isLoading || !authState.userToken || !quizState.quiz || !question) return null;
 
   const totalQuestions = quizState.quiz.multiple_choice_questions.length;
-  const progressPct = ((questionId + (feedback ? 1 : 0)) / totalQuestions) * 100;
-
   const hasSelected = quizState.answers[questionId] !== null;
   const hasAnswered = quizMethods.isQuestionAnswered(quizState, questionId);
   const isCorrect = quizMethods.isAnswerCorrect(quizState, questionId);
 
+  // Derive feedback directly from quizState so navigating Back to an already-answered
+  // question displays its saved result and never soft-locks.
+  const feedback = hasAnswered
+    ? {
+        correct: isCorrect,
+        text: getFeedbackText(quizState.quiz.id + questionId, isCorrect),
+      }
+    : null;
+
+  const progressPct = ((questionId + (feedback ? 1 : 0)) / totalQuestions) * 100;
+
   const handleSelectAnswer = (answerId: number) => {
     if (hasAnswered || isSubmitting) return;
+    setSubmitError(null);
     quizMethods.selectQuestion(questionId, answerId);
   };
 
+  const handleAdvance = () => {
+    if (questionId < totalQuestions - 1) {
+      router.push(`/quiz/question?id=${questionId + 1}`);
+    } else {
+      router.replace('/quiz/result');
+    }
+  };
+
   const handleCheck = async () => {
-    if (!hasSelected || isSubmitting) return;
+    if (isSubmitting) return;
 
     if (feedback) {
-      if (questionId < totalQuestions - 1) {
-        setFeedback(null);
-        router.push(`/quiz/question?id=${questionId + 1}`);
-      } else {
-        router.replace('/quiz/result');
-      }
+      handleAdvance();
       return;
     }
 
-    if (!hasAnswered) {
-      setIsSubmitting(true);
-      try {
-        const correctAnswers = await quizMethods.answerQuiz(quizState);
-        if (correctAnswers) {
-          const isRight = correctAnswers[questionId] === true;
-          setFeedback({ text: getRandomFeedback(isRight), correct: isRight });
-        }
-      } finally {
-        setIsSubmitting(false);
+    if (!hasSelected) return;
+
+    setIsSubmitting(true);
+    setSubmitError(null);
+    try {
+      const correctAnswers = await quizMethods.answerQuiz(quizState);
+      if (!correctAnswers) {
+        setSubmitError('Could not verify your answer. Please try again.');
       }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -117,12 +134,15 @@ function QuizQuestionContent() {
         />
       </div>
 
+      {/* Extra bottom padding when feedback drawer is open so choices are never covered */}
       <motion.div
         key={questionId}
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.36, ease: EASE_FOLIO }}
-        className="flex-1 flex flex-col max-w-md w-full mx-auto px-5 pt-7 pb-8"
+        className={`flex-1 flex flex-col max-w-md w-full mx-auto px-5 pt-7 ${
+          feedback ? 'pb-48' : 'pb-8'
+        }`}
       >
         <p className="font-garamond italic text-base text-center text-ink-muted mb-2.5">
           {question.species_name}
@@ -142,18 +162,20 @@ function QuizQuestionContent() {
             return (
               <motion.button
                 key={index}
+                type="button"
                 whileTap={hasAnswered ? undefined : { scale: 0.985 }}
                 transition={SPRING_TACTILE}
                 onClick={() => handleSelectAnswer(index)}
                 disabled={hasAnswered}
+                aria-pressed={isSelected}
                 className={`w-full px-4 py-3.5 rounded-[3px] text-left transition-all duration-200 flex items-center gap-3.5 border ${
                   showCorrect
                     ? 'bg-verdigris-soft/95 border-verdigris text-verdigris-dark'
                     : showWrong
-                    ? 'bg-madder-soft/95 border-madder text-madder'
-                    : isSelected
-                    ? 'bg-prussian-soft/95 border-prussian text-prussian shadow-[inset_3px_0_0_#244b6e]'
-                    : 'bg-vellum-tint/65 border-ink/22 text-ink hover:bg-vellum-tint/90 hover:border-ink/45'
+                      ? 'bg-madder-soft/95 border-madder text-madder'
+                      : isSelected
+                        ? 'bg-prussian-soft/95 border-prussian text-prussian shadow-[inset_3px_0_0_#244b6e]'
+                        : 'bg-vellum-tint/65 border-ink/22 text-ink hover:bg-vellum-tint/90 hover:border-ink/45'
                 }`}
               >
                 <span
@@ -161,10 +183,10 @@ function QuizQuestionContent() {
                     showCorrect
                       ? 'bg-verdigris text-vellum-tint border-verdigris'
                       : showWrong
-                      ? 'bg-madder text-vellum-tint border-madder'
-                      : isSelected
-                      ? 'bg-prussian text-vellum-tint border-prussian'
-                      : 'bg-transparent text-ink-soft border-ink/28'
+                        ? 'bg-madder text-vellum-tint border-madder'
+                        : isSelected
+                          ? 'bg-prussian text-vellum-tint border-prussian'
+                          : 'bg-transparent text-ink-soft border-ink/28'
                   }`}
                 >
                   {showCorrect ? (
@@ -183,9 +205,16 @@ function QuizQuestionContent() {
           })}
         </div>
 
+        {submitError && (
+          <p role="alert" className="text-center font-garamond italic text-base text-madder mt-4">
+            {submitError}
+          </p>
+        )}
+
         {!feedback && (
           <div className="mt-auto pt-8">
             <button
+              type="button"
               onClick={handleCheck}
               disabled={!hasSelected || isSubmitting}
               className="w-full btn-primary text-lg py-3.5"
@@ -203,6 +232,8 @@ function QuizQuestionContent() {
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ duration: 0.32, ease: EASE_FOLIO }}
+            role="status"
+            aria-live="polite"
             className={`fixed bottom-0 left-0 right-0 z-30 border-t-2 px-5 pt-5 shadow-folio-lg ${
               feedback.correct
                 ? 'bg-[#edf3ed] border-verdigris'
@@ -228,12 +259,17 @@ function QuizQuestionContent() {
                 </p>
               </div>
               <button
-                onClick={handleCheck}
+                type="button"
+                onClick={handleAdvance}
                 className={`w-full py-3 rounded-[3px] font-garamond font-medium text-lg text-vellum-tint transition-opacity hover:opacity-95 ${
                   feedback.correct ? 'bg-verdigris' : 'bg-madder'
                 }`}
               >
-                {isCorrect ? 'Continue' : 'Got it'}
+                {questionId >= totalQuestions - 1
+                  ? 'View results'
+                  : feedback.correct
+                    ? 'Continue'
+                    : 'Got it'}
               </button>
             </div>
           </motion.div>
