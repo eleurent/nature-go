@@ -681,8 +681,7 @@ function SpeciesDetailContent() {
   );
   const showPerObservationRarity =
     observations.length > 1 &&
-    (new Set(observations.map((o) => o.rarity).filter(Boolean)).size > 1 ||
-      new Set(observations.map((o) => (o.rarity_reason || '').trim()).filter(Boolean)).size > 1);
+    new Set(observations.map((o) => o.rarity).filter(Boolean)).size > 1;
 
   return (
     <div className="page-background min-h-screen pb-16">
@@ -914,11 +913,6 @@ function SpeciesDetailContent() {
                 </button>
               ) : null}
             </div>
-            {speciesDetails.rarity_reason && (
-              <p className="mt-3 max-w-md mx-auto font-garamond italic text-[15px] leading-snug text-ink-muted">
-                {speciesDetails.rarity_reason}
-              </p>
-            )}
           </motion.header>
 
           <RuleDivider className="my-6" width="md" />
@@ -1154,11 +1148,6 @@ function SpeciesDetailContent() {
                             </span>
                           )}
                         </div>
-                        {showPerObservationRarity && obs.rarity_reason && (
-                          <p className="text-xs font-garamond italic text-ink-muted max-w-sm mx-auto leading-snug">
-                            {obs.rarity_reason}
-                          </p>
-                        )}
                         {hasCoords && (
                           <div>
                             <button
