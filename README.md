@@ -8,24 +8,20 @@
 This project experiments with generative AI to create an engaging and educational wildlife identification experience, by allowing users to roleplay as a naturalist from the 1800s. The visual identity draws inspiration from scientific illustrations of the era. I acknowledge the limitations of this technology in terms of factuality, and ground generated content on open access resources whenever possible.
 
 <p align="center">
-<img src="resources/screens/thumbnails/splash.jpg" width="32%"> <img src="resources/screens/thumbnails/home.jpg" width="32%"> 
+<img src="resources/screens/thumbnails/splash.jpg" alt="Nature GO splash" width="32%"> <img src="resources/screens/thumbnails/home.jpg" alt="Home contents" width="32%">
 </p>
 
-<img src="resources/screens/thumbnails/camera.jpg" width="32%"> <img src="resources/screens/thumbnails/camera_5.jpg" width="32%"> <img src="resources/screens/thumbnails/camera_6.jpg" width="32%">
+<img src="resources/screens/thumbnails/species_list_1.jpg" alt="Botany collection" width="32%"> <img src="resources/screens/thumbnails/profile.jpg" alt="Naturalist profile and field guides" width="32%"> <img src="resources/screens/thumbnails/species_list_2.jpg" alt="Ornithology collection" width="32%">
 
-<img src="resources/screens/thumbnails/species_list_1.jpg" width="32%"> <img src="resources/screens/thumbnails/profile.jpg" width="32%"> <img src="resources/screens/thumbnails/species_list_2.jpg" width="32%">
+<img src="resources/screens/thumbnails/species_1.jpg" alt="Common Kingfisher species plate" width="32%"> <img src="resources/screens/thumbnails/species_2.jpg" alt="Hydrangea species plate" width="32%"> <img src="resources/screens/thumbnails/species_3.jpg" alt="Eurasian Hoopoe species plate" width="32%">
 
-<img src="resources/screens/thumbnails/species_1.jpg" width="32%"> <img src="resources/screens/thumbnails/species_2.jpg" width="32%"> <img src="resources/screens/thumbnails/species_3.jpg" width="32%">
+<img src="resources/screens/thumbnails/observation.jpg" alt="Field observations and mini-map" width="32%"> <img src="resources/screens/thumbnails/poster.jpg" alt="France field guide wall poster" width="32%"> <img src="resources/screens/thumbnails/map.jpg" alt="Observation map" width="32%">
 
-<img src="resources/screens/thumbnails/quiz_1.jpg" width="32%"> <img src="resources/screens/thumbnails/quiz_2.jpg" width="32%"> <img src="resources/screens/thumbnails/quiz_3.jpg" width="32%">
-
-<p align="center">
-<img src="resources/screens/thumbnails/map.jpg" width="32%">
-</p>
+<img src="resources/screens/thumbnails/quiz_1.jpg" alt="University of Oxford examination syllabus" width="32%"> <img src="resources/screens/thumbnails/quiz_2.jpg" alt="Examination question" width="32%"> <img src="resources/screens/thumbnails/notifications.jpg" alt="Dispatches" width="32%">
 
 ## Try it
 
-🌐 **Web App**: [edouardleurent.com/nature-go](https://edouardleurent.com/nature-go/)
+🌐 **Web App**: [nature-go.edouardleurent.com](https://nature-go.edouardleurent.com/)
 
 ### Install as an App (PWA)
 
