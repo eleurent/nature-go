@@ -2,10 +2,11 @@ const defaultRuntimeCaching = require('next-pwa/cache');
 
 const mapTileCaching = [
   {
-    urlPattern: /^https:\/\/[a-d]\.basemaps\.cartocdn\.com\/.*/i,
+    urlPattern:
+      /^https:\/\/server\.arcgisonline\.com\/ArcGIS\/rest\/services\/World_Topo_Map\/MapServer\/tile\/.*/i,
     handler: 'CacheFirst',
     options: {
-      cacheName: 'map-tiles',
+      cacheName: 'map-tiles-v2',
       cacheableResponse: {
         statuses: [200],
       },

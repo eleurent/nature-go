@@ -1,12 +1,13 @@
 export const MAP_TILE_URL =
-  'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
 
-export const MAP_TILE_SUBDOMAINS = 'abcd';
+// Kept for TileLayer compatibility (unused since MAP_TILE_URL has no {s} placeholder).
+export const MAP_TILE_SUBDOMAINS = 'abc';
 
 export const MAP_TILE_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>';
+  'Tiles &copy; <a href="https://www.esri.com/">Esri</a> &mdash; Esri, USGS, NOAA, Garmin, OpenStreetMap contributors';
 
-export const MAP_TILE_MAX_ZOOM = 20;
+export const MAP_TILE_MAX_ZOOM = 19;
 
 export const MAP_TILE_CROSS_ORIGIN = 'anonymous' as const;
 
