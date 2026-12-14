@@ -103,7 +103,7 @@ function extractApiError(err: unknown): string {
     }
     return `Identification failed (HTTP ${err.response.status}).`;
   }
-  return err instanceof Error ? err.message : 'Could not identify this specimen.';
+  return err instanceof Error ? err.message : 'Could not identify this photo.';
 }
 
 const BATCH_PACING_MS = 350;
@@ -173,7 +173,7 @@ export function SpecimenQueueProvider({ children }: { children: ReactNode }) {
       }
 
       if (!imageBlob) {
-        throw new Error('No photograph provided for Field Satchel.');
+        throw new Error('No photo provided.');
       }
 
       const specimen: QueuedSpecimen = {
@@ -243,13 +243,13 @@ export function SpecimenQueueProvider({ children }: { children: ReactNode }) {
 
   const identifyOne = useCallback(async (id: string): Promise<IdentifyOneResult> => {
     if (identifyingIdsRef.current.has(id)) {
-      return { ok: false, error: 'Already identifying this specimen.' };
+      return { ok: false, error: 'Already identifying this observation.' };
     }
 
     const item =
       itemsRef.current.find((entry) => entry.id === id) ?? (await getSpecimen(id));
     if (!item) {
-      return { ok: false, error: 'Specimen not found in Field Satchel.' };
+      return { ok: false, error: 'Pending observation not found.' };
     }
 
     if (item.status === 'ready' && item.identificationResponse) {
@@ -264,12 +264,12 @@ export function SpecimenQueueProvider({ children }: { children: ReactNode }) {
       return {
         ok: false,
         needsLocation: true,
-        error: 'Pin a location before identifying this specimen.',
+        error: 'Pin a location before identifying.',
       };
     }
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      return { ok: false, error: 'Offline — connect to identify specimens.' };
+      return { ok: false, error: 'Offline — reconnect to identify.' };
     }
 
     identifyingIdsRef.current.add(id);

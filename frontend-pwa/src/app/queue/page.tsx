@@ -31,7 +31,7 @@ import { EASE_FOLIO, folioContainer, folioItem } from '@/lib/motion';
 
 function formatArchivalDate(isoString: string): string {
   const parsed = new Date(isoString);
-  if (Number.isNaN(parsed.getTime())) return 'Undated specimen';
+  if (Number.isNaN(parsed.getTime())) return 'Undated';
   const archivalYear = parsed.getFullYear() - 200;
   const month = parsed.toLocaleString('en-GB', { month: 'short' });
   const day = parsed.getDate();
@@ -42,7 +42,7 @@ function formatArchivalDate(isoString: string): string {
 
 function formatDisciplineLabel(item: QueuedSpecimen): string {
   if (item.type === 'bird') return 'Bird';
-  if (item.type === 'insect') return 'Insect / Spider';
+  if (item.type === 'insect') return 'Insect / spider';
   if (item.organ && item.organ !== 'whole') {
     const organLabel = item.organ.charAt(0).toUpperCase() + item.organ.slice(1);
     return `Plant · ${organLabel}`;
@@ -135,7 +135,7 @@ function StatusBadge({ item }: { item: QueuedSpecimen }) {
   );
 }
 
-export default function FieldSatchelPage() {
+export default function PendingObservationsPage() {
   const router = useRouter();
   const { authState } = useAuth();
   const { observationMethods } = useObservation();
@@ -188,17 +188,17 @@ export default function FieldSatchelPage() {
     const notes: string[] = [];
     if (summary.succeeded > 0) {
       notes.push(
-        `Identified ${summary.succeeded} ${summary.succeeded === 1 ? 'specimen' : 'specimens'} — tap Review to select species.`
+        `Identified ${summary.succeeded} ${summary.succeeded === 1 ? 'observation' : 'observations'} — ready to review.`
       );
     }
     if (summary.failed > 0) {
       notes.push(
-        `${summary.failed} ${summary.failed === 1 ? 'specimen' : 'specimens'} failed to identify.`
+        `${summary.failed} could not be identified.`
       );
     }
     if (summary.skippedNoLocation > 0) {
       notes.push(
-        `${summary.skippedNoLocation} ${summary.skippedNoLocation === 1 ? 'specimen needs' : 'specimens need'} a pinned location first.`
+        `${summary.skippedNoLocation} ${summary.skippedNoLocation === 1 ? 'needs' : 'need'} a pinned location first.`
       );
     }
     if (summary.abortedOffline) {
@@ -247,7 +247,7 @@ export default function FieldSatchelPage() {
     } catch {
       setBannerMessage({
         tone: 'error',
-        text: 'Could not read that stored specimen photograph.',
+        text: 'Could not read that saved photo.',
       });
       setOpeningId(null);
     }
@@ -318,16 +318,16 @@ export default function FieldSatchelPage() {
     const parts: string[] = [];
     if (added > 0) {
       parts.push(
-        `Added ${added} ${added === 1 ? 'photograph' : 'photographs'} to your Field Satchel.`
+        `Added ${added} ${added === 1 ? 'photo' : 'photos'}.`
       );
     }
     if (missingGps > 0) {
       parts.push(
-        `${missingGps} lacked EXIF coordinates — tap "Pin location" before identifying.`
+        `${missingGps} had no location data — tap "Pin location" before identifying.`
       );
     }
     if (hitCap) {
-      parts.push(`Satchel limit (${MAX_QUEUED_SPECIMENS} specimens) reached.`);
+      parts.push(`Queue limit (${MAX_QUEUED_SPECIMENS} items) reached.`);
     }
     if (failed > 0) {
       parts.push(
@@ -349,7 +349,7 @@ export default function FieldSatchelPage() {
     <div className="page-background min-h-screen pb-14">
       <TopBar
         onBack={() => router.push('/home')}
-        title="Field Satchel"
+        title="Pending observations"
       />
 
       <motion.div
@@ -370,16 +370,16 @@ export default function FieldSatchelPage() {
             <span>
               {isOnline
                 ? 'Online — ready to identify'
-                : 'Offline — specimens stored locally'}
+                : 'Offline — saved on this device'}
             </span>
           </div>
           <h1 className="font-old-standard text-2xl tracking-[0.12em] uppercase text-ink">
-            Field Satchel
+            Pending observations
           </h1>
           <p className="font-garamond italic text-sm text-ink-muted mt-1">
             {items.length === 0
-              ? 'Collected specimens await identification here'
-              : `${items.length} of ${MAX_QUEUED_SPECIMENS} specimens · ${readyCount} ready · ${pendingCount} pending`}
+              ? 'Photos saved for later appear here'
+              : `${items.length} of ${MAX_QUEUED_SPECIMENS} saved · ${readyCount} ready · ${pendingCount} pending`}
           </p>
           <RuleDivider className="mt-3" width="sm" />
         </header>
@@ -393,7 +393,7 @@ export default function FieldSatchelPage() {
               Offline storage unavailable
             </p>
             <p className="font-garamond text-sm text-ink-soft leading-relaxed">
-              IndexedDB is disabled in this browser session (such as private browsing). You can still photograph and identify specimens directly while online.
+              Local storage is disabled in this browser session (such as private browsing). You can still take and identify photos directly while online.
             </p>
           </div>
         )}
@@ -437,8 +437,8 @@ export default function FieldSatchelPage() {
                 {isIdentifyingAll && identifyingProgress
                   ? `Identifying ${identifyingProgress.current} of ${identifyingProgress.total}...`
                   : isOnline
-                    ? `Identify All (${identifiableItems.length})`
-                    : `Identify All (offline)`}
+                    ? `Identify all (${identifiableItems.length})`
+                    : `Identify all (offline)`}
               </button>
             )}
 
@@ -450,7 +450,7 @@ export default function FieldSatchelPage() {
             >
               {importProgress
                 ? `Adding photo ${importProgress.current} of ${importProgress.total}...`
-                : 'Add photos from roll'}
+                : 'Add photos'}
             </button>
           </div>
         )}
@@ -467,15 +467,15 @@ export default function FieldSatchelPage() {
         {/* Specimen list or empty state */}
         {isLoading ? (
           <div className="folio-card rounded-xl py-12 flex justify-center">
-            <LoadingSpinner size="md" label="Opening satchel..." />
+            <LoadingSpinner size="md" label="Loading..." />
           </div>
         ) : items.length === 0 ? (
           <div className="folio-card rounded-xl p-7 text-center">
             <p className="font-old-standard text-xl text-ink mb-2">
-              Your satchel is empty
+              No pending observations
             </p>
             <p className="font-garamond italic text-base text-ink-soft mb-6 leading-relaxed">
-              Capture specimens in the field without signal, or add photographs from your camera roll to identify later.
+              Take photos offline or add them from your library to identify later.
             </p>
             <Link href="/camera" className="btn-primary text-base py-2.5 px-7">
               Open camera
@@ -508,7 +508,7 @@ export default function FieldSatchelPage() {
                   <div className="flex gap-3.5 items-start">
                     <SpecimenThumbnail
                       blob={item.thumbnailBlob || item.imageBlob}
-                      alt={`${formatDisciplineLabel(item)} specimen`}
+                      alt={`${formatDisciplineLabel(item)} photo`}
                     />
 
                     <div className="flex-1 min-w-0 space-y-1.5">

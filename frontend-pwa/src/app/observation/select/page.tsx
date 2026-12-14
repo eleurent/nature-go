@@ -107,7 +107,7 @@ export default function ObservationSelectPage() {
       setIsNetworkFailure(networkErr);
       setIdentifyError(
         networkErr
-          ? 'Connection lost before identification completed. Save this specimen to your Field Satchel and identify it when back online.'
+          ? 'Connection lost before identification finished. Save it offline and identify it when you are back online.'
           : 'Could not identify this photo. Please try again.'
       );
     } finally {
@@ -139,7 +139,7 @@ export default function ObservationSelectPage() {
       return;
     }
 
-    // Already populated (e.g. from a 'ready' Field Satchel specimen) — skip POST
+    // Already populated (e.g. from a 'ready' pending observation) — skip POST
     if (observationState.data) {
       setIsLoading(false);
       return;
@@ -197,7 +197,7 @@ export default function ObservationSelectPage() {
       setSatchelSaveError(
         err instanceof Error
           ? err.message
-          : 'Could not save specimen to your Field Satchel.'
+          : 'Could not save this observation offline.'
       );
       setIsSavingToSatchel(false);
     }
@@ -246,7 +246,7 @@ export default function ObservationSelectPage() {
         { headers: { 'Content-Type': 'multipart/form-data' } }
       );
 
-      // Remove from Field Satchel (IDB only — preserve confirmed server observation) & clear active draft
+      // Remove from offline queue (IDB only — preserve confirmed server observation) & clear active draft
       if (observationState.queueId) {
         removeSpecimen(observationState.queueId).catch(() => {});
       }
@@ -294,7 +294,7 @@ export default function ObservationSelectPage() {
   if (!observationState.draftHydrated) {
     return (
       <div className="page-background min-h-screen flex items-center justify-center p-6">
-        <LoadingSpinner size="lg" label="Opening specimen..." />
+        <LoadingSpinner size="lg" label="Loading..." />
       </div>
     );
   }
@@ -350,7 +350,7 @@ export default function ObservationSelectPage() {
 
         {isLoading ? (
           <div className="folio-card rounded-xl py-12 px-6 flex flex-col items-center">
-            <LoadingSpinner size="lg" label="Identifying specimen..." />
+            <LoadingSpinner size="lg" label="Identifying..." />
           </div>
         ) : identifyError ? (
           <div className="folio-card rounded-xl p-7 text-center">
@@ -370,7 +370,7 @@ export default function ObservationSelectPage() {
                   disabled={isSavingToSatchel}
                   className="btn-primary text-base py-2.5 px-7 w-full"
                 >
-                  {isSavingToSatchel ? 'Saving...' : 'Save to Field Satchel'}
+                  {isSavingToSatchel ? 'Saving...' : 'Save offline'}
                 </button>
               )}
               <button
@@ -404,7 +404,7 @@ export default function ObservationSelectPage() {
               }}
               className="btn-primary text-base py-2.5 px-7"
             >
-              {observationState.queueId ? 'Back to Field Satchel' : 'Try again'}
+              {observationState.queueId ? 'Back to pending observations' : 'Try again'}
             </button>
           </div>
         ) : (

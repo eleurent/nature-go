@@ -34,19 +34,19 @@ function QuestionTypeBadgeIcon({ type }: { type?: QuestionType }) {
   switch (type) {
     case 'visual_plate':
       return (
-        <span title="Specimen plate" aria-label="Specimen plate" className="text-oxblood/80 flex-shrink-0">
+        <span title="Illustration" aria-label="Illustration" className="text-oxblood/80 flex-shrink-0">
           <FeatherIcon size={13} />
         </span>
       );
     case 'visual_photo':
       return (
-        <span title="Field photograph" aria-label="Field photograph" className="text-prussian/85 flex-shrink-0">
+        <span title="Photo" aria-label="Photo" className="text-prussian/85 flex-shrink-0">
           <MagnifierIcon size={13} />
         </span>
       );
     default:
       return (
-        <span title="Natural history" aria-label="Natural history" className="text-ink-muted flex-shrink-0">
+        <span title="Notes" aria-label="Notes" className="text-ink-muted flex-shrink-0">
           <ScrollIcon size={13} />
         </span>
       );
@@ -101,11 +101,11 @@ export default function QuizResultPage() {
   const percentage = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
 
   const getMessage = () => {
-    if (percentage === 100) return 'A spotless paper. Well done.';
+    if (percentage === 100) return 'Perfect score. Well done.';
     if (percentage >= 80) return 'Strong work — you know these species well.';
-    if (percentage >= 60) return 'A solid effort. A little more reading will sharpen the details.';
-    if (percentage >= 40) return 'Worth revisiting your field notes before the next sitting.';
-    return 'Back to the field notes for another look.';
+    if (percentage >= 60) return 'Good effort. A quick look at your notes will sharpen the details.';
+    if (percentage >= 40) return 'Worth revisiting your notes before the next quiz.';
+    return 'Worth reviewing your notes for another look.';
   };
 
   const handleModalClose = () => {
@@ -180,17 +180,17 @@ export default function QuizResultPage() {
           {getMessage()}
         </motion.p>
 
-        {/* Per-question archival review strip */}
+        {/* Per-question review strip */}
         {questions.length > 0 && (
           <motion.section
             variants={folioItem}
-            aria-label="Paper review"
+            aria-label="Review"
             className="text-left mb-5"
           >
             <div className="flex items-center gap-3 mb-2.5">
               <span className="flex-1 h-px bg-ink/18" />
               <h2 className="text-[11px] font-old-standard uppercase tracking-[0.22em] text-ink-soft">
-                Paper Review
+                Review
               </h2>
               <span className="flex-1 h-px bg-ink/18" />
             </div>
@@ -203,7 +203,7 @@ export default function QuizResultPage() {
                 const speciesId =
                   revealed?.species_id ?? (typeof q.species === 'number' ? q.species : null);
                 const speciesName =
-                  revealed?.species_name || q.species_name || `Specimen ${index + 1}`;
+                  revealed?.species_name || q.species_name || `Species ${index + 1}`;
                 const scientificName = revealed?.scientific_name || '';
 
                 const rowContent = (
@@ -254,7 +254,7 @@ export default function QuizResultPage() {
 
                     {speciesId !== null && (
                       <span className="inline-flex items-center gap-0.5 text-xs font-garamond text-oxblood flex-shrink-0">
-                        <span>{answeredIncorrectly ? 'Review' : 'Sheet'}</span>
+                        <span>{answeredIncorrectly ? 'Review' : 'View'}</span>
                         <ChevronRightIcon size={13} />
                       </span>
                     )}
@@ -287,19 +287,19 @@ export default function QuizResultPage() {
         >
           <p className="font-garamond italic text-[15px] text-ink-soft leading-snug">
             {missedCount > 0
-              ? 'Missed specimens will return soon in your next review.'
-              : 'Your intervals have been extended in the Oxford ledger.'}
+              ? 'Missed questions will come back sooner in your next review.'
+              : 'These species will return for review later.'}
           </p>
           {stats && (
             <p className="font-garamond text-xs text-ink-muted tabular-nums">
               <strong className={stats.due_count > 0 ? 'text-oxblood font-semibold' : 'text-ink font-medium'}>
                 {stats.due_count}
               </strong>{' '}
-              due for review ·{' '}
+              due ·{' '}
               <strong className="text-verdigris-dark font-semibold">
                 {stats.mastered_count}
               </strong>{' '}
-              mastered · {stats.total_cards} total
+              mastered
             </p>
           )}
         </motion.div>
@@ -310,14 +310,14 @@ export default function QuizResultPage() {
             onClick={handleSitAnotherPaper}
             className="btn-primary text-lg py-3 w-full"
           >
-            Sit another paper
+            New quiz
           </button>
           <button
             type="button"
             onClick={handleFinish}
             className="btn-secondary text-lg py-3 w-full"
           >
-            Return home
+            Back home
           </button>
         </motion.div>
       </motion.div>

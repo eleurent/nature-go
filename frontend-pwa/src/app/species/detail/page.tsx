@@ -179,7 +179,7 @@ function SpeciesDetailContent() {
       } catch (error) {
         console.error('Failed to fetch species details:', error);
         if (signal?.cancelled || activeSpeciesIdRef.current !== targetId) return;
-        setLoadError('Could not load this specimen sheet. Please try again.');
+        setLoadError('Could not load this species. Please try again.');
       }
     },
     []
@@ -291,7 +291,7 @@ function SpeciesDetailContent() {
         console.error('Failed to generate personal sketch:', error);
         if (activeSpeciesIdRef.current === targetId) {
           setLastFailedSketchObsId(observationId);
-          setSketchError('Could not sketch this specimen right now.');
+          setSketchError('Could not create a sketch right now.');
         }
       } finally {
         if (activeSpeciesIdRef.current === targetId) {
@@ -326,7 +326,7 @@ function SpeciesDetailContent() {
               .catch((err) => {
                 console.error('Failed to generate descriptions:', err);
                 if (activeSpeciesIdRef.current === targetId) {
-                  setDescriptionError('Could not compose field notes right now.');
+                  setDescriptionError('Could not load field notes right now.');
                 }
               })
           );
@@ -353,7 +353,7 @@ function SpeciesDetailContent() {
               .catch((err) => {
                 console.error('Failed to generate illustration:', err);
                 if (activeSpeciesIdRef.current === targetId) {
-                  setSketchError('Could not sketch this specimen right now.');
+                  setSketchError('Could not create a sketch right now.');
                 }
               })
           );
@@ -564,7 +564,7 @@ function SpeciesDetailContent() {
         <div className="max-w-sm mx-auto px-5 pt-16">
           <div role="alert" className="folio-double-frame px-7 py-10 text-center">
             <p className="font-old-standard text-xl text-ink mb-2">
-              Unable to open specimen sheet
+              Unable to open species
             </p>
             <p className="font-garamond italic text-base text-madder mb-6">
               {loadError}
@@ -620,7 +620,7 @@ function SpeciesDetailContent() {
                   label={
                     isGeneratingSketch || (willAutoGenerateIllustration && observations.length > 0)
                       ? 'Sketching from your observation...'
-                      : 'Sketching the specimen...'
+                      : 'Creating sketch...'
                   }
                 />
               </div>
@@ -633,7 +633,7 @@ function SpeciesDetailContent() {
                     sketchError ? 'text-madder' : 'text-ink-muted'
                   }`}
                 >
-                  {sketchError || 'No plate illustration sketched yet.'}
+                  {sketchError || 'No sketch yet.'}
                 </p>
                 <button
                   type="button"
@@ -646,7 +646,7 @@ function SpeciesDetailContent() {
                   }}
                   className="btn-secondary text-sm py-1.5 px-4"
                 >
-                  {sketchError ? 'Retry sketch' : 'Sketch specimen'}
+                  {sketchError ? 'Retry sketch' : 'Create sketch'}
                 </button>
               </div>
             )}
@@ -654,7 +654,7 @@ function SpeciesDetailContent() {
             {speciesDetails.has_user_illustration && !isGeneratingSketch && (
               <p className="mt-2 text-center text-xs font-garamond italic text-ink-muted flex items-center justify-center gap-1.5">
                 <FeatherIcon size={12} className="text-oxblood/70" />
-                <span>Sketched from your field observation</span>
+                <span>Sketched from your photo</span>
               </p>
             )}
 
@@ -785,7 +785,7 @@ function SpeciesDetailContent() {
 
             {isGenerating && unlockedDescriptions.length === 0 && (
               <p className="font-garamond italic text-center text-ink-muted py-4">
-                Writing notes on this specimen...
+                Loading notes...
               </p>
             )}
 
@@ -968,7 +968,7 @@ function SpeciesDetailContent() {
                           <>
                             <span className="inline-flex items-center gap-1 text-xs font-garamond italic text-verdigris">
                               <FeatherIcon size={12} />
-                              <span>Current plate sketch</span>
+                              <span>Current sketch</span>
                             </span>
                             <span className="text-ink/25" aria-hidden="true">·</span>
                             <button
@@ -1053,7 +1053,7 @@ function SpeciesDetailContent() {
         </article>
       ) : (
         <div className="flex justify-center py-28">
-          <LoadingSpinner label="Opening specimen sheet..." />
+          <LoadingSpinner label="Loading species..." />
         </div>
       )}
 

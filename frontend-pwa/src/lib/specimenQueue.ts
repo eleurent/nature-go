@@ -38,7 +38,7 @@ export interface QueuedSpecimen {
 export class QueueFullError extends Error {
   constructor() {
     super(
-      `Your Field Satchel is full (maximum ${MAX_QUEUED_SPECIMENS} specimens). Identify or discard some specimens first.`
+      `Queue is full (maximum ${MAX_QUEUED_SPECIMENS} items). Identify or discard some observations first.`
     );
     this.name = 'QueueFullError';
   }
@@ -128,13 +128,13 @@ function openQueueDB(): Promise<IDBDatabase | null> {
       };
 
       request.onerror = () => {
-        console.warn('IndexedDB unavailable for Field Satchel:', request.error);
+        console.warn('IndexedDB unavailable for offline queue:', request.error);
         dbPromise = null;
         resolve(null);
       };
 
       request.onblocked = () => {
-        console.warn('IndexedDB open blocked for Field Satchel');
+        console.warn('IndexedDB open blocked for offline queue');
         dbPromise = null;
         resolve(null);
       };
@@ -216,7 +216,7 @@ export async function listSpecimens(options?: {
     const filtered = includeDraft
       ? records
       : records.filter((item) => item.id !== ACTIVE_DRAFT_ID && item.status !== 'draft');
-    // Newest first for Field Satchel display
+    // Newest first for pending observations display
     return filtered.sort((a, b) => b.createdAt - a.createdAt);
   } catch {
     return [];
