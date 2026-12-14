@@ -1,6 +1,13 @@
 'use client';
 
-import React, { createContext, useContext, useReducer, useMemo, ReactNode } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useReducer,
+  useMemo,
+  useRef,
+  ReactNode,
+} from 'react';
 import { api, endpoints } from '@/lib/api';
 import { AVATAR_PATHS } from '@/lib/avatars';
 
@@ -12,7 +19,7 @@ interface Profile {
   observations_count: number;
   species_count: number;
   quiz_count: number;
-  quiz_mean_score: number;
+  quiz_mean_score: number | null;
   avatar: string | null;
 }
 
@@ -34,8 +41,7 @@ interface ProfileContextType {
 
 const UserProfileContext = createContext<ProfileContextType | undefined>(undefined);
 
-type ProfileAction =
-  | { type: 'SET_PROFILE'; profile: Profile | null };
+type ProfileAction = { type: 'SET_PROFILE'; profile: Profile | null };
 
 const profileReducer = (prevState: ProfileState, action: ProfileAction): ProfileState => {
   switch (action.type) {
@@ -58,7 +64,10 @@ const initialState: ProfileState = {
 
 export function UserProfileProvider({ children }: { children: ReactNode }) {
   const [profileState, dispatch] = useReducer(profileReducer, initialState);
+  const profileRef = useRef<Profile | null>(profileState.profile);
+  profileRef.current = profileState.profile;
 
+  // Decoupled from profileState.profile via ref so profileMethods stays referentially stable
   const profileMethods = useMemo<ProfileMethods>(
     () => ({
       fetchProfile: async () => {
@@ -79,17 +88,23 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
         });
         dispatch({ type: 'SET_PROFILE', profile: response.data });
       },
+
       maybeSelectCharacter: (router: any) => {
-        if (profileState.profile !== null && !profileState.profile.avatar) {
+        if (profileRef.current !== null && !profileRef.current.avatar) {
           router.replace('/character');
         }
       },
     }),
-    [profileState.profile]
+    []
+  );
+
+  const value = useMemo<ProfileContextType>(
+    () => ({ profileState, profileMethods }),
+    [profileState, profileMethods]
   );
 
   return (
-    <UserProfileContext.Provider value={{ profileState, profileMethods }}>
+    <UserProfileContext.Provider value={value}>
       {children}
     </UserProfileContext.Provider>
   );

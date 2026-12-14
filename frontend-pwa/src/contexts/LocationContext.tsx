@@ -1,8 +1,15 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  useMemo,
+  ReactNode,
+} from 'react';
 
-interface LocationCoords {
+export interface LocationCoords {
   latitude: number;
   longitude: number;
 }
@@ -15,55 +22,68 @@ interface LocationState {
 
 interface LocationContextValue {
   locationState: LocationState;
-  refreshLocation: () => void;
+  refreshLocation: () => Promise<LocationCoords | null>;
+  requestLocation: () => Promise<LocationCoords | null>;
 }
 
 const LocationContext = createContext<LocationContextValue | undefined>(undefined);
 
 export function LocationProvider({ children }: { children: ReactNode }) {
+  // Do NOT prompt geolocation automatically on landing page mount;
+  // pages that need GPS (/camera, /map, /observation/confirm) call requestLocation() lazily.
   const [state, setState] = useState<LocationState>({
     location: null,
-    isLoading: true,
+    isLoading: false,
     error: null,
   });
 
-  const requestLocation = useCallback(() => {
-    if (!('geolocation' in navigator)) {
+  const requestLocation = useCallback((): Promise<LocationCoords | null> => {
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
       setState({ location: null, isLoading: false, error: 'Geolocation not supported' });
-      return;
+      return Promise.resolve(null);
     }
 
     setState((prev) => ({ ...prev, isLoading: true, error: null }));
 
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setState({
-          location: {
+    return new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const coords: LocationCoords = {
             latitude: position.coords.latitude,
             longitude: position.coords.longitude,
-          },
-          isLoading: false,
-          error: null,
-        });
-      },
-      (err) => {
-        console.error('Geolocation error:', err.message);
-        setState((prev) => ({
-          ...prev,
-          isLoading: false,
-          error: err.message,
-        }));
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
-    );
+          };
+          setState({
+            location: coords,
+            isLoading: false,
+            error: null,
+          });
+          resolve(coords);
+        },
+        (err) => {
+          console.error('Geolocation error:', err.message);
+          setState((prev) => ({
+            ...prev,
+            isLoading: false,
+            error: err.message,
+          }));
+          resolve(null);
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+      );
+    });
   }, []);
 
-  useEffect(() => {
-    requestLocation();
-  }, [requestLocation]);
+  const value = useMemo<LocationContextValue>(
+    () => ({
+      locationState: state,
+      refreshLocation: requestLocation,
+      requestLocation,
+    }),
+    [state, requestLocation]
+  );
 
   return (
-    <LocationContext.Provider value={{ locationState: state, refreshLocation: requestLocation }}>
+    <LocationContext.Provider value={value}>
       {children}
     </LocationContext.Provider>
   );

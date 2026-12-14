@@ -57,12 +57,14 @@ interface ObservationData {
   };
 }
 
+type ObservationOrgan = 'whole' | 'leaf' | 'flower' | 'fruit' | 'bark' | 'auto';
+
 interface ObservationState {
   image: string | null;
   datetime: string | null;
   location: Location | null;
   type: 'bird' | 'plant' | 'insect';
-  organ: 'whole' | 'leaf' | 'flower';
+  organ: ObservationOrgan;
   data: ObservationData | null;
 }
 
@@ -105,14 +107,14 @@ const observationReducer = (prevState: ObservationState, action: ObservationActi
           : action.typeOrOrgan === 'insect'
             ? 'insect'
             : 'plant';
-      const organ =
+      const organ: ObservationOrgan =
         action.typeOrOrgan === 'bird' || action.typeOrOrgan === 'insect'
           ? 'whole'
-          : action.typeOrOrgan;
+          : (action.typeOrOrgan as ObservationOrgan);
       return {
         ...prevState,
         type: obsType as 'bird' | 'plant' | 'insect',
-        organ: organ as 'whole' | 'leaf' | 'flower',
+        organ,
       };
     }
     case 'SET_DATA':
@@ -167,8 +169,13 @@ export function ObservationProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  const value = useMemo(
+    () => ({ observationState, observationMethods }),
+    [observationState, observationMethods]
+  );
+
   return (
-    <ObservationContext.Provider value={{ observationState, observationMethods }}>
+    <ObservationContext.Provider value={value}>
       {children}
     </ObservationContext.Provider>
   );

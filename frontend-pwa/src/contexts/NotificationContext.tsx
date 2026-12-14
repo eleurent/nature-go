@@ -6,6 +6,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   ReactNode,
@@ -74,11 +75,79 @@ export function getNotificationTarget(notif: GameNotification): string | null {
   }
 }
 
+interface NotificationStoreState {
+  notifications: GameNotification[];
+  unreadCount: number;
+}
+
+type NotificationStoreAction =
+  | { type: 'SET_LIST'; list: GameNotification[] }
+  | { type: 'SET_UNREAD_COUNT'; count: number }
+  | { type: 'ENQUEUE'; items: GameNotification[] }
+  | { type: 'MARK_READ'; ids: Set<number> }
+  | { type: 'MARK_ALL_READ' }
+  | { type: 'DELETE'; id: number }
+  | { type: 'RESET' };
+
+function notificationStoreReducer(
+  state: NotificationStoreState,
+  action: NotificationStoreAction
+): NotificationStoreState {
+  switch (action.type) {
+    case 'SET_LIST':
+      return {
+        notifications: action.list,
+        unreadCount: action.list.filter((n) => !n.is_read).length,
+      };
+    case 'SET_UNREAD_COUNT':
+      return {
+        ...state,
+        unreadCount: action.count,
+      };
+    case 'ENQUEUE': {
+      const existingIds = new Set(state.notifications.map((n) => n.id));
+      const newOnes = action.items.filter((n) => !existingIds.has(n.id));
+      const merged = [...newOnes.reverse(), ...state.notifications];
+      return {
+        notifications: merged,
+        unreadCount: merged.filter((n) => !n.is_read).length,
+      };
+    }
+    case 'MARK_READ': {
+      const updated = state.notifications.map((n) =>
+        action.ids.has(n.id) ? { ...n, is_read: true } : n
+      );
+      return {
+        notifications: updated,
+        unreadCount: updated.filter((n) => !n.is_read).length,
+      };
+    }
+    case 'MARK_ALL_READ':
+      return {
+        notifications: state.notifications.map((n) => ({ ...n, is_read: true })),
+        unreadCount: 0,
+      };
+    case 'DELETE': {
+      const next = state.notifications.filter((n) => n.id !== action.id);
+      return {
+        notifications: next,
+        unreadCount: next.filter((n) => !n.is_read).length,
+      };
+    }
+    case 'RESET':
+      return { notifications: [], unreadCount: 0 };
+    default:
+      return state;
+  }
+}
+
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const { authState } = useAuth();
   const { settings } = useSettings();
-  const [notifications, setNotifications] = useState<GameNotification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [store, dispatch] = useReducer(notificationStoreReducer, {
+    notifications: [],
+    unreadCount: 0,
+  });
   const [activeToasts, setActiveToasts] = useState<GameNotification[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -144,8 +213,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         endpoints.notifications.list
       );
       const list = response.data || [];
-      setNotifications(list);
-      setUnreadCount(list.filter((n) => !n.is_read).length);
+      dispatch({ type: 'SET_LIST', list });
       queueToastsForUnread(list);
     } catch (error) {
       console.error('Failed to fetch notifications:', error);
@@ -160,7 +228,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       const response = await api.get<{ unread_count: number }>(
         endpoints.notifications.unreadCount
       );
-      setUnreadCount(response.data.unread_count ?? 0);
+      dispatch({ type: 'SET_UNREAD_COUNT', count: response.data.unread_count ?? 0 });
     } catch (error) {
       console.error('Failed to fetch unread notification count:', error);
     }
@@ -184,13 +252,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
           toastedIdsRef.current.add(n.id);
         });
       }
-      setNotifications((prev) => {
-        const existingIds = new Set(prev.map((n) => n.id));
-        const newOnes = items.filter((n) => !existingIds.has(n.id));
-        const merged = [...newOnes.reverse(), ...prev];
-        setUnreadCount(merged.filter((n) => !n.is_read).length);
-        return merged;
-      });
+      dispatch({ type: 'ENQUEUE', items });
       if (showToast) {
         queueToastsForUnread(items);
       }
@@ -202,13 +264,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     async (ids: number[]) => {
       if (!ids || ids.length === 0 || !authState.userToken) return;
       const idSet = new Set(ids);
-      setNotifications((prev) => {
-        const updated = prev.map((n) =>
-          idSet.has(n.id) ? { ...n, is_read: true } : n
-        );
-        setUnreadCount(updated.filter((n) => !n.is_read).length);
-        return updated;
-      });
+      dispatch({ type: 'MARK_READ', ids: idSet });
       setActiveToasts((prev) => prev.filter((t) => !idSet.has(t.id)));
 
       try {
@@ -217,7 +273,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
           unread_count: number;
         }>(endpoints.notifications.markRead, { ids });
         if (typeof response.data?.unread_count === 'number') {
-          setUnreadCount(response.data.unread_count);
+          dispatch({ type: 'SET_UNREAD_COUNT', count: response.data.unread_count });
         }
       } catch (error) {
         console.error('Failed to mark notifications as read:', error);
@@ -228,8 +284,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   const markAllAsRead = useCallback(async () => {
     if (!authState.userToken) return;
-    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
-    setUnreadCount(0);
+    dispatch({ type: 'MARK_ALL_READ' });
     setActiveToasts([]);
     try {
       await api.post(endpoints.notifications.markRead, { all: true });
@@ -246,11 +301,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const deleteNotification = useCallback(
     async (id: number) => {
       if (!authState.userToken) return;
-      setNotifications((prev) => {
-        const next = prev.filter((n) => n.id !== id);
-        setUnreadCount(next.filter((n) => !n.is_read).length);
-        return next;
-      });
+      dispatch({ type: 'DELETE', id });
       setActiveToasts((prev) => prev.filter((t) => t.id !== id));
       try {
         await api.delete(endpoints.notifications.delete(id));
@@ -264,8 +315,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (authState.isLoading) return;
     if (!authState.userToken) {
-      setNotifications([]);
-      setUnreadCount(0);
+      dispatch({ type: 'RESET' });
       setActiveToasts([]);
       toastedIdsRef.current.clear();
       suppressedIdsRef.current.clear();
@@ -276,8 +326,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<NotificationContextType>(
     () => ({
-      notifications,
-      unreadCount,
+      notifications: store.notifications,
+      unreadCount: store.unreadCount,
       activeToasts,
       isLoading,
       fetchNotifications,
@@ -290,8 +340,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       deleteNotification,
     }),
     [
-      notifications,
-      unreadCount,
+      store.notifications,
+      store.unreadCount,
       activeToasts,
       isLoading,
       fetchNotifications,

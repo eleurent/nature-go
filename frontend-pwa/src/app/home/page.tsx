@@ -98,14 +98,14 @@ export default function HomePage() {
 
   return (
     <div
-      className="fixed inset-0 overflow-hidden flex flex-col p-3 sm:p-4"
+      className="min-h-[100dvh] overflow-y-auto flex flex-col p-3 sm:p-4"
       style={{
         paddingTop: 'max(env(safe-area-inset-top, 12px), 12px)',
         paddingBottom: 'max(env(safe-area-inset-bottom, 12px), 12px)',
       }}
     >
       {/* Engraved 18th-century book page frame directly on rag paper */}
-      <div className="folio-page-border flex-1 max-w-md w-full mx-auto flex flex-col justify-between relative px-4 pt-5 pb-4">
+      <div className="folio-page-border flex-1 max-w-md w-full mx-auto flex flex-col justify-between gap-3 relative px-4 pt-5 pb-4">
         {/* Corner registration ticks */}
         <span className="pointer-events-none absolute -top-[1px] -left-[1px] w-3 h-3 border-t border-l border-ink/45" aria-hidden="true" />
         <span className="pointer-events-none absolute -top-[1px] -right-[1px] w-3 h-3 border-t border-r border-ink/45" aria-hidden="true" />
@@ -134,8 +134,8 @@ export default function HomePage() {
         </motion.header>
 
         {/* Centerpiece: 5 natural history disciplines */}
-        <main className="flex-1 flex items-center justify-center -mt-3">
-          <div className="relative w-[326px] h-[326px]">
+        <main className="flex-1 flex items-center justify-center py-2 shrink-0">
+          <div className="relative w-[316px] h-[316px] sm:w-[326px] sm:h-[326px] shrink-0">
             {categories.map((cat, index) => {
               const angle = (2 * Math.PI * index) / categories.length - Math.PI / 2;
               const x = radius * Math.cos(angle);

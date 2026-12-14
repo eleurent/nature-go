@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { AVATAR_PATHS, AVATAR_NAMES } from '@/lib/avatars';
+import TopBar from '@/components/ui/TopBar';
 import RuleDivider from '@/components/ui/RuleDivider';
 import { CheckIcon } from '@/components/ui/ArchivalIcons';
 import { folioContainer, folioItem, SPRING_TACTILE } from '@/lib/motion';
@@ -14,28 +15,49 @@ import { folioContainer, folioItem, SPRING_TACTILE } from '@/lib/motion';
 export default function CharacterSelectionPage() {
   const router = useRouter();
   const { authState } = useAuth();
-  const { profileMethods } = useUserProfile();
+  const { profileState, profileMethods } = useUserProfile();
   const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
+  const hadExistingAvatarRef = useRef<boolean | null>(null);
 
   useEffect(() => {
     setMounted(true);
     if (authState.isLoading) return;
     if (!authState.userToken) {
       router.replace('/');
+      return;
     }
-  }, [authState.isLoading, authState.userToken, router]);
+    if (!profileState.profile) {
+      profileMethods.fetchProfile();
+    }
+  }, [authState.isLoading, authState.userToken, profileState.profile, profileMethods, router]);
+
+  useEffect(() => {
+    if (profileState.profile && hadExistingAvatarRef.current === null) {
+      hadExistingAvatarRef.current = Boolean(profileState.profile.avatar);
+    }
+    if (!selectedAvatar && profileState.profile?.avatar) {
+      setSelectedAvatar(profileState.profile.avatar);
+    }
+  }, [profileState.profile, selectedAvatar]);
 
   const handleSelectAvatar = async () => {
     if (!selectedAvatar) return;
 
     setIsLoading(true);
+    setError(null);
     try {
       await profileMethods.updateAvatarAsync(selectedAvatar);
-      router.replace('/home');
-    } catch (error) {
-      console.error('Failed to update avatar:', error);
+      if (hadExistingAvatarRef.current) {
+        router.back();
+      } else {
+        router.replace('/home');
+      }
+    } catch (err) {
+      console.error('Failed to update avatar:', err);
+      setError('Could not save your naturalist portrait. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -47,7 +69,9 @@ export default function CharacterSelectionPage() {
 
   return (
     <div className="page-background min-h-screen flex flex-col">
-      <div className="flex-1 max-w-md w-full mx-auto px-5 pt-10 pb-28">
+      <TopBar onBack={() => router.back()} />
+
+      <div className="flex-1 max-w-md w-full mx-auto px-5 pt-4 pb-32">
         <motion.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
@@ -73,11 +97,15 @@ export default function CharacterSelectionPage() {
             return (
               <motion.button
                 key={name}
+                type="button"
                 variants={folioItem}
                 whileHover={{ y: -2 }}
                 whileTap={{ scale: 0.96 }}
                 transition={SPRING_TACTILE}
-                onClick={() => setSelectedAvatar(name)}
+                onClick={() => {
+                  setError(null);
+                  setSelectedAvatar(name);
+                }}
                 aria-label={`Select naturalist portrait ${name.replace('_', ' ')}`}
                 aria-pressed={isSelected}
                 className={`relative aspect-[3/4] rounded-[3px] p-2 flex items-end justify-center overflow-hidden transition-all duration-200 ${
@@ -115,13 +143,19 @@ export default function CharacterSelectionPage() {
         className="fixed bottom-0 left-0 right-0 z-20 px-5 pt-5 pb-6 bg-gradient-to-t from-vellum-warm via-vellum-warm/95 to-transparent"
         style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 20px), 20px)' }}
       >
-        <div className="max-w-md mx-auto">
+        <div className="max-w-md mx-auto space-y-2.5">
+          {error && (
+            <p role="alert" className="text-center font-garamond italic text-sm text-madder">
+              {error}
+            </p>
+          )}
           <button
+            type="button"
             onClick={handleSelectAvatar}
             disabled={!selectedAvatar || isLoading}
             className="btn-primary text-lg py-3 w-full"
           >
-            {isLoading ? 'Saving...' : 'Continue'}
+            {isLoading ? 'Saving...' : hadExistingAvatarRef.current ? 'Save portrait' : 'Continue'}
           </button>
         </div>
       </div>

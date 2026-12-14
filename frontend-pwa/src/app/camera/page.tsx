@@ -8,35 +8,63 @@ import { useObservation } from '@/contexts/ObservationContext';
 import { useLocation } from '@/contexts/LocationContext';
 import { extractExifData } from '@/lib/exif';
 import { ArrowLeftIcon } from '@/components/ui/ArchivalIcons';
+import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { SPRING_TACTILE } from '@/lib/motion';
+
+const MAX_IMAGE_DIM = 1600;
 
 export default function CameraPage() {
   const router = useRouter();
   const { authState } = useAuth();
   const { observationMethods } = useObservation();
-  const { locationState } = useLocation();
+  const { locationState, requestLocation } = useLocation();
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const mountedRef = useRef(true);
+  const streamRequestIdRef = useRef(0);
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('environment');
+  const [isVideoReady, setIsVideoReady] = useState(false);
+  const [isProcessingGallery, setIsProcessingGallery] = useState(false);
+  const [galleryError, setGalleryError] = useState<string | null>(null);
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setIsVideoReady(false);
   }, []);
 
   const startCamera = useCallback(
     async (mode: 'user' | 'environment') => {
+      const reqId = ++streamRequestIdRef.current;
       stopCamera();
+
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+        if (mountedRef.current && reqId === streamRequestIdRef.current) {
+          setHasPermission(false);
+        }
+        return;
+      }
+
       try {
         const mediaStream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: mode },
           audio: false,
         });
+
+        // Prevent stream leak if component unmounted or a newer camera switch superseded this request
+        if (!mountedRef.current || reqId !== streamRequestIdRef.current) {
+          mediaStream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+
         streamRef.current = mediaStream;
         setHasPermission(true);
         if (videoRef.current) {
@@ -44,39 +72,54 @@ export default function CameraPage() {
         }
       } catch (error) {
         console.error('Camera access denied:', error);
-        setHasPermission(false);
+        if (mountedRef.current && reqId === streamRequestIdRef.current) {
+          setHasPermission(false);
+        }
       }
     },
     [stopCamera]
   );
 
   useEffect(() => {
+    mountedRef.current = true;
     if (authState.isLoading) return;
     if (!authState.userToken) {
       router.replace('/');
       return;
     }
     observationMethods.clearObservation();
+    requestLocation();
     startCamera('environment');
 
     return () => {
+      mountedRef.current = false;
+      streamRequestIdRef.current += 1;
       stopCamera();
     };
-  }, [authState.isLoading, authState.userToken, router, observationMethods, startCamera, stopCamera]);
+  }, [authState.isLoading, authState.userToken, router, observationMethods, requestLocation, startCamera, stopCamera]);
 
   const capturePhoto = useCallback(async () => {
-    if (!videoRef.current || !canvasRef.current) return;
-
     const video = videoRef.current;
     const canvas = canvasRef.current;
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    if (!video || !canvas) return;
+    if (video.readyState < 2 || video.videoWidth <= 0 || video.videoHeight <= 0) return;
+
+    let width = video.videoWidth;
+    let height = video.videoHeight;
+    if (width > MAX_IMAGE_DIM || height > MAX_IMAGE_DIM) {
+      const scale = MAX_IMAGE_DIM / Math.max(width, height);
+      width = Math.round(width * scale);
+      height = Math.round(height * scale);
+    }
+
+    canvas.width = width;
+    canvas.height = height;
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.drawImage(video, 0, 0);
-    const base64 = canvas.toDataURL('image/jpeg', 0.7).split(',')[1];
+    ctx.drawImage(video, 0, 0, width, height);
+    const base64 = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
 
     observationMethods.setObservationImage(base64);
     observationMethods.setObservationDatetime(new Date().toISOString());
@@ -89,46 +132,71 @@ export default function CameraPage() {
     }
 
     router.push('/observation/confirm');
-  }, [observationMethods, router, locationState]);
+  }, [observationMethods, router, locationState.location]);
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
+    // Reset input value so selecting the same file again still triggers onChange
+    input.value = '';
     if (!file) return;
 
-    const exifData = await extractExifData(file);
+    setGalleryError(null);
+    setIsProcessingGallery(true);
+
+    let exifData: Awaited<ReturnType<typeof extractExifData>> = {};
+    try {
+      exifData = await extractExifData(file);
+    } catch {
+      // Non-fatal: continue without EXIF metadata
+    }
 
     const reader = new FileReader();
+    reader.onerror = () => {
+      if (!mountedRef.current) return;
+      setIsProcessingGallery(false);
+      setGalleryError('Could not read that photo. Please choose another image.');
+    };
     reader.onload = () => {
       const dataUrl = reader.result as string;
       const img = new window.Image();
+      img.onerror = () => {
+        if (!mountedRef.current) return;
+        setIsProcessingGallery(false);
+        setGalleryError('This image format could not be decoded. Please try a JPEG or PNG photo.');
+      };
       img.onload = () => {
-        const maxDim = 1600;
-        let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          const scale = maxDim / Math.max(width, height);
-          width = Math.round(width * scale);
-          height = Math.round(height * scale);
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        let base64 = dataUrl.split(',')[1];
-        if (ctx) {
-          ctx.drawImage(img, 0, 0, width, height);
-          base64 = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
-        }
+        if (!mountedRef.current) return;
+        try {
+          let { width, height } = img;
+          if (width > MAX_IMAGE_DIM || height > MAX_IMAGE_DIM) {
+            const scale = MAX_IMAGE_DIM / Math.max(width, height);
+            width = Math.round(width * scale);
+            height = Math.round(height * scale);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          let base64 = dataUrl.split(',')[1];
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, width, height);
+            base64 = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
+          }
 
-        observationMethods.setObservationImage(base64);
-        if (exifData.datetime) {
-          observationMethods.setObservationDatetime(exifData.datetime);
-        } else {
-          observationMethods.setObservationDatetime(new Date().toISOString());
+          observationMethods.setObservationImage(base64);
+          observationMethods.setObservationDatetime(
+            exifData.datetime || new Date().toISOString()
+          );
+          if (exifData.location) {
+            observationMethods.setObservationLocation(exifData.location);
+          }
+          setIsProcessingGallery(false);
+          router.push('/observation/confirm');
+        } catch {
+          setIsProcessingGallery(false);
+          setGalleryError('Could not process this image. Please try another photo.');
         }
-        if (exifData.location) {
-          observationMethods.setObservationLocation(exifData.location);
-        }
-        router.push('/observation/confirm');
       };
       img.src = dataUrl;
     };
@@ -140,6 +208,7 @@ export default function CameraPage() {
   return (
     <div className="relative min-h-screen bg-[#15110d] overflow-hidden">
       <button
+        type="button"
         onClick={() => router.back()}
         aria-label="Go back"
         className="absolute left-4 z-20 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-ink/60 backdrop-blur-md border border-vellum/20 text-vellum-tint font-garamond text-base hover:bg-ink/80 transition-colors"
@@ -148,6 +217,31 @@ export default function CameraPage() {
         <ArrowLeftIcon size={15} />
         <span>Back</span>
       </button>
+
+      {galleryError && (
+        <div
+          role="alert"
+          className="absolute left-4 right-4 z-30 max-w-sm mx-auto folio-card-solid rounded-lg px-4 py-3 flex items-center justify-between gap-3"
+          style={{ top: 'max(calc(env(safe-area-inset-top, 16px) + 52px), 68px)' }}
+        >
+          <p className="font-garamond text-sm text-madder leading-snug">{galleryError}</p>
+          <button
+            type="button"
+            onClick={() => setGalleryError(null)}
+            className="text-xs font-garamond text-ink-muted hover:text-ink flex-shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {isProcessingGallery && (
+        <div className="fixed inset-0 z-40 bg-ink/75 backdrop-blur-sm flex items-center justify-center p-6">
+          <div className="folio-card-solid rounded-xl px-8 py-7">
+            <LoadingSpinner size="lg" label="Preparing photograph..." />
+          </div>
+        </div>
+      )}
 
       {hasPermission === false ? (
         <div className="flex flex-col items-center justify-center min-h-screen px-6">
@@ -159,7 +253,9 @@ export default function CameraPage() {
               Enable camera access in your browser settings, or pick an existing photo from your library.
             </p>
             <button
+              type="button"
               onClick={() => fileInputRef.current?.click()}
+              disabled={isProcessingGallery}
               className="btn-primary text-lg py-2.5 w-full"
             >
               Upload from gallery
@@ -173,7 +269,17 @@ export default function CameraPage() {
             autoPlay
             playsInline
             muted
-            className="w-full h-screen object-cover"
+            onLoadedMetadata={() => {
+              if (videoRef.current && videoRef.current.videoWidth > 0) {
+                setIsVideoReady(true);
+              }
+            }}
+            onCanPlay={() => {
+              if (videoRef.current && videoRef.current.videoWidth > 0) {
+                setIsVideoReady(true);
+              }
+            }}
+            className={`w-full h-screen object-cover ${facingMode === 'user' ? '-scale-x-100' : ''}`}
           />
           <canvas ref={canvasRef} className="hidden" />
 
@@ -190,24 +296,28 @@ export default function CameraPage() {
             style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 32px), 32px)' }}
           >
             <motion.button
+              type="button"
               whileTap={{ scale: 0.92 }}
               transition={SPRING_TACTILE}
               onClick={() => fileInputRef.current?.click()}
-              className="w-12 h-12 rounded-full bg-ink/55 backdrop-blur-md border border-vellum/25 text-vellum-tint flex items-center justify-center hover:bg-ink/75 transition-colors"
+              disabled={isProcessingGallery}
+              className="w-12 h-12 rounded-full bg-ink/55 backdrop-blur-md border border-vellum/25 text-vellum-tint flex items-center justify-center hover:bg-ink/75 transition-colors disabled:opacity-50"
               title="Gallery"
               aria-label="Choose photo from gallery"
             >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.7} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
               </svg>
             </motion.button>
 
             <motion.button
-              whileHover={{ scale: 1.04 }}
-              whileTap={{ scale: 0.9 }}
+              type="button"
+              whileHover={isVideoReady ? { scale: 1.04 } : undefined}
+              whileTap={isVideoReady ? { scale: 0.9 } : undefined}
               transition={SPRING_TACTILE}
               onClick={capturePhoto}
-              className="w-[76px] h-[76px] rounded-full p-1.5 border-[3px] border-vellum-tint/95 bg-ink/30 backdrop-blur-sm shadow-folio-lg"
+              disabled={!isVideoReady || isProcessingGallery}
+              className="w-[76px] h-[76px] rounded-full p-1.5 border-[3px] border-vellum-tint/95 bg-ink/30 backdrop-blur-sm shadow-folio-lg disabled:opacity-45"
               title="Take photo"
               aria-label="Take photo"
             >
@@ -215,6 +325,7 @@ export default function CameraPage() {
             </motion.button>
 
             <motion.button
+              type="button"
               whileTap={{ scale: 0.92, rotate: 90 }}
               transition={SPRING_TACTILE}
               onClick={() => {
@@ -222,11 +333,12 @@ export default function CameraPage() {
                 setFacingMode(nextMode);
                 startCamera(nextMode);
               }}
-              className="w-12 h-12 rounded-full bg-ink/55 backdrop-blur-md border border-vellum/25 text-vellum-tint flex items-center justify-center hover:bg-ink/75 transition-colors"
+              disabled={isProcessingGallery}
+              className="w-12 h-12 rounded-full bg-ink/55 backdrop-blur-md border border-vellum/25 text-vellum-tint flex items-center justify-center hover:bg-ink/75 transition-colors disabled:opacity-50"
               title="Switch camera"
               aria-label="Switch camera"
             >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.7} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
               </svg>
             </motion.button>

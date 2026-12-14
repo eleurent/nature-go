@@ -101,7 +101,7 @@ export default function ProfilePage() {
           transition={{ duration: 0.42, ease: EASE_FOLIO }}
           className="flex gap-4 items-center"
         >
-          <div className="w-[138px] flex-shrink-0 flex justify-center">
+          <div className="w-[138px] flex-shrink-0 flex flex-col items-center">
             {profileState.avatar?.full ? (
               <Image
                 src={profileState.avatar.full}
@@ -114,6 +114,12 @@ export default function ProfilePage() {
             ) : (
               <div className="w-28 h-52 border border-dashed border-ink/20" />
             )}
+            <Link
+              href="/character"
+              className="mt-2 text-xs font-garamond italic text-oxblood hover:underline underline-offset-2"
+            >
+              Change portrait
+            </Link>
           </div>
 
           <div className="flex-1 min-w-0">
@@ -143,8 +149,10 @@ export default function ProfilePage() {
               </div>
               <p className="text-xs font-garamond italic text-ink-muted mt-1.5 tabular-nums">
                 {profile
-                  ? `${profile.xp - profile.current_level_xp} of ${profile.next_level_xp - profile.current_level_xp} XP to next rank`
-                  : '0 / 0 XP'}
+                  ? levelSpan > 0
+                    ? `${Math.max(0, profile.xp - profile.current_level_xp)} of ${levelSpan} XP to next rank`
+                    : `${profile.xp.toLocaleString()} XP · Maximum rank`
+                  : 'Loading XP...'}
               </p>
             </div>
 
@@ -176,7 +184,7 @@ export default function ProfilePage() {
                   <dt className="text-ink-soft">Average score</dt>
                   <span className="ledger-dots" aria-hidden="true" />
                   <dd className="font-semibold text-ink tabular-nums">
-                    {profile.quiz_mean_score.toFixed(1)} / 5
+                    {profile.quiz_mean_score.toFixed(1)} correct
                   </dd>
                 </div>
               )}

@@ -65,28 +65,30 @@ function SingleToast({ notification }: { notification: GameNotification }) {
       transition={{ duration: 0.32, ease: EASE_FOLIO }}
       role="status"
       aria-live="polite"
-      onClick={handleOpen}
-      className="pointer-events-auto cursor-pointer relative overflow-hidden flex items-center gap-3 px-4 py-3 rounded-xl folio-card-solid"
+      className="pointer-events-auto relative overflow-hidden flex items-center gap-2 px-4 py-3 rounded-xl folio-card-solid"
     >
       <div className="absolute left-0 top-0 bottom-0 w-1 bg-oxblood/85" aria-hidden="true" />
-      <ToastEmblem notification={notification} />
-      <div className="flex-1 min-w-0">
-        <p className="font-garamond font-semibold text-base text-ink leading-snug truncate">
-          {notification.title}
-        </p>
-        {notification.message && (
-          <p className="font-garamond text-sm text-ink-soft leading-snug line-clamp-2 mt-0.5">
-            {notification.message}
+      <button
+        type="button"
+        onClick={handleOpen}
+        className="flex-1 min-w-0 flex items-center gap-3 text-left rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oxblood"
+      >
+        <ToastEmblem notification={notification} />
+        <div className="flex-1 min-w-0">
+          <p className="font-garamond font-semibold text-base text-ink leading-snug truncate">
+            {notification.title}
           </p>
-        )}
-      </div>
+          {notification.message && (
+            <p className="font-garamond text-sm text-ink-soft leading-snug line-clamp-2 mt-0.5">
+              {notification.message}
+            </p>
+          )}
+        </div>
+      </button>
       <button
         type="button"
         aria-label="Dismiss notification"
-        onClick={(e) => {
-          e.stopPropagation();
-          dismissToast(notification.id);
-        }}
+        onClick={() => dismissToast(notification.id)}
         className="text-ink-muted hover:text-ink p-1.5 rounded-full hover:bg-ink/5 transition-colors flex-shrink-0"
       >
         <CloseIcon size={14} />
