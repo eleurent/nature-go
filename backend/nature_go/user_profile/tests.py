@@ -105,3 +105,49 @@ class ProfileTests(APITestCase):
         quiz.refresh_from_db()
         self.assertEqual(quiz.xp['total'], 10)
         self.assertEqual(self.profile.xp, 10)
+
+    def test_gain_xp_from_quiz_uses_question_difficulty(self):
+        q_easy = MultipleChoiceQuestion.objects.create(
+            species=self.species,
+            question='Easy Q?',
+            choices=['A', 'B', 'C', 'D'],
+            correct_choice=0,
+            difficulty=MultipleChoiceQuestion.DIFFICULTY_EASY,
+        )
+        q_medium = MultipleChoiceQuestion.objects.create(
+            species=self.species,
+            question='Medium Q?',
+            choices=['A', 'B', 'C', 'D'],
+            correct_choice=1,
+            difficulty=MultipleChoiceQuestion.DIFFICULTY_MEDIUM,
+        )
+        q_hard = MultipleChoiceQuestion.objects.create(
+            species=self.species,
+            question='Hard Q?',
+            choices=['A', 'B', 'C', 'D'],
+            correct_choice=2,
+            difficulty=MultipleChoiceQuestion.DIFFICULTY_HARD,
+        )
+        q_hard_wrong = MultipleChoiceQuestion.objects.create(
+            species=self.species,
+            question='Hard Wrong Q?',
+            choices=['A', 'B', 'C', 'D'],
+            correct_choice=3,
+            difficulty=MultipleChoiceQuestion.DIFFICULTY_HARD,
+        )
+        quiz = Quiz.objects.create(user=self.user)
+        quiz.multiple_choice_questions.add(q_easy, q_medium, q_hard, q_hard_wrong)
+        MultipleChoiceUserAnswer.objects.create(quiz=quiz, question=q_easy, user_answer=0)
+        MultipleChoiceUserAnswer.objects.create(quiz=quiz, question=q_medium, user_answer=1)
+        MultipleChoiceUserAnswer.objects.create(quiz=quiz, question=q_hard, user_answer=2)
+        MultipleChoiceUserAnswer.objects.create(quiz=quiz, question=q_hard_wrong, user_answer=0)
+
+        self.profile.gain_xp_from(quiz)
+        quiz.refresh_from_db()
+        # Easy (5) + Medium (10) + Hard (20) + Incorrect (0) = 35 XP
+        self.assertEqual(quiz.xp['total'], 35)
+        self.assertEqual(
+            [item['total'] for item in quiz.xp['breakdown']],
+            [5, 10, 20, 0],
+        )
+

@@ -22,7 +22,9 @@ Now, let's generate some multiple-choice questions based on this information:
       "Grasslands",
       "Marshes"
     ],
-    "correct_choice": 0
+    "correct_choice": 0,
+    "paragraph_index": 0,
+    "difficulty": "Easy"
   },
   {
     "question": "Why does the Edelweiss have dense hairs on its leaves and flowers?",
@@ -32,7 +34,9 @@ Now, let's generate some multiple-choice questions based on this information:
       "To protect against cold, aridity, and UV radiation",
       "For decorative purposes"
     ],
-    "correct_choice": 2
+    "correct_choice": 2,
+    "paragraph_index": 1,
+    "difficulty": "Medium"
   },
   {
     "question": "What botanical family does the Edelweiss belong to?",
@@ -42,7 +46,9 @@ Now, let's generate some multiple-choice questions based on this information:
       "Rose family (Rosaceae)",
       "Lily family (Liliaceae)"
     ],
-    "correct_choice": 1
+    "correct_choice": 1,
+    "paragraph_index": 2,
+    "difficulty": "Hard"
   }
 ]
 ```
@@ -63,7 +69,9 @@ Assistant (you): Certainly! Let's generate multiple-choice questions based on th
       "Open grasslands and farmlands",
       "Oceans"
     ],
-    "correct_choice": 2
+    "correct_choice": 2,
+    "paragraph_index": 0,
+    "difficulty": "Easy"
   },
   {
     "question": "What is the main function of the tiny serrations and hairlike fringes on a barn owl's wings?",
@@ -73,7 +81,9 @@ Assistant (you): Certainly! Let's generate multiple-choice questions based on th
       "To sense changes in air pressure",
       "To help the owl fly silently"
     ],
-    "correct_choice": 3
+    "correct_choice": 3,
+    "paragraph_index": 1,
+    "difficulty": "Medium"
   },
   {
     "question": "Barn owls are beneficial to farmers because they help control populations of:",
@@ -83,7 +93,9 @@ Assistant (you): Certainly! Let's generate multiple-choice questions based on th
       "Fish",
       "Large birds"
     ],
-    "correct_choice": 1
+    "correct_choice": 1,
+    "paragraph_index": 2,
+    "difficulty": "Hard"
   }
 ]
 ```
@@ -93,9 +105,11 @@ User: Can you help me generate 3 questions about $species_name?
 Here is the material: $material
 
 DO NOT mention the existence of this material.
+If the material is organized into numbered paragraphs ([Paragraph 0], [Paragraph 1], [Paragraph 2]), align one question to each paragraph and set "paragraph_index" to 0, 1, or 2 accordingly (otherwise null).
+Rate each question's "difficulty" as "Easy", "Medium", or "Hard".
 
 Use this JSON schema:
-  Question = {"question": str, "choices": list[str], "correct_choice": int}
+  Question = {"question": str, "choices": list[str], "correct_choice": int, "paragraph_index": int | null, "difficulty": "Easy" | "Medium" | "Hard"}
 
 Return: list[Question]
 """
