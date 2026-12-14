@@ -35,6 +35,7 @@ jobs:
             source venv/bin/activate
             cd /srv/nature-go/nature_go/
             pip install -r requirements.txt
+            command -v ffmpeg >/dev/null 2>&1 || { echo ${{ secrets.SSH_PASSWORD }} | sudo -S apt-get update -qq && echo ${{ secrets.SSH_PASSWORD }} | sudo -S apt-get install -y -qq ffmpeg; }
             export SECRET_KEY=${{ secrets.SECRET_KEY }}
             python manage.py migrate --settings=nature_go.settings.production
             python manage.py collectstatic --no-input --settings=nature_go.settings.production

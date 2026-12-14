@@ -4,6 +4,7 @@ import logging
 import mimetypes
 import shutil
 import struct
+import subprocess
 import threading
 import time
 from google import genai
@@ -159,27 +160,63 @@ def compress_audio_if_available(
     file_extension: str,
     bitrate: str = "64k",
 ) -> tuple[bytes, str]:
-    """Compress WAV audio to MP3 if both pydub and ffmpeg are available; otherwise keep WAV."""
-    if not audio_bytes or file_extension != ".wav" or audio_bytes[:4] != b"RIFF":
+    """Compress WAV audio to MP3 directly via ffmpeg if available; otherwise keep WAV."""
+    if (
+        not audio_bytes
+        or not file_extension
+        or file_extension.lower() != ".wav"
+        or audio_bytes[:4] != b"RIFF"
+    ):
         return audio_bytes, file_extension
 
-    if shutil.which("ffmpeg") is None:
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
         logger.debug("ffmpeg not available on PATH; keeping uncompressed WAV audio.")
         return audio_bytes, file_extension
 
     try:
-        from pydub import AudioSegment
-    except ImportError:
-        logger.debug("pydub not installed; keeping uncompressed WAV audio.")
-        return audio_bytes, file_extension
+        result = subprocess.run(
+            [
+                ffmpeg,
+                "-y",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-f",
+                "wav",
+                "-i",
+                "pipe:0",
+                "-codec:a",
+                "libmp3lame",
+                "-b:a",
+                bitrate,
+                "-f",
+                "mp3",
+                "pipe:1",
+            ],
+            input=audio_bytes,
+            capture_output=True,
+            timeout=30,
+        )
+        if result.returncode != 0:
+            stderr_msg = (result.stderr or b"").decode("utf-8", errors="replace").strip()
+            logger.warning(
+                "ffmpeg WAV->MP3 compression exited with code %s; falling back to WAV: %s",
+                result.returncode,
+                stderr_msg,
+            )
+            return audio_bytes, file_extension
 
-    try:
-        segment = AudioSegment.from_wav(BytesIO(audio_bytes))
-        buf = BytesIO()
-        segment.export(buf, format="mp3", bitrate=bitrate)
-        mp3_bytes = buf.getvalue()
+        mp3_bytes = result.stdout
         if mp3_bytes and len(mp3_bytes) < len(audio_bytes):
             return mp3_bytes, ".mp3"
+        logger.warning(
+            "ffmpeg WAV->MP3 produced empty or non-smaller output (%d vs %d bytes); falling back to WAV.",
+            len(mp3_bytes),
+            len(audio_bytes),
+        )
+    except subprocess.TimeoutExpired as exc:
+        logger.warning("ffmpeg WAV->MP3 compression timed out; falling back to WAV: %s", exc)
     except Exception as exc:
         logger.warning("Audio compression to MP3 failed; falling back to WAV: %s", exc)
 
