@@ -307,10 +307,8 @@ export const en = {
   'species.offlineCopy': 'Showing offline copy',
   'species.searchPlaceholder': 'Search common or Latin name...',
   'species.searchAria': 'Search species by common or scientific name',
-  'species.sortAria': 'Sort species',
-  'species.sortRecent': 'Most recent',
-  'species.sortAz': 'Name (A–Z)',
-  'species.sortRarity': 'Rarity',
+  'species.openSearchAria': 'Search species',
+  'species.closeSearchAria': 'Close search',
   'species.unableToLoad': 'Unable to load collection',
   'species.offlineNotSaved':
     'You are offline and this collection has not been saved yet. Download your offline field guide in settings when back online.',
