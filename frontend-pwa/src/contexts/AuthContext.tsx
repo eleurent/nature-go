@@ -5,6 +5,7 @@ import React, { createContext, useContext, useReducer, useEffect, useMemo, React
 import { api, endpoints, setAuthToken, setOnUnauthorized } from '@/lib/api';
 import { storage } from '@/lib/storage';
 import { clearAllSpecimens } from '@/lib/specimenQueue';
+import { clearOfflineFieldGuideCache } from '@/lib/offlineCache';
 
 interface AuthState {
   isLoading: boolean;
@@ -100,6 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setAuthToken(null);
         storage.remove('userToken');
         clearAllSpecimens().catch(() => {});
+        clearOfflineFieldGuideCache().catch(() => {});
         if (typeof window !== 'undefined' && 'caches' in window) {
           caches
             .keys()

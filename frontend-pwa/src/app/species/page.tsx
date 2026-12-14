@@ -1,13 +1,19 @@
 'use client';
 
-import { useEffect, useState, Suspense, useMemo, useCallback } from 'react';
+import { useEffect, useState, Suspense, useMemo, useCallback, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { api, endpoints } from '@/lib/api';
 import { resolveMediaUrl } from '@/lib/media';
+import {
+  getCachedMediaObjectUrl,
+  getCachedSpeciesList,
+  isNetworkError,
+} from '@/lib/offlineCache';
 import TopBar from '@/components/ui/TopBar';
 import RuleDivider from '@/components/ui/RuleDivider';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
@@ -37,14 +43,31 @@ function SpeciesListContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { authState } = useAuth();
+  const isOnline = useOnlineStatus();
   const urlRarity = searchParams.get('rarity') || 'all';
   const [speciesList, setSpeciesList] = useState<Species[] | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [isOfflineCopy, setIsOfflineCopy] = useState(false);
+  const [cachedImageUrls, setCachedImageUrls] = useState<Record<number, string>>({});
+  const cachedObjectUrlsRef = useRef<string[]>([]);
   const [rarityFilter, setRarityFilter] = useState<string>(urlRarity);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('recent');
   const [brokenImages, setBrokenImages] = useState<Record<number, boolean>>({});
   const [mounted, setMounted] = useState(false);
+
+  const revokeCachedObjectUrls = useCallback(() => {
+    for (const url of cachedObjectUrlsRef.current) {
+      URL.revokeObjectURL(url);
+    }
+    cachedObjectUrlsRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      revokeCachedObjectUrls();
+    };
+  }, [revokeCachedObjectUrls]);
 
   useEffect(() => {
     setRarityFilter(urlRarity);
@@ -73,24 +96,84 @@ function SpeciesListContent() {
         : '/images/botany.png';
   const specimenNoun = type === 'bird' ? 'bird' : type === 'insect' ? 'insect' : 'plant';
 
+  const hydrateCachedImages = useCallback(
+    async (items: Species[], signal?: { cancelled: boolean }) => {
+      revokeCachedObjectUrls();
+      const map: Record<number, string> = {};
+      const created: string[] = [];
+      await Promise.all(
+        items.map(async (s) => {
+          if (!s.illustration_url) return;
+          const objectUrl = await getCachedMediaObjectUrl(s.illustration_url);
+          if (objectUrl) {
+            if (signal?.cancelled) {
+              URL.revokeObjectURL(objectUrl);
+              return;
+            }
+            created.push(objectUrl);
+            map[s.id] = objectUrl;
+          }
+        })
+      );
+      if (signal?.cancelled) {
+        for (const url of created) URL.revokeObjectURL(url);
+        return;
+      }
+      cachedObjectUrlsRef.current = created;
+      setCachedImageUrls(map);
+    },
+    [revokeCachedObjectUrls]
+  );
+
   const loadSpeciesList = useCallback(
     async (signal?: { cancelled: boolean }) => {
       setSpeciesList(null);
       setFetchError(null);
+      setIsOfflineCopy(false);
       setBrokenImages({});
+      revokeCachedObjectUrls();
+      setCachedImageUrls({});
+
+      const loadFromOfflineCache = async (): Promise<boolean> => {
+        const cached = await getCachedSpeciesList(type);
+        if (signal?.cancelled) return true;
+        if (cached !== null) {
+          setSpeciesList(cached);
+          setIsOfflineCopy(true);
+          hydrateCachedImages(cached, signal);
+          return true;
+        }
+        return false;
+      };
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        const loaded = await loadFromOfflineCache();
+        if (!loaded && !signal?.cancelled) {
+          setFetchError(
+            'You are offline and this collection has not been saved yet. Download your offline field guide in settings when back online.'
+          );
+        }
+        return;
+      }
+
       try {
         const response = await api.get(endpoints.species.list(type));
         if (!signal?.cancelled) {
           setSpeciesList(response.data);
+          setIsOfflineCopy(false);
         }
       } catch (error) {
         console.error('Failed to fetch species list:', error);
+        if (isNetworkError(error)) {
+          const loaded = await loadFromOfflineCache();
+          if (loaded) return;
+        }
         if (!signal?.cancelled) {
           setFetchError('Could not load this collection. Check your connection and try again.');
         }
       }
     },
-    [type]
+    [type, hydrateCachedImages, revokeCachedObjectUrls]
   );
 
   useEffect(() => {
@@ -203,6 +286,26 @@ function SpeciesListContent() {
                       : ''
                   }species ${searchQuery.trim() ? 'matching' : 'recorded'}`}
             </p>
+          )}
+          {isOfflineCopy && (
+            <div
+              role="status"
+              className="mt-2.5 inline-flex items-center gap-2 px-3 py-1 rounded-[3px] border border-ink/18 bg-vellum-tint/80 text-xs font-garamond italic text-ink-soft"
+            >
+              <span>Showing offline copy</span>
+              {isOnline && (
+                <>
+                  <span className="text-ink/25 not-italic" aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => loadSpeciesList()}
+                    className="not-italic font-medium text-oxblood hover:underline underline-offset-2"
+                  >
+                    Refresh
+                  </button>
+                </>
+              )}
+            </div>
           )}
         </motion.header>
 
@@ -349,7 +452,8 @@ function SpeciesListContent() {
           >
             {filteredSpecies.map((species, index) => {
               const rarity = getRarityTheme(species.rarity);
-              const imgUrl = resolveMediaUrl(species.illustration_url);
+              const imgUrl =
+                cachedImageUrls[species.id] || resolveMediaUrl(species.illustration_url);
               return (
                 <motion.div
                   key={species.id}
