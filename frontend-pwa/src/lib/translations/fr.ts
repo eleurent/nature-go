@@ -309,10 +309,8 @@ export const fr: Record<TranslationKey, string> = {
   'species.offlineCopy': 'Copie hors ligne',
   'species.searchPlaceholder': 'Nom commun ou nom latin...',
   'species.searchAria': 'Rechercher une espèce par nom commun ou scientifique',
-  'species.sortAria': 'Trier les espèces',
-  'species.sortRecent': 'Plus récentes',
-  'species.sortAz': 'Nom (A–Z)',
-  'species.sortRarity': 'Rareté',
+  'species.openSearchAria': 'Rechercher une espèce',
+  'species.closeSearchAria': 'Fermer la recherche',
   'species.unableToLoad': 'Impossible de charger la collection',
   'species.offlineNotSaved':
     "Vous êtes hors ligne et cette collection n'a pas encore été enregistrée. Téléchargez le guide hors ligne dans les paramètres une fois connecté.",

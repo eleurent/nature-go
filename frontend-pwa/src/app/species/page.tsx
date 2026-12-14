@@ -4,7 +4,7 @@ import { useEffect, useState, Suspense, useMemo, useCallback, useRef } from 'rea
 import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { api, endpoints } from '@/lib/api';
@@ -17,6 +17,7 @@ import {
 import TopBar from '@/components/ui/TopBar';
 import RuleDivider from '@/components/ui/RuleDivider';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
+import { MagnifierIcon, CloseIcon } from '@/components/ui/ArchivalIcons';
 import { getRarityTheme } from '@/lib/rarity';
 import { EASE_FOLIO, SPRING_TACTILE } from '@/lib/motion';
 import { getDisciplineLabel, useT } from '@/lib/i18n';
@@ -29,16 +30,7 @@ interface Species {
   rarity: string;
 }
 
-type SortOption = 'recent' | 'az' | 'rarity';
-
 const RARITY_ORDER = ['Very Common', 'Common', 'Uncommon', 'Rare', 'Legendary'];
-const RARITY_RANK: Record<string, number> = {
-  'Very Common': 0,
-  Common: 0,
-  Uncommon: 1,
-  Rare: 2,
-  Legendary: 3,
-};
 
 function SpeciesListContent() {
   const router = useRouter();
@@ -54,9 +46,36 @@ function SpeciesListContent() {
   const cachedObjectUrlsRef = useRef<string[]>([]);
   const [rarityFilter, setRarityFilter] = useState<string>(urlRarity);
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<SortOption>('recent');
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [brokenImages, setBrokenImages] = useState<Record<number, boolean>>({});
   const [mounted, setMounted] = useState(false);
+
+  const closeSearch = useCallback(() => {
+    setIsSearchOpen(false);
+    setSearchQuery('');
+  }, []);
+
+  const toggleSearch = useCallback(() => {
+    if (isSearchOpen) {
+      closeSearch();
+    } else {
+      setIsSearchOpen(true);
+    }
+  }, [isSearchOpen, closeSearch]);
+
+  useEffect(() => {
+    if (!isSearchOpen) return;
+    searchInputRef.current?.focus();
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeSearch();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isSearchOpen, closeSearch]);
 
   const revokeCachedObjectUrls = useCallback(() => {
     for (const url of cachedObjectUrlsRef.current) {
@@ -190,6 +209,7 @@ function SpeciesListContent() {
 
     const signal = { cancelled: false };
     setSearchQuery('');
+    setIsSearchOpen(false);
     loadSpeciesList(signal);
 
     return () => {
@@ -248,24 +268,38 @@ function SpeciesListContent() {
       });
     }
 
-    if (sortBy === 'az') {
-      return [...list].sort((a, b) => a.display_name.localeCompare(b.display_name));
-    }
-    if (sortBy === 'rarity') {
-      return [...list].sort((a, b) => {
-        const diff = (RARITY_RANK[b.rarity] ?? 0) - (RARITY_RANK[a.rarity] ?? 0);
-        if (diff !== 0) return diff;
-        return a.display_name.localeCompare(b.display_name);
-      });
-    }
     return list;
-  }, [speciesList, effectiveRarityFilter, searchQuery, sortBy]);
+  }, [speciesList, effectiveRarityFilter, searchQuery]);
 
   if (!mounted || authState.isLoading || !authState.userToken) return null;
 
+  const canSearch = Boolean(speciesList && speciesList.length > 0);
+
   return (
     <div className="page-background min-h-screen pb-14">
-      <TopBar onBack={() => router.back()} />
+      <TopBar
+        onBack={() => router.back()}
+        rightSlot={
+          canSearch ? (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.94 }}
+              transition={SPRING_TACTILE}
+              onClick={toggleSearch}
+              aria-label={isSearchOpen ? t('species.closeSearchAria') : t('species.openSearchAria')}
+              aria-expanded={isSearchOpen}
+              aria-controls="species-search-bar"
+              className={`inline-flex items-center justify-center w-9 h-9 -mr-1.5 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-oxblood/60 ${
+                isSearchOpen
+                  ? 'text-oxblood bg-ink/[0.06]'
+                  : 'text-ink/75 hover:text-oxblood hover:bg-ink/[0.04]'
+              }`}
+            >
+              <MagnifierIcon size={18} />
+            </motion.button>
+          ) : undefined
+        }
+      />
 
       <div className="max-w-2xl mx-auto px-4 pt-4">
         <motion.header
@@ -336,34 +370,44 @@ function SpeciesListContent() {
           )}
         </motion.header>
 
-        {/* Search & sort controls */}
-        {speciesList && speciesList.length > 0 && (
-          <div className="flex flex-col sm:flex-row gap-2.5 mb-4">
-            <div className="relative flex-1">
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('species.searchPlaceholder')}
-                aria-label={t('species.searchAria')}
-                className="w-full px-3.5 py-2 rounded-[3px] bg-vellum-tint/75 border border-ink/20 font-garamond text-base text-ink placeholder:text-ink-muted focus:outline-none focus:border-oxblood"
-              />
-            </div>
-            <label className="inline-flex items-center gap-2 text-sm font-garamond text-ink-soft flex-shrink-0">
-              <span className="sr-only">{t('species.sortAria')}</span>
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as SortOption)}
-                aria-label={t('species.sortAria')}
-                className="w-full sm:w-auto px-3 py-2 rounded-[3px] bg-vellum-tint/75 border border-ink/20 font-garamond text-base text-ink focus:outline-none focus:border-oxblood"
-              >
-                <option value="recent">{t('species.sortRecent')}</option>
-                <option value="az">{t('species.sortAz')}</option>
-                <option value="rarity">{t('species.sortRarity')}</option>
-              </select>
-            </label>
-          </div>
-        )}
+        {/* Expandable discreet search bar */}
+        <AnimatePresence initial={false}>
+          {isSearchOpen && canSearch && (
+            <motion.div
+              key="species-search"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.22, ease: EASE_FOLIO }}
+              className="overflow-hidden"
+            >
+              <div id="species-search-bar" className="mb-4 max-w-md mx-auto">
+                <div className="relative flex items-center border-b border-ink/25 focus-within:border-oxblood transition-colors bg-vellum-tint/50 rounded-t-[3px] px-2.5">
+                  <MagnifierIcon size={15} className="text-ink-muted flex-shrink-0 mr-2" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    autoFocus
+                    enterKeyHint="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={t('species.searchPlaceholder')}
+                    aria-label={t('species.searchAria')}
+                    className="w-full py-1.5 bg-transparent font-garamond text-base text-ink placeholder:text-ink-muted focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={closeSearch}
+                    aria-label={t('species.closeSearchAria')}
+                    className="ml-1.5 p-1 rounded-full text-ink-muted hover:text-oxblood transition-colors flex-shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-oxblood/60"
+                  >
+                    <CloseIcon size={15} />
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Minimalist book-index rarity filter */}
         {speciesList && availableRarities.length > 1 && (
@@ -463,7 +507,7 @@ function SpeciesListContent() {
             <button
               type="button"
               onClick={() => {
-                setSearchQuery('');
+                closeSearch();
                 handleRarityFilterChange('all');
               }}
               className="btn-secondary text-sm py-2 px-5"
@@ -474,7 +518,7 @@ function SpeciesListContent() {
         ) : (
           /* Specimens printed directly onto rag paper without grid borders */
           <div
-            key={`${type}-${effectiveRarityFilter}-${sortBy}`}
+            key={`${type}-${effectiveRarityFilter}`}
             className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-6"
           >
             {filteredSpecies.map((species, index) => {
