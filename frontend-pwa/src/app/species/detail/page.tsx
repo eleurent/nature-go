@@ -321,7 +321,15 @@ function SpeciesDetailContent() {
     <div className="page-background min-h-screen pb-16">
       <TopBar
         onBack={handleBack}
-        title={speciesDetails?.type === 'bird' ? 'Ornithology' : speciesDetails?.type === 'plant' ? 'Botany' : undefined}
+        title={
+          speciesDetails?.type === 'bird'
+            ? 'Ornithology'
+            : speciesDetails?.type === 'plant'
+              ? 'Botany'
+              : speciesDetails?.type === 'insect'
+                ? 'Entomology'
+                : undefined
+        }
       />
 
       {speciesDetails ? (

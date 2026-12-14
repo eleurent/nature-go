@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- Swallowtail butterfly silhouette for CSS mask tinting -->
+  <g fill="#262123">
+    <!-- Antennae -->
+    <path d="M62 34 C56 22 48 15 41 14 C39 14 38 16 40 17 C46 18 53 24 59 36 Z"/>
+    <path d="M66 34 C72 22 80 15 87 14 C89 14 90 16 88 17 C82 18 75 24 69 36 Z"/>
+    <circle cx="40" cy="15" r="2.2"/>
+    <circle cx="88" cy="15" r="2.2"/>
+    <!-- Head, thorax, abdomen -->
+    <ellipse cx="64" cy="36" rx="4.2" ry="4.5"/>
+    <ellipse cx="64" cy="49" rx="5.2" ry="11"/>
+    <path d="M60 58 C59.5 72 61 88 64 95 C67 88 68.5 72 68 58 Z"/>
+    <!-- Left forewing (with negative-space fenestration via evenodd) -->
+    <path fill-rule="evenodd" d="M59 44 C46 28 24 18 11 22 C4 25 4 38 12 49 C19 59 33 65 58 63 Z M22 33 C29 31 39 36 45 43 C36 44 26 40 22 33 Z M17 44 C24 44 33 47 41 52 C32 54 22 51 17 44 Z"/>
+    <!-- Right forewing -->
+    <path fill-rule="evenodd" d="M69 44 C82 28 104 18 117 22 C124 25 124 38 116 49 C109 59 95 65 70 63 Z M106 33 C99 31 89 36 83 43 C92 44 102 40 106 33 Z M111 44 C104 44 95 47 87 52 C96 54 106 51 111 44 Z"/>
+    <!-- Left hindwing with swallowtail -->
+    <path fill-rule="evenodd" d="M58 65 C39 66 24 72 21 84 C19 92 25 99 33 100 C31 107 28 114 25 119 C28 120 33 114 38 104 C44 106 51 102 55 95 C58 87 59 75 58 65 Z M34 78 C40 76 47 78 49 84 C43 87 36 85 34 78 Z"/>
+    <!-- Right hindwing with swallowtail -->
+    <path fill-rule="evenodd" d="M70 65 C89 66 104 72 107 84 C109 92 103 99 95 100 C97 107 100 114 103 119 C100 120 95 114 90 104 C84 106 77 102 73 95 C70 87 69 75 70 65 Z M94 78 C88 76 81 78 79 84 C85 87 92 85 94 78 Z"/>
+  </g>
+</svg>

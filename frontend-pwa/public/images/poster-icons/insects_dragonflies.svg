@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- Dragonfly silhouette for CSS mask tinting -->
+  <g fill="#262123">
+    <!-- Large compound eyes / head -->
+    <circle cx="59.5" cy="22" r="5.5"/>
+    <circle cx="68.5" cy="22" r="5.5"/>
+    <ellipse cx="64" cy="24" rx="5" ry="4"/>
+    <!-- Thorax -->
+    <ellipse cx="64" cy="39" rx="7.5" ry="11"/>
+    <!-- Segmented slender abdomen -->
+    <rect x="60.5" y="51" width="7" height="10" rx="2"/>
+    <rect x="61" y="63" width="6" height="10" rx="2"/>
+    <rect x="61.2" y="75" width="5.6" height="10" rx="2"/>
+    <rect x="61.5" y="87" width="5" height="10" rx="2"/>
+    <rect x="61.8" y="99" width="4.4" height="10" rx="2"/>
+    <path d="M62 111 L66 111 L64 120 Z"/>
+    <!-- Left forewing -->
+    <path fill-rule="evenodd" d="M57 35 C41 28 17 24 8 28 C4 30 5 35 12 38 C24 42 44 43 57 41 Z M49 36 C36 32 19 30 14 32 C13 33 17 35 26 37 C36 38 45 38 49 36 Z"/>
+    <!-- Right forewing -->
+    <path fill-rule="evenodd" d="M71 35 C87 28 111 24 120 28 C124 30 123 35 116 38 C104 42 84 43 71 41 Z M79 36 C92 32 109 30 114 32 C115 33 111 35 102 37 C92 38 83 38 79 36 Z"/>
+    <!-- Left hindwing -->
+    <path fill-rule="evenodd" d="M57 43 C42 45 19 50 11 56 C7 59 10 64 18 64 C32 63 48 56 58 49 Z M50 47 C38 49 22 54 18 57 C17 59 22 59 31 57 C40 54 47 50 50 47 Z"/>
+    <!-- Right hindwing -->
+    <path fill-rule="evenodd" d="M71 43 C86 45 109 50 117 56 C121 59 118 64 110 64 C96 63 80 56 70 49 Z M78 47 C90 49 106 54 110 57 C111 59 106 59 97 57 C88 54 81 50 78 47 Z"/>
+  </g>
+</svg>

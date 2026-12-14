@@ -122,6 +122,20 @@ export function FlowerIcon({ className = '', size = 18 }: IconProps) {
   );
 }
 
+export function InsectIcon({ className = '', size = 18 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M12 7v11" />
+      <path d="M12 9c-2-3.5-7-4.5-8.5-1.5S5.5 14 12 13" />
+      <path d="M12 9c2-3.5 7-4.5 8.5-1.5S18.5 14 12 13" />
+      <path d="M12 13.5c-2.5.5-6 2.5-5 5s4.5 1 5-1.5" />
+      <path d="M12 13.5c2.5.5 6 2.5 5 5s-4.5 1-5-1.5" />
+      <path d="M10.5 5.5L9 3.5" />
+      <path d="M13.5 5.5L15 3.5" />
+    </svg>
+  );
+}
+
 export function MedalIcon({ className = '', size = 20 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">

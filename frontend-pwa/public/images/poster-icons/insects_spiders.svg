@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- European garden orb-weaver spider silhouette for CSS mask tinting -->
+  <g fill="#262123">
+    <!-- Pedipalps -->
+    <path d="M58 37 C54 31 54 25 57 22 C59 23 58 28 61 35 Z"/>
+    <path d="M70 37 C74 31 74 25 71 22 C69 23 70 28 67 35 Z"/>
+    <!-- Cephalothorax -->
+    <ellipse cx="64" cy="46" rx="11" ry="12"/>
+    <!-- Abdomen with cross orb-weaver cutout -->
+    <path fill-rule="evenodd" d="M64 59 C79 59 87 72 85 88 C83 102 74 112 64 114 C54 112 45 102 43 88 C41 72 49 59 64 59 Z M62 71 L66 71 L66 78 L72 78 L72 82 L66 82 L66 94 L62 94 L62 82 L56 82 L56 78 L62 78 Z"/>
+    <!-- Leg pair 1 (front) -->
+    <path d="M55 41 L35 28 L20 12 L23 10 L38 25 L57 38 Z"/>
+    <path d="M73 41 L93 28 L108 12 L105 10 L90 25 L71 38 Z"/>
+    <!-- Leg pair 2 -->
+    <path d="M53 46 L27 40 L10 30 L12 27 L29 37 L54 43 Z"/>
+    <path d="M75 46 L101 40 L118 30 L116 27 L99 37 L74 43 Z"/>
+    <!-- Leg pair 3 -->
+    <path d="M53 51 L27 60 L12 75 L15 77 L29 63 L54 55 Z"/>
+    <path d="M75 51 L101 60 L116 75 L113 77 L99 63 L74 55 Z"/>
+    <!-- Leg pair 4 (rear) -->
+    <path d="M55 56 L33 76 L24 106 L28 107 L37 78 L57 59 Z"/>
+    <path d="M73 56 L95 76 L104 106 L100 107 L91 78 L71 59 Z"/>
+  </g>
+</svg>

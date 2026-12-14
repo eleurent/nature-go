@@ -71,6 +71,19 @@ class BirdSpeciesList(SpeciesList):
     return _prefetch_user_illustrations(ordered_queryset, user)
 
 
+class InsectSpeciesList(SpeciesList):
+
+  def get_queryset(self):
+    user = self.request.user
+    queryset = Species.objects.filter(
+        type=Species.INSECT_TYPE, observation__user=user
+    ).distinct()
+    ordered_queryset = queryset.annotate(
+        discovery_datetime=Min('observation__datetime')
+    ).order_by('-discovery_datetime')
+    return _prefetch_user_illustrations(ordered_queryset, user)
+
+
 class SpeciesAllList(generics.ListCreateAPIView):
   """This view should return a list of all the species in the database.
 
@@ -253,6 +266,14 @@ class ObservationListCreate(generics.ListCreateAPIView):
             response, request=request
         )
         observation.save()
+      elif observation.type == Species.INSECT_TYPE:
+        response = gemini.gemini_identify_insect(
+            image_path=observation.image.path, location=observation.location
+        )
+        observation.identification_response = serialize_identification_response(
+            response, request=request
+        )
+        observation.save()
     except Exception as e:
       logger.exception('Identification failed for observation %s', observation.pk)
       observation.delete()
@@ -383,9 +404,7 @@ class ObservationUpdate(generics.RetrieveUpdateAPIView):
     poster_updates = []
     species_type = instance.species.type
     for poster_id, poster in POSTERS.items():
-      if poster.get('type', 'bird') != (
-          'plant' if species_type == Species.PLANT_TYPE else 'bird'
-      ):
+      if poster.get('type', 'bird') != species_type:
         continue
       # Check if observed species is in this poster
       all_poster_species = poster['species'] + poster.get(

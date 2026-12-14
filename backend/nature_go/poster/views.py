@@ -1,7 +1,7 @@
 """Views for the poster feature."""
 
 import logging
-from generation.species_data_generation import generate_bird_size
+from generation.species_data_generation import generate_bird_size, generate_insect_size
 from observation.models import Observation, Species, UserSpeciesIllustration
 from poster.posters import POSTERS, get_poster
 from rest_framework import permissions, status
@@ -9,6 +9,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 logger = logging.getLogger(__name__)
+
+POSTER_TYPE_TO_SPECIES_TYPE = {
+    "bird": Species.BIRD_TYPE,
+    "plant": Species.PLANT_TYPE,
+    "insect": Species.INSECT_TYPE,
+}
 
 
 def calculate_level(seen_count, total_count):
@@ -86,8 +92,8 @@ class PosterDataView(APIView):
     poster_type = poster.get("type", "bird")
 
     # Map poster type to Species model type
-    species_model_type = (
-        Species.PLANT_TYPE if poster_type == "plant" else Species.BIRD_TYPE
+    species_model_type = POSTER_TYPE_TO_SPECIES_TYPE.get(
+        poster_type, Species.BIRD_TYPE
     )
 
     # Get all user observations for this species type
@@ -131,8 +137,13 @@ class PosterDataView(APIView):
       species = species_by_name.get(species_name)
 
       if species:
-        if species.body_length_cm is None and poster_type == "bird":
-          size = generate_bird_size(str(species))
+        if species.body_length_cm is None and poster_type in ("bird", "insect"):
+          size_fn = (
+              generate_bird_size
+              if poster_type == "bird"
+              else generate_insect_size
+          )
+          size = size_fn(str(species))
           if size:
             species.body_length_cm = size
             species.save(update_fields=["body_length_cm"])

@@ -28,10 +28,15 @@ def get_leaf_nodes(data):
  
 def generate_descriptions(generate_text: tp.Callable, species, prompt: str = description_prompt.summary_v9, material: str | None = None):
     # Fill in the prompt
-    common_name, scientific_name = species.commonNames[0], species.scientificNameWithoutAuthor
+    common_name = species.commonNames[0] if species.commonNames else species.scientificNameWithoutAuthor
+    scientific_name = species.scientificNameWithoutAuthor
     if not material:
         material = utils.get_wikipedia_species_page(common_name, scientific_name)
-    job_name = {'bird': 'ornithologist', 'plant': 'botanist'}[species.type]
+    job_name = {
+        'bird': 'ornithologist',
+        'plant': 'botanist',
+        'insect': 'entomologist',
+    }[species.type]
     current_prompt_str = prompt.format(species_name=common_name, material=material, job_name=job_name)
 
     response_content = None

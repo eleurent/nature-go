@@ -64,6 +64,7 @@ export default function ProfilePage() {
 
   const birdPosters = posters.filter((p) => p.type === 'bird');
   const plantPosters = posters.filter((p) => p.type === 'plant');
+  const insectPosters = posters.filter((p) => p.type === 'insect');
 
   const renderPoster = (poster: Poster) => (
     <motion.div key={poster.id} variants={folioItem}>
@@ -211,7 +212,7 @@ export default function ProfilePage() {
             )}
 
             {plantPosters.length > 0 && (
-              <div>
+              <div className={insectPosters.length > 0 ? 'mb-6' : ''}>
                 <h3 className="text-[11px] font-old-standard text-ink-muted uppercase tracking-[0.24em] mb-4 flex items-center gap-3">
                   <span className="flex-1 h-px bg-ink/15" />
                   <span>Plants</span>
@@ -224,6 +225,24 @@ export default function ProfilePage() {
                   className="grid grid-cols-4 sm:grid-cols-5 gap-x-1 gap-y-4 justify-items-center"
                 >
                   {plantPosters.map(renderPoster)}
+                </motion.div>
+              </div>
+            )}
+
+            {insectPosters.length > 0 && (
+              <div>
+                <h3 className="text-[11px] font-old-standard text-ink-muted uppercase tracking-[0.24em] mb-4 flex items-center gap-3">
+                  <span className="flex-1 h-px bg-ink/15" />
+                  <span>Insects</span>
+                  <span className="flex-1 h-px bg-ink/15" />
+                </h3>
+                <motion.div
+                  variants={folioContainer}
+                  initial="hidden"
+                  animate="visible"
+                  className="grid grid-cols-4 sm:grid-cols-5 gap-x-1 gap-y-4 justify-items-center"
+                >
+                  {insectPosters.map(renderPoster)}
                 </motion.div>
               </div>
             )}

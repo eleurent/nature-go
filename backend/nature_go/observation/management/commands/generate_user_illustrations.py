@@ -32,8 +32,8 @@ class Command(BaseCommand):
         )
         parser.add_argument(
             "--type",
-            choices=[Species.BIRD_TYPE, Species.PLANT_TYPE],
-            help="Optionally restrict to a single species type (bird or plant).",
+            choices=[Species.BIRD_TYPE, Species.PLANT_TYPE, Species.INSECT_TYPE],
+            help="Optionally restrict to a single species type (bird, plant, or insect).",
         )
         parser.add_argument(
             "--force",

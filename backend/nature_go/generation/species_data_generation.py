@@ -33,3 +33,22 @@ Example response for American Robin:
     except (json.JSONDecodeError, TypeError, ValueError) as e:
         logger.error(f"Failed to parse bird size response for {species_name}: {e}")
         return None
+
+
+def generate_insect_size(species_name: str) -> float | None:
+    """Use Gemini to get approximate body length or wingspan in cm for an insect/arthropod species."""
+    prompt = f"""What is the typical adult body length in centimeters (or wingspan in cm for butterflies and moths) for the insect or arthropod species "{species_name}"?
+
+Return ONLY a JSON object with this exact format:
+{{"body_length_cm": <number>}}
+
+Example response for Seven-spot Ladybird:
+{{"body_length_cm": 0.7}}"""
+
+    try:
+        response = generate_text(prompt)
+        data = json.loads(response)
+        return float(data.get("body_length_cm"))
+    except (json.JSONDecodeError, TypeError, ValueError) as e:
+        logger.error(f"Failed to parse insect size response for {species_name}: {e}")
+        return None

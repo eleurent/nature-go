@@ -9,7 +9,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useObservation } from '@/contexts/ObservationContext';
 import { useLocation } from '@/contexts/LocationContext';
 import TopBar from '@/components/ui/TopBar';
-import { BirdIcon, FlowerIcon, LeafIcon, MapPinIcon } from '@/components/ui/ArchivalIcons';
+import { BirdIcon, FlowerIcon, InsectIcon, LeafIcon, MapPinIcon } from '@/components/ui/ArchivalIcons';
 import { EASE_FOLIO, SPRING_TACTILE } from '@/lib/motion';
 import {
   MAP_TILE_ATTRIBUTION,
@@ -151,12 +151,18 @@ export default function ObservationConfirmPage() {
             What did you photograph?
           </h2>
 
-          <div className="flex gap-2.5">
+          <div className="grid grid-cols-2 sm:flex gap-2.5">
             <TypeButton
               icon={<BirdIcon size={17} />}
               label="Bird"
               selected={observationState.type === 'bird'}
               onClick={() => observationMethods.setObservationTypeOrOrgan('bird')}
+            />
+            <TypeButton
+              icon={<InsectIcon size={17} />}
+              label="Insect"
+              selected={observationState.type === 'insect'}
+              onClick={() => observationMethods.setObservationTypeOrOrgan('insect')}
             />
             <TypeButton
               icon={<LeafIcon size={17} />}

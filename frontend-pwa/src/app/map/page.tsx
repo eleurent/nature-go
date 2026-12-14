@@ -53,7 +53,7 @@ const ChangeView = dynamic(
 
 interface Observation {
   id: number;
-  type: 'bird' | 'plant';
+  type: 'bird' | 'plant' | 'insect';
   species: number;
   species_display_name: string;
   datetime: string;
@@ -64,10 +64,11 @@ interface Observation {
   } | null;
 }
 
-// Natural pigments: Prussian blue for birds, Botanical verdigris for plants
+// Natural pigments: Prussian blue for birds, Botanical verdigris for plants, Ochre for insects
 const SPECIES_TYPE_TO_COLOR: Record<string, string> = {
   bird: '#244b6e',
   plant: '#2d5c42',
+  insect: '#9b6a20',
 };
 
 function formatDate(datetime: string): string {
@@ -194,6 +195,10 @@ export default function MapPage() {
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-verdigris" />
                   Plants
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-ochre" />
+                  Insects
                 </span>
               </div>
             )

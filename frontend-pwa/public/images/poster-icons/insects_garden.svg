@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- Praying mantis silhouette for CSS mask tinting -->
+  <g fill="#262123">
+    <!-- Antennae -->
+    <path d="M59 19 C50 10 38 7 28 8 C27 9 28 10.5 30 10.5 C39 10 49 13 57 21 Z"/>
+    <path d="M69 19 C78 10 90 7 100 8 C101 9 100 10.5 98 10.5 C89 10 79 13 71 21 Z"/>
+    <!-- Triangular head with bulging eyes -->
+    <path d="M53 22 L75 22 L64 33 Z"/>
+    <circle cx="54" cy="23" r="3.5"/>
+    <circle cx="74" cy="23" r="3.5"/>
+    <!-- Long slender prothorax -->
+    <path d="M61 32 L67 32 L68.5 63 L59.5 63 Z"/>
+    <!-- Elongated oval abdomen / folded wings -->
+    <path d="M59 64 C52 72 50 88 54 103 C57 112 61 118 64 120 C67 118 71 112 74 103 C78 88 76 72 69 64 Z"/>
+    <!-- Raptorial forelegs -->
+    <path d="M61 38 L42 35 L30 49 L44 55 L46 52 L35 48 L44 39 L61 42 Z"/>
+    <path d="M67 38 L86 35 L98 49 L84 55 L82 52 L93 48 L84 39 L67 42 Z"/>
+    <!-- Middle legs -->
+    <path d="M60 66 L34 69 L20 82 L23 84 L36 72 L60 70 Z"/>
+    <path d="M68 66 L94 69 L108 82 L105 84 L92 72 L68 70 Z"/>
+    <!-- Hind legs -->
+    <path d="M58 76 L32 90 L22 112 L25 113 L35 93 L59 80 Z"/>
+    <path d="M70 76 L96 90 L106 112 L103 113 L93 93 L69 80 Z"/>
+  </g>
+</svg>

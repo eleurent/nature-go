@@ -32,7 +32,15 @@ function SpeciesListContent() {
   const [mounted, setMounted] = useState(false);
 
   const type = searchParams.get('type') || 'plant';
-  const collectionTitle = type === 'bird' ? 'Ornithology' : 'Botany';
+  const collectionTitle =
+    type === 'bird' ? 'Ornithology' : type === 'insect' ? 'Entomology' : 'Botany';
+  const disciplineImage =
+    type === 'bird'
+      ? '/images/ornithology.png'
+      : type === 'insect'
+        ? '/images/entomology.png'
+        : '/images/botany.png';
+  const specimenNoun = type === 'bird' ? 'bird' : type === 'insect' ? 'insect' : 'plant';
 
   useEffect(() => {
     setMounted(true);
@@ -143,7 +151,7 @@ function SpeciesListContent() {
           >
             <div className="w-20 h-20 mx-auto mb-4 opacity-50">
               <Image
-                src={type === 'bird' ? '/images/ornithology.png' : '/images/botany.png'}
+                src={disciplineImage}
                 alt=""
                 width={80}
                 height={80}
@@ -154,7 +162,7 @@ function SpeciesListContent() {
               Nothing recorded yet
             </p>
             <p className="text-base font-garamond italic text-ink-soft mb-6">
-              Head outside and photograph a {type === 'bird' ? 'bird' : 'plant'} to begin your collection.
+              Head outside and photograph a{specimenNoun === 'insect' ? 'n' : ''} {specimenNoun} to begin your collection.
             </p>
             <Link href="/camera" className="btn-primary text-base py-2.5 px-6">
               Make an observation
@@ -192,7 +200,7 @@ function SpeciesListContent() {
                       ) : (
                         <div className="flex flex-col items-center justify-center opacity-25">
                           <Image
-                            src={type === 'bird' ? '/images/ornithology.png' : '/images/botany.png'}
+                            src={disciplineImage}
                             alt=""
                             width={74}
                             height={74}

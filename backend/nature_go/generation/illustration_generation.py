@@ -27,7 +27,11 @@ def _get_user_illustration_lock(user_id: int, species_id: int) -> threading.Lock
 def _species_prompt_context(species: Species) -> dict[str, str]:
     common_name = species.commonNames[0] if species.commonNames else species.scientificNameWithoutAuthor
     scientific_name = species.scientificNameWithoutAuthor
-    field_name = {Species.PLANT_TYPE: 'botanical', Species.BIRD_TYPE: 'ornithological'}[species.type]
+    field_name = {
+        Species.PLANT_TYPE: 'botanical',
+        Species.BIRD_TYPE: 'ornithological',
+        Species.INSECT_TYPE: 'entomological',
+    }[species.type]
     return {
         'common_name': common_name,
         'scientific_name': scientific_name,
