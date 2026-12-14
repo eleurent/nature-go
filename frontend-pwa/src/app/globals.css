@@ -35,7 +35,7 @@
 html {
   font-family: 'EB Garamond', Georgia, serif;
   background-color: var(--vellum-warm);
-  background-image: url('/images/page-background.png');
+  background-image: url('/images/page-background.webp');
   background-size: max(100%, 440px) auto;
   background-repeat: repeat-y;
   background-position: top center;
@@ -47,7 +47,7 @@ html {
 }
 
 html.bg-variant-2 {
-  background-image: url('/images/page-background-2.png');
+  background-image: url('/images/page-background-2.webp');
   background-size: cover;
   background-repeat: no-repeat;
   background-attachment: fixed;
